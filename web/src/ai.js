@@ -229,6 +229,7 @@ export async function extractTerms(requestedMode, { text, imageFile }, say = () 
   // Smart mode: screenshots go to cloud when the user has allowed cloud, because on-device reads screenshots less reliably.
   // Text stays on-device. Private mode never uses cloud.
   const modeKey = requestedMode === "smart" && imageFile && cloudAllowed() ? "cloud" : requestedMode;
+  if (modeKey === "cloud" && !cloudAllowed()) throw new Error("Cloud is off. Allow cloud on the terms page first.");
   const parts = [PROMPT + (text ? `\n\nOffer:\n"""${text}"""` : "\n\nThe offer is in the image.")];
   if (imageFile) {
     if (!["image/png", "image/jpeg"].includes(imageFile.type)) throw new Error("Use a PNG or JPEG screenshot.");
