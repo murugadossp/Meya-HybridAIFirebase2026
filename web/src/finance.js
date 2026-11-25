@@ -9,6 +9,9 @@ export function formatINR(paise) {
 export function commitmentCost(t) {
   const missing = [];
   if (t.advertised_price == null) missing.push("price");
+  // Amounts must be finite and non-negative; a bad value stays unknown instead of producing a negative total.
+  const amounts = [t.advertised_price, t.intro_price, t.cancellation_fee];
+  if (amounts.some((v) => v != null && (!Number.isFinite(v) || v < 0))) missing.push("valid amounts");
   if (t.billing_period == null) missing.push("billing period");
   // Totals are shown in rupees only. Other currencies need conversion, so they stay unknown.
   if (t.currency == null) missing.push("currency");
