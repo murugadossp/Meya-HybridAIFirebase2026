@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrueCost: web proof</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--black:#101112;--char:#202122;--char2:#2a2b2c;--lime:#6BE65B;--white:#F7F8F7;--grey:#999D9A;--amber:#F2B84B}
+*{box-sizing:border-box}
+body{margin:0;background:var(--black);color:var(--white);font:15px/1.5 Inter,system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:40px 20px;display:flex;flex-direction:column;gap:16px}
+h1{font:600 32px 'Space Grotesk',sans-serif;margin:0}
+.muted{color:var(--grey);font-size:14px}
+.card{background:var(--char);border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:12px}
+textarea{width:100%;min-height:120px;background:var(--black);color:var(--white);border:1px solid #333;border-radius:14px;padding:12px;font:14px Inter,sans-serif}
+label{font-size:14px}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.modes label{background:var(--black);border:1px solid #333;border-radius:14px;padding:10px 12px;cursor:pointer}
+.modes input{accent-color:var(--lime)}
+button{border:0;border-radius:999px;padding:14px 20px;font:600 15px Inter,sans-serif;cursor:pointer}
+.lime{background:var(--lime);color:var(--black)}
+.ghost{background:var(--char2);color:var(--white)}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:5px 12px;border-radius:999px}
+.on_device{background:var(--lime);color:var(--black)}
+.in_cloud{background:var(--char2);color:var(--white)}
+.unknown{background:#444;color:var(--white)}
+.big{font:600 40px 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ev{display:flex;justify-content:space-between;gap:10px;background:var(--black);border-radius:12px;padding:10px 12px;font-size:13px}
+.ok{color:var(--lime)} .q{color:var(--amber)}
+pre{background:var(--black);border-radius:12px;padding:12px;overflow:auto;font-size:12px;color:#cfd2d0}
+.err{color:#ff8a80}
+</style>
+</head>
+<body>
+<main>
+  <h1>TrueCost: web proof</h1>
+  <p class="muted">Tests Firebase AI Logic hybrid inference with the TrueCost schema. Chrome desktop 139+ for on-device.</p>
+
+  <section class="card">
+    <label for="offer">Offer text</label>
+    <textarea id="offer"></textarea>
+    <label for="img">Or a PNG/JPEG screenshot (optional)</label>
+    <input id="img" type="file" accept="image/png,image/jpeg">
+    <div class="modes" role="radiogroup" aria-label="Scan mode">
+      <label><input type="radio" name="mode" value="private" checked> Private scan<br><span class="muted">On-device only</span></label>
+      <label><input type="radio" name="mode" value="smart"> Smart scan<br><span class="muted">On-device, cloud fallback</span></label>
+      <label><input type="radio" name="mode" value="cloud"> Cloud audit<br><span class="muted">Cloud only</span></label>
+    </div>
+    <label id="consentRow" hidden><input type="checkbox" id="consent"> I've reviewed the text and agree it may be sent to cloud AI</label>
+    <div class="row">
+      <button class="ghost" id="prep">Prepare on-device model</button>
+      <button class="lime" id="run">Reveal the real cost</button>
+    </div>
+    <p class="muted" id="status"></p>
+  </section>
+
+  <section class="card" id="result" hidden>
+    <div class="row"><span class="badge" id="badge"></span><span class="muted" id="timing"></span></div>
+    <p class="muted" id="totalLabel">Real cost over the commitment</p>
+    <p class="big" id="total"></p>
+    <p class="muted" id="breakdown"></p>
+    <p class="q" id="fee"></p>
+    <div id="evidence" style="display:flex;flex-direction:column;gap:6px"></div>
+    <details><summary class="muted">Raw extraction (JSON)</summary><pre id="raw"></pre></details>
+  </section>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

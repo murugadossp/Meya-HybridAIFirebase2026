@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrueCost web mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--black:#101112;--char:#202122;--char2:#2a2b2c;--lime:#6BE65B;--glow:#43B768;--white:#F7F8F7;--grey:#999D9A;--amber:#F2B84B}
+*{box-sizing:border-box}
+body{margin:0;background:var(--black);color:var(--white);font:16px/1.5 Inter,system-ui,sans-serif}
+h1,h2,.num{font-family:'Space Grotesk',Inter,sans-serif;font-weight:600;margin:0}
+h1{font-size:40px;line-height:1.1;letter-spacing:-.02em}
+h2{font-size:20px}
+p{margin:0}
+.muted{color:var(--grey);font-size:14px}
+header{border-bottom:1px solid var(--char2);padding:18px 0}
+.wrap{width:min(1100px,calc(100% - 36px));margin:auto}
+.brand{font-family:'Space Grotesk',Inter,sans-serif;font-weight:600;font-size:22px}
+.brand span{color:var(--lime)}
+.hero{padding:48px 0 24px;display:grid;grid-template-columns:1.1fr .9fr;gap:24px}
+.card{background:var(--char);border-radius:28px;padding:24px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding-bottom:48px}
+textarea{width:100%;min-height:160px;background:var(--char2);color:var(--white);border:0;border-radius:20px;padding:16px;font:inherit;resize:vertical}
+.seg{display:flex;gap:8px;margin:16px 0}
+.seg button{flex:1;border:0;border-radius:999px;padding:12px;background:var(--char2);color:var(--white);font:500 15px Inter;cursor:pointer}
+.seg button.on{background:var(--lime);color:var(--black);font-weight:600}
+.btn{width:100%;border:0;border-radius:999px;padding:16px;background:var(--lime);color:var(--black);font:600 16px Inter;cursor:pointer}
+.btn:focus-visible,.seg button:focus-visible,textarea:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:6px 12px;border-radius:999px}
+.badge.dev{background:var(--lime);color:var(--black)}
+.total{font-family:'Space Grotesk',Inter,sans-serif;font-size:56px;font-weight:600;letter-spacing:-.02em;margin:8px 0}
+.warn{color:var(--amber);font-size:15px;margin-top:10px}
+.row{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start;background:var(--char2);border-radius:18px;padding:14px 16px;margin-top:10px}
+.row b{display:block;margin-bottom:4px}
+.row q{color:var(--grey);font-size:14px}
+.ok{color:var(--lime);font-size:13px;font-weight:600}
+.q{color:var(--amber);font-size:13px;font-weight:600}
+.consent{display:flex;gap:10px;align-items:flex-start;margin:12px 0;color:var(--grey);font-size:14px}
+footer{border-top:1px solid var(--char2);padding:20px 0 36px;color:var(--grey);font-size:13px}
+@media(max-width:820px){.hero,.grid2{grid-template-columns:1fr}h1{font-size:30px}.total{font-size:42px}}
+@media print{body{background:#fff;color:#14221a}.card,.row,textarea{background:#fff;border:1px solid #bccfc4}}
+</style>
+</head>
+<body>
+<header><div class="wrap brand">True<span>Cost</span> <span class="muted" style="font-family:Inter;font-size:13px;margin-left:10px">Web · Chrome desktop</span></div></header>
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <p class="muted" style="letter-spacing:.12em;text-transform:uppercase;font-size:12px">Check 2 details</p>
+      <h1 style="margin-top:10px">The real price is in the fine print.</h1>
+      <p class="muted" style="margin-top:16px;font-size:17px">Paste an offer. The scan runs on your device by default, and every number shows the words it came from.</p>
+    </div>
+    <div class="card">
+      <textarea aria-label="Offer text">₹999/month. Start your fitness journey today. Membership requires a minimum commitment of 12 months. Prices are exclusive of 18% GST. Cancellation before the end of the commitment attracts an additional ₹2,000 fee. Plan may be renewed on expiry.</textarea>
+      <div class="seg" role="radiogroup" aria-label="Scan mode">
+        <button class="on" role="radio" aria-checked="true">Private scan</button>
+        <button role="radio" aria-checked="false">Smart scan</button>
+        <button role="radio" aria-checked="false">Cloud audit</button>
+      </div>
+      <p class="muted" style="font-size:13px;margin-bottom:14px">Private scan: the text stays on this device.</p>
+      <button class="btn">Reveal the real cost</button>
+    </div>
+  </section>
+
+  <section class="grid2" aria-label="Result">
+    <div class="card">
+      <span class="badge dev">● On-device · 1.9 s</span>
+      <p class="muted" style="margin-top:18px">Real cost over the commitment</p>
+      <div class="total">₹14,145.84</div>
+      <p class="muted">12 × ₹999 = ₹11,988.00 + 18% tax (₹2,157.84)</p>
+      <p class="warn">⚠ Plus ₹2,000.00 if you cancel early (not included above).</p>
+    </div>
+    <div class="card">
+      <h2>Where it says that</h2>
+      <div class="row"><div><b>Advertised price</b><q>₹999/month</q></div><span class="ok">Source matched</span></div>
+      <div class="row"><div><b>Minimum commitment</b><q>minimum commitment of 12 months</q></div><span class="ok">Source matched</span></div>
+      <div class="row"><div><b>Tax</b><q>exclusive of 18% GST</q></div><span class="ok">Source matched</span></div>
+      <div class="row"><div><b>Early-cancellation fee</b><q>attracts an additional ₹2,000 fee</q></div><span class="ok">Source matched</span></div>
+      <div class="row"><div><b>Auto-renewal</b><q>may be renewed on expiry</q></div><span class="q">Needs your input</span></div>
+    </div>
+  </section>
+
+  <section class="grid2" aria-label="Cloud consent">
+    <div class="card">
+      <h2>Deep audit</h2>
+      <p class="muted" style="margin-top:10px">Send to cloud for a deep audit?</p>
+      <div class="consent"><input type="checkbox" id="c"><label for="c">I've reviewed the text and agree it may be sent to cloud AI.</label></div>
+      <button class="btn" style="background:var(--char2);color:var(--white)">Run cloud audit</button>
+    </div>
+    <div class="card">
+      <h2>If this device can't run AI privately</h2>
+      <p class="muted" style="margin-top:10px">Try Smart scan with consent, or continue with Cloud audit. Nothing is sent until you agree.</p>
+    </div>
+  </section>
+</main>
+<footer class="wrap">TrueCost web mockup · colours and components from DESIGN.md · for layout review only</footer>
+</body>
+</html>

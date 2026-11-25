@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrueCost · Terms and cloud use</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/theme.css">
+</head>
+<body>
+<header><div class="wrap top"><a class="brand" href="/">True<span>Cost</span></a><nav><a href="/">Back to scan</a></nav></div></header>
+<main class="wrap" style="padding:48px 0 24px;max-width:760px">
+  <p class="eyebrow" style="color:var(--lime);font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:600">Terms and cloud use</p>
+  <h1 style="margin:14px 0 20px">Private by default. Cloud only if you agree.</h1>
+  <div class="card">
+    <h2>What this means</h2>
+    <ul class="muted" style="margin:14px 0 0;padding-left:20px;line-height:1.8">
+      <li><b style="color:var(--white)">Private</b> runs on this device. Your offer text and screenshots don't leave it.</li>
+      <li><b style="color:var(--white)">Smart</b> tries this device first. If it can't run the model, your offer text (and any screenshot) is sent to Google's cloud AI.</li>
+      <li><b style="color:var(--white)">Deep audit</b> always sends your offer text (and any screenshot) to cloud AI.</li>
+      <li>Every result shows whether it was run On-device or in the Cloud.</li>
+      <li>You can turn cloud off at any time in the footer. Private scans keep working.</li>
+    </ul>
+  </div>
+  <div class="card" style="margin-top:20px">
+    <p class="muted">TrueCost is a feasibility demo for #BuildHybridAI 2026. It reads the text you give it and shows the numbers it can find. It doesn't give legal or financial advice, and it can miss terms or get them wrong. Check the source text before you commit.</p>
+    <div class="grid2" style="margin-top:22px">
+      <button class="btn" id="accept">I agree, turn cloud on</button>
+      <a class="btn ghost" href="/">Keep Private only</a>
+    </div>
+    <p class="muted" style="margin-top:14px">Version <span id="ver"></span>. Stored in this browser only.</p>
+  </div>
+</main>
+<footer><div class="wrap"><span>TrueCost · #BuildHybridAI 2026</span><span><a href="/">Scan</a></span></div></footer>
+<script type="module">
+  import { TERMS_VERSION, acceptCloud } from "/src/consent.js";
+  document.getElementById("ver").textContent = TERMS_VERSION;
+  document.getElementById("accept").addEventListener("click", () => {
+    acceptCloud();
+    location.href = "/";
+  });
+</script>
+</body>
+</html>

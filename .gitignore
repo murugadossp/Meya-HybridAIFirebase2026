@@ -1,0 +1,22 @@
+# Dependencies and build output
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Local secrets and debug tokens
+.env*
+web/validation-results/
+
+# Local tooling and OS files
+.firebase/
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# Backups
+*.bak
+
+# Firebase config with your keys (copy from firebase-config.example.js)
+web/src/firebase-config.js

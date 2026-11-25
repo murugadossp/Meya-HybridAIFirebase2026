@@ -1,0 +1,22 @@
+{
+  "name": "truecost-web",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node tests/finance.test.mjs",
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "firebase": "^13.4.0",
+    "vite": "^8.3.8"
+  },
+  "type": "module",
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.0"
+  }
+}

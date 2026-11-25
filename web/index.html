@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrueCost · The real price is in the fine print</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/theme.css">
+<style>
+  .flow{max-width:760px;margin:0 auto;padding:40px 0}
+  .view{display:none}
+  .view.on{display:block}
+  .field{display:grid;grid-template-columns:1fr 150px;gap:12px;align-items:center;background:var(--char2);border-radius:18px;padding:12px 16px;margin-top:10px}
+  .field label{font-size:15px}
+  .field input,.field select{width:100%;background:var(--black);color:var(--white);border:0;border-radius:12px;padding:10px 12px;font:inherit}
+  .field small{grid-column:1/-1;color:var(--grey);font-size:13px}
+  .steps-list{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:10px}
+  .steps-list li{color:var(--grey)}
+  .steps-list li.done{color:var(--white)}
+  .steps-list li.done::before{content:"✓ ";color:var(--lime)}
+  .nav-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px}
+  .nav-row .btn{width:auto;padding:14px 24px}
+  .big{font-family:"Space Grotesk",Inter,sans-serif;font-size:clamp(40px,6vw,60px);font-weight:600;letter-spacing:-.03em;margin:10px 0 6px}
+  .evrow{display:grid;grid-template-columns:1fr auto;gap:12px;background:var(--char2);border-radius:18px;padding:14px 16px;margin-top:10px}
+  .evrow b{display:block;margin-bottom:4px}
+  .evrow q{color:var(--grey);font-size:14px}
+  .diff{color:var(--amber);font-weight:600}
+  table.cmp{width:100%;border-collapse:collapse;font-size:14px}
+  table.cmp th,table.cmp td{text-align:left;padding:10px;border-bottom:1px solid var(--char2)}
+  table.cmp th{color:var(--lime);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <a class="brand" href="/">True<span>Cost</span></a>
+    <nav><a href="/terms.html">Terms</a><a href="/settings.html">Privacy</a></nav>
+  </div>
+</header>
+
+<main class="flow">
+
+  <!-- 1. Welcome -->
+  <section class="view" data-view="welcome">
+    <p class="eyebrow">Before you pay</p>
+    <h1 style="margin:14px 0 16px">The real price is in the fine print.</h1>
+    <p class="lede">Paste an offer or add a screenshot. TrueCost works out what you commit to, and shows the words each number came from.</p>
+    <div class="steps" style="padding:28px 0 0">
+      <div class="card"><b>1 · Paste or photograph</b><p class="muted">The offer text or screenshot.</p></div>
+      <div class="card"><b>2 · Check the terms</b><p class="muted">Confirm the price, commitment, tax, and fees.</p></div>
+      <div class="card"><b>3 · See the real cost</b><p class="muted">Every figure shows the words it came from.</p></div>
+    </div>
+    <div class="nav-row"><button class="btn" data-go="scan" style="width:auto;padding:16px 30px">Get started</button></div>
+  </section>
+
+  <!-- 2. Scan -->
+  <section class="view" data-view="scan">
+    <div class="card">
+      <h2>Paste the offer</h2>
+      <label for="offer" class="muted" style="display:block;margin-top:14px">Offer text</label>
+      <textarea id="offer" placeholder="Paste the offer text here…"></textarea>
+      <input id="img" type="file" accept="image/png,image/jpeg" aria-label="Screenshot (optional)">
+      <p class="hint" style="margin-top:10px"><button class="linkbtn" id="sample">Try a sample gym offer</button></p>
+      <div class="status">
+        <span id="fallbackState" class="pill">Cloud: off</span>
+        <a href="/terms.html">Review terms</a>
+      </div>
+      <div class="nav-row">
+        <button class="btn" id="run">Read the fine print</button>
+        <button class="btn ghost" id="prep" style="width:auto">Prepare model</button>
+      </div>
+      <p class="hint" id="status" role="status" style="margin-top:12px"></p>
+    </div>
+  </section>
+
+  <!-- 3. Scanning -->
+  <section class="view" data-view="scanning">
+    <div class="card">
+      <h2>Reading the fine print…</h2>
+      <p class="muted" style="margin-top:8px" id="scanMode">Running on this device.</p>
+      <ul class="steps-list" id="scanSteps">
+        <li id="st-read">Reading the offer</li>
+        <li id="st-terms">Finding the price and commitment</li>
+        <li id="st-tax">Checking tax and fees</li>
+        <li id="st-check">Matching each figure to its words</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 4. Confirm details -->
+  <section class="view" data-view="confirm">
+    <div class="card">
+      <h2>Check the details</h2>
+      <p class="muted" style="margin-top:8px">We found these terms. Correct anything that's wrong before we work out the real cost. Blank means not stated.</p>
+      <div id="fields"></div>
+      <div class="nav-row">
+        <button class="btn" id="showCost">Show the real cost</button>
+        <button class="btn ghost" data-go="scan" style="width:auto">Back</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Reveal -->
+  <section class="view" data-view="reveal">
+    <div class="card">
+      <div class="between">
+        <span id="badge" class="badge unknown">Source unknown</span>
+        <span id="timing" class="muted"></span>
+      </div>
+      <p class="muted" style="margin-top:18px">Real cost over the commitment</p>
+      <div class="big" id="total"></div>
+      <p class="muted" id="breakdown"></p>
+      <p class="warn" id="fee"></p>
+      <p class="muted" id="edited" style="margin-top:10px"></p>
+      <div class="nav-row">
+        <button class="btn ghost" data-go="evidence" style="width:auto">See the evidence</button>
+        <button class="btn ghost" id="toAudit" style="width:auto" hidden>Check again in cloud</button>
+        <button class="btn ghost" data-go="scan" style="width:auto">Scan another</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Evidence -->
+  <section class="view" data-view="evidence">
+    <div class="card">
+      <h2>Where it says that</h2>
+      <p class="muted" style="margin-top:8px">Each figure, and the words it came from.</p>
+      <div id="evidence"></div>
+      <details><summary>Raw extraction (JSON)</summary><pre id="raw" style="background:var(--black);border-radius:16px;padding:14px;overflow:auto;font-size:13px"></pre></details>
+      <div class="nav-row"><button class="btn ghost" data-go="reveal" style="width:auto">Back to the cost</button></div>
+    </div>
+  </section>
+
+  <!-- 7. Audit results (cloud check) -->
+  <section class="view" data-view="audit">
+    <div class="card">
+      <h2>Cloud check</h2>
+      <p class="muted" style="margin-top:8px" id="auditIntro">Running the same offer through cloud AI.</p>
+      <div id="auditBody" style="margin-top:16px"></div>
+      <div class="nav-row"><button class="btn ghost" data-go="reveal" style="width:auto">Back to the cost</button></div>
+    </div>
+  </section>
+
+  <!-- 8. No on-device AI (fallback) -->
+  <section class="view" data-view="fallback">
+    <div class="card">
+      <h2>This device can't run the AI privately</h2>
+      <p class="muted" style="margin-top:10px">You can turn on cloud AI to read this offer. Your offer text and any screenshot will be sent to Google's cloud AI. You can turn it off at any time.</p>
+      <div class="nav-row">
+        <a class="btn" href="/terms.html" style="width:auto">Review and turn on cloud</a>
+        <button class="btn ghost" data-go="scan" style="width:auto">Back</button>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>TrueCost · #BuildHybridAI 2026</span>
+    <span><a href="/settings.html">Privacy</a> · <a href="/terms.html">Terms</a> · <a href="/testrun.html">Test run</a> · <a href="/test.html">Test page</a> · <button class="linkbtn" id="revoke" style="color:var(--grey)">Turn off cloud</button></span>
+  </div>
+</footer>
+
+<script type="module" src="/src/app.js"></script>
+</body>
+</html>

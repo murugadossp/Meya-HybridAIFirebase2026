@@ -1,0 +1,106 @@
+{
+  "type": "object",
+  "properties": {
+    "currency": {
+      "type": "string",
+      "enum": [
+        "INR",
+        "USD",
+        "AUD",
+        "OTHER",
+        null
+      ],
+      "description": "Currency shown in the offer: INR for the rupee symbol or rupees, USD for dollars, AUD for A$ or AUD, OTHER for any other currency. Null if the offer shows no currency."
+    },
+    "advertised_price": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "billing_period": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "monthly",
+        "yearly",
+        "one_time",
+        null
+      ],
+      "description": "monthly, yearly, or one_time, from the price wording. Null for other periods such as per day or per week."
+    },
+    "minimum_commitment_months": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "intro_price": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Introductory price only if the offer states a discounted price for a first period. Null otherwise."
+    },
+    "intro_months": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "tax_excluded_percent": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "The tax rate, only if the offer says tax is extra or excluded. 0 if the offer says prices include all taxes. Null if the offer does not mention tax."
+    },
+    "cancellation_fee": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "0 only if the offer says there is no cancellation fee. The amount only if the offer states an early-cancellation fee. Null if the offer says nothing about cancellation fees."
+    },
+    "auto_renews": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "true only if the offer says it renews automatically. Null for 'may be renewed' or if not stated."
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "quote"
+        ]
+      },
+      "description": "One item per non-null field, quoting the words that support it exactly as they appear in the offer."
+    }
+  },
+  "required": [
+    "currency",
+    "advertised_price",
+    "billing_period",
+    "minimum_commitment_months",
+    "intro_price",
+    "intro_months",
+    "tax_excluded_percent",
+    "cancellation_fee",
+    "auto_renews",
+    "evidence"
+  ]
+}

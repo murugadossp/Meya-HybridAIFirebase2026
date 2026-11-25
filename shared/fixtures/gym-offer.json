@@ -1,0 +1,17 @@
+{
+  "id": "gym-offer",
+  "note": "Fictional demo offer. Expected values are what a correct extraction must return.",
+  "text": "₹999/month. Start your fitness journey today. Membership requires a minimum commitment of 12 months. Prices are exclusive of 18% GST. Cancellation before the end of the commitment attracts an additional ₹2,000 fee. Plan may be renewed on expiry.",
+  "expected": {
+    "currency": "INR",
+    "advertised_price": 999,
+    "billing_period": "monthly",
+    "minimum_commitment_months": 12,
+    "intro_price": null,
+    "intro_months": null,
+    "tax_excluded_percent": 18,
+    "cancellation_fee": 2000,
+    "auto_renews": null
+  },
+  "expected_total_paise": 1414584
+}

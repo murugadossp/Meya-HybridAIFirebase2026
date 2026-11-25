@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { commitmentCost, matchEvidence } from "../src/finance.js";
+const fx = JSON.parse(readFileSync(new URL("../../shared/fixtures/gym-offer.json", import.meta.url)));
+const c = commitmentCost(fx.expected);
+assert.equal(c.total, fx.expected_total_paise);
+assert.equal(c.conditionalFee, 200000);
+assert.equal(commitmentCost({ ...fx.expected, tax_excluded_percent: null }).taxUnknown, true);
+assert.deepEqual(commitmentCost({ ...fx.expected, advertised_price: null }).missing, ["price"]);
+const ev = matchEvidence(fx.text, [{ field: "tax", quote: "prices are exclusive of 18% GST" }, { field: "x", quote: "free installation" }]);
+assert.deepEqual(ev.map((e) => e.matched), [true, false]);
+console.log("finance tests passed");

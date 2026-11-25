@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrueCost · Privacy and settings</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/theme.css">
+</head>
+<body>
+<header><div class="wrap top"><a class="brand" href="/">True<span>Cost</span></a><nav><a href="/">Scan</a><a href="/terms.html">Terms</a></nav></div></header>
+<main class="wrap" style="padding:40px 0;max-width:760px">
+  <p class="eyebrow" style="color:var(--lime);font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:600">Settings</p>
+  <h1 style="margin:12px 0 24px">Privacy and cloud</h1>
+
+  <div class="card">
+    <div class="between"><h2>Cloud fallback</h2><span id="cloudPill" class="pill">Off</span></div>
+    <p class="muted" style="margin-top:12px" id="cloudText"></p>
+    <div class="grid2" style="margin-top:20px">
+      <a class="btn" href="/terms.html" id="cloudOn">Review terms</a>
+      <button class="btn ghost" id="cloudOff" hidden>Turn off cloud</button>
+    </div>
+    <p class="muted" style="margin-top:12px">Accepted terms version: <span id="ver">—</span> · <span id="when"></span></p>
+  </div>
+
+  <div class="card" style="margin-top:20px">
+    <div class="between"><h2>On-device model</h2><span id="modelPill" class="pill">Checking</span></div>
+    <p class="muted" style="margin-top:12px" id="modelText">Checking whether this browser can run the model privately.</p>
+  </div>
+
+  <div class="card" style="margin-top:20px">
+    <h2>What stays on this device</h2>
+    <p class="muted" style="margin-top:12px">Offer text and screenshots stay on this device in Private mode. Nothing is saved to an account, and nothing is stored after you close the page.</p>
+  </div>
+</main>
+<script type="module" src="/src/settings.js"></script>
+</body>
+</html>

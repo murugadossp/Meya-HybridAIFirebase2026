@@ -1,0 +1,61 @@
+# TrueCost
+
+Before you tap Subscribe, know what you're agreeing to. TrueCost reads the fine print of an offer, privately on your device where possible, and shows the real commitment with evidence from the source text.
+
+Built for #BuildHybridAI 2026 with Firebase AI Logic hybrid inference.
+
+## Repository layout
+
+```
+truecost/
+├── web/        Chrome web app (Vite + Firebase AI Logic)
+├── ios/        iPhone app (SwiftUI + Firebase AI Logic + Apple Foundation Models), coming next
+└── shared/     Offer schema and labelled test fixtures used by both apps
+```
+
+## How AI Logic is used
+
+| Mode | Inference mode | Used for |
+|---|---|---|
+| Private scan | `ONLY_ON_DEVICE` | Raw offers never leave the device |
+| Smart scan | `PREFER_ON_DEVICE` | On-device when available, cloud fallback after user consent |
+| Cloud audit | `ONLY_IN_CLOUD` | Long contracts beyond the on-device limit |
+
+- Structured output: `shared/offer.schema.json`, passed as `responseConstraint` on-device and `responseJsonSchema` in the cloud.
+- `inferenceSource` from each response drives the On-device / Cloud badge.
+- Money is calculated in code (integer paise), never by the model. Unknown terms stay null.
+- Every extracted value carries a quote; quotes are checked against the source text.
+
+## Run the web app
+
+Requirements: Node 18+, Chrome desktop 139+ with `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input` enabled (for on-device).
+
+1. Create a Firebase project, open **AI Logic**, choose the **Gemini Developer API**, and register a web app.
+2. In **App Check**, register the web app with reCAPTCHA Enterprise and enforce App Check for AI Logic.
+3. Paste your config, reCAPTCHA site key and cloud model name into `web/src/firebase-config.js`.
+4. Run:
+   ```
+   cd web
+   npm install
+   npm test
+   npm run dev
+   ```
+5. On localhost, App Check prints a debug token in the browser console. Register it in **App Check > Manage debug tokens**. Never commit it.
+
+## Product decisions
+
+**Scan modes and where each offer is read**
+
+| Mode | Text offer | Screenshot |
+|---|---|---|
+| Private | On-device only | On-device only |
+| Smart | On-device | Cloud, when the user has allowed cloud. Otherwise on-device. |
+| Cloud audit | Cloud | Cloud |
+
+Why: in testing, the on-device model read screenshots less reliably than text, and produced the only wrong values. Cloud read all 22 test offers correctly, including screenshots. Smart sends screenshots to cloud to get that accuracy. Private never sends anything to cloud.
+
+Screenshot values are always labelled "Read from screenshot, please confirm", and every value can be edited before the cost is shown.
+
+## License
+
+Apache 2.0

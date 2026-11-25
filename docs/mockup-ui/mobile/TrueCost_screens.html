@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrueCost screens</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--black:#101112;--char:#202122;--char2:#2a2b2c;--lime:#6BE65B;--glow:#43B768;--white:#F7F8F7;--grey:#999D9A;--amber:#F2B84B}
+*{box-sizing:border-box}
+body{margin:0;background:#0a0a0b;font-family:Inter,system-ui,sans-serif;color:var(--white)}
+.wrap{display:flex;gap:48px;flex-wrap:wrap;justify-content:center;padding:56px 32px}
+.col{display:flex;flex-direction:column;align-items:center;gap:14px}
+.label{font-size:13px;color:var(--grey);letter-spacing:.02em}
+.phone{width:390px;height:844px;border-radius:52px;background:var(--black);border:10px solid #1b1c1d;outline:1px solid #2e2f30;position:relative;overflow:hidden;display:flex;flex-direction:column}
+.screen{flex:1;display:flex;flex-direction:column;padding:56px 22px 22px;gap:14px;overflow:hidden}
+h1,h2,.num{font-family:'Space Grotesk',Inter,sans-serif;margin:0;font-weight:600}
+h1{font-size:40px;line-height:1.08}
+h2{font-size:20px}
+p{margin:0}
+.muted{color:var(--grey);font-size:14px;line-height:1.5}
+.card{background:var(--char);border-radius:28px;padding:20px}
+.pill{border:0;border-radius:999px;padding:16px 20px;font:600 16px Inter,sans-serif;cursor:pointer;width:100%}
+.pill.lime{background:var(--lime);color:var(--black)}
+.pill.ghost{background:transparent;color:var(--white);font-weight:500}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:6px 12px;border-radius:999px}
+.badge.dev{background:var(--lime);color:var(--black)}
+.badge.cloud{background:var(--char2);color:var(--white)}
+.round{width:52px;height:52px;border-radius:50%;background:var(--char2);border:0;color:var(--white);display:grid;place-items:center;cursor:pointer}
+.row{display:flex;align-items:center;gap:12px}
+.between{display:flex;justify-content:space-between;align-items:center}
+.list{display:flex;flex-direction:column;gap:10px}
+.item{background:var(--char);border-radius:22px;padding:14px 16px;display:flex;align-items:center;gap:14px;border:0;color:inherit;text-align:left;font:inherit;width:100%;cursor:pointer}
+.ico{width:44px;height:44px;border-radius:50%;background:var(--char2);display:grid;place-items:center;flex:none}
+.nav{display:flex;justify-content:space-around;align-items:center;padding:16px 10px 26px;background:linear-gradient(180deg,#171819,#121314);border-radius:30px 30px 0 0;position:relative}
+.nav button{background:none;border:0;color:#5c5f5d;width:56px;height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;position:relative}
+.nav button.on{color:var(--white)}
+.nav button.on::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--lime)}
+.nav button.on::before{content:"";position:absolute;bottom:-26px;width:90px;height:44px;border-radius:50%;background:radial-gradient(closest-side,rgba(107,230,91,.55),rgba(107,230,91,0));pointer-events:none}
+.hero{background:linear-gradient(160deg,#2a2b2c 0%,#1c1d1e 55%,#161718 100%);border-radius:32px;padding:22px;border:1px solid #2c2d2e;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 20px 40px rgba(0,0,0,.45);position:relative;margin-top:-34px}
+.trend{position:absolute;top:18px;right:18px;font-size:12px;padding:6px 11px;border-radius:999px;background:#2f3031;color:var(--white)}
+.tabs{display:flex;gap:18px;font-size:14px;color:#6f7370;padding:2px 4px}
+.tabs .on{color:var(--white)}
+.sub{background:linear-gradient(180deg,#1f2021,#1a1b1c);border:1px solid #262728;border-radius:24px;padding:14px 16px;display:flex;align-items:center;gap:14px;width:100%;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.scanart{height:190px;position:relative;display:grid;place-items:center}
+.scandoc{width:150px;height:170px;border-radius:18px;background:linear-gradient(160deg,#3a3c3d,#1e1f20);border:1px solid #4a4c4d;transform:rotate(-8deg);padding:16px 14px;display:flex;flex-direction:column;gap:9px;box-shadow:0 18px 40px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.12)}
+.scandoc i{display:block;height:7px;border-radius:4px;background:#5b5e5c}
+.scandoc i.a{background:var(--amber);width:70%}
+.scanline{position:absolute;left:50%;top:50%;width:200px;height:3px;margin-left:-100px;border-radius:2px;background:var(--lime);box-shadow:0 0 18px 4px rgba(107,230,91,.55);animation:sweep 2.6s ease-in-out infinite}
+@keyframes sweep{0%,100%{transform:translateY(-70px)}50%{transform:translateY(60px)}}
+.corner{position:absolute;width:26px;height:26px;border:3px solid var(--lime)}
+.c1{top:6px;left:92px;border-right:0;border-bottom:0;border-radius:8px 0 0 0}.c2{top:6px;right:92px;border-left:0;border-bottom:0;border-radius:0 8px 0 0}
+.c3{bottom:2px;left:92px;border-right:0;border-top:0;border-radius:0 0 0 8px}.c4{bottom:2px;right:92px;border-left:0;border-top:0;border-radius:0 0 8px 0}
+.orb{position:absolute;right:56px;top:18px;width:54px;height:54px;border-radius:50%;background:linear-gradient(150deg,#4a4c4d,#1b1c1d);border:1px solid #5a5c5d;display:grid;place-items:center;box-shadow:0 10px 24px rgba(0,0,0,.5)}
+.warn{border:1.5px solid var(--amber);background:rgba(242,184,75,.06)}
+.amber{color:var(--amber)}
+.chip{font-size:12px;padding:6px 10px;border-radius:999px;background:rgba(242,184,75,.12);color:var(--amber);font-weight:500}
+.welcome{background:radial-gradient(120% 70% at 50% 18%,var(--glow) 0%,#1f5a33 40%,var(--black) 78%)}
+.offer{background:#f4f1ea;color:#1a1a1a;border-radius:18px;padding:16px;font-size:13px;line-height:1.55}
+.offer b{font-size:22px;display:block;margin-bottom:6px;font-family:'Space Grotesk',sans-serif}
+.hl{transition:background .25s, box-shadow .25s;border-radius:3px}
+.show .hl,.hl.sel{background:rgba(242,184,75,.55);box-shadow:0 0 0 2px rgba(242,184,75,.55)}
+.fbtn[aria-pressed="true"]{background:var(--amber);color:var(--black)}
+.timeline{display:flex;gap:4px;align-items:center;margin-top:12px}
+.timeline i{flex:1;height:8px;border-radius:4px;background:var(--lime)}
+.timeline i.fee{background:var(--amber)}
+.toggle{width:50px;height:30px;border-radius:999px;background:var(--char2);border:0;position:relative;cursor:pointer;flex:none}
+.toggle::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:var(--white);transition:left .2s}
+.toggle[aria-pressed="true"]{background:var(--amber)}
+.toggle[aria-pressed="true"]::after{left:23px}
+.sheet{margin-top:auto;background:var(--char);border-radius:32px 32px 0 0;margin-left:-22px;margin-right:-22px;margin-bottom:-22px;padding:24px 22px 30px;display:flex;flex-direction:column;gap:14px}
+.grab{width:44px;height:5px;border-radius:3px;background:#3a3b3c;align-self:center}
+.send{background:var(--black);border-radius:18px;padding:14px;font-size:13px;color:var(--grey);line-height:1.6}
+.send s{color:#666}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.45);pointer-events:none}
+.tab{font-variant-numeric:tabular-nums}
+.fine{font-size:11px;color:var(--grey)}
+.vf{position:relative;flex:1;border-radius:28px;background:radial-gradient(90% 60% at 50% 40%,#2b2a26,#121212);overflow:hidden;display:grid;place-items:center}
+.paper{width:250px;background:#f1ede4;color:#1a1a1a;border-radius:10px;padding:16px;font-size:11.5px;line-height:1.55;transform:rotate(-3deg);box-shadow:0 20px 40px rgba(0,0,0,.6)}
+.paper b{font:600 20px 'Space Grotesk',sans-serif;display:block;margin-bottom:4px}
+.box{position:absolute;border:2px solid var(--lime);border-radius:6px;background:rgba(107,230,91,.10)}
+.box.am{border-color:var(--amber);background:rgba(242,184,75,.14)}
+.steps{display:flex;flex-direction:column;gap:12px}
+.step{display:flex;gap:12px;align-items:center;font-size:14px}
+.dot{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:13px;font-weight:600}
+.dot.ok{background:var(--lime);color:var(--black)}
+.dot.run{border:2px solid var(--lime);border-top-color:transparent;animation:spin 1s linear infinite}
+.dot.wait{border:2px solid #3a3b3c}
+@keyframes spin{to{transform:rotate(360deg)}}
+.seg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:var(--black);border-radius:999px;padding:4px}
+.seg button{border:0;border-radius:999px;padding:10px 0;background:transparent;color:var(--grey);font:500 13px Inter,sans-serif;cursor:pointer}
+.seg button.on{background:var(--char2);color:var(--white)}
+.state{font-size:11px;font-weight:600;padding:4px 9px;border-radius:999px;white-space:nowrap}
+.state.ok{background:rgba(107,230,91,.14);color:var(--lime)}
+.state.q{background:rgba(242,184,75,.14);color:var(--amber)}
+.quote{border-left:0;background:var(--black);border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.5;color:#d9dcda}
+.quote mark{background:rgba(242,184,75,.35);color:var(--white);border-radius:3px;padding:0 2px}
+.find{background:var(--char);border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.pg{font-size:11px;color:var(--grey)}
+
+.tl2{display:flex;align-items:center;gap:0;margin:8px 0 2px}
+.tl2 .n{width:14px;height:14px;border-radius:50%;border:3px solid var(--lime);background:var(--black);flex:none}
+.tl2 .n.f{border-color:#3a3b3c}
+.tl2 .n.w{border-color:var(--amber)}
+.tl2 .l{flex:1;height:3px;background:var(--lime)}
+.tl2 .l.f{background:repeating-linear-gradient(90deg,#3a3b3c 0 6px,transparent 6px 11px)}
+.tlab{display:flex;justify-content:space-between;font-size:11px;color:var(--grey)}
+.meta{font-size:11px;color:var(--grey);display:flex;gap:8px;align-items:center;justify-content:center}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="col">
+    <div class="phone">
+      <div class="screen welcome">
+        <div class="row" style="justify-content:center;margin-top:24px">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#6BE65B" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/><path d="M8.5 11h5M11 8.5v5" stroke-linecap="round"/></svg>
+          <span style="font:600 22px 'Space Grotesk',sans-serif">TrueCost</span>
+        </div>
+        <div style="margin-top:auto;display:flex;flex-direction:column;gap:16px">
+          <h1>The real price is in the fine print.</h1>
+          <p class="muted" style="color:#d7e8d9">Scan any offer before you pay. TrueCost reads the terms privately on your phone and shows what you're really agreeing to.</p>
+          <div class="row" style="gap:6px"><i style="width:22px;height:4px;border-radius:2px;background:#fff"></i><i style="width:8px;height:4px;border-radius:2px;background:#ffffff66"></i><i style="width:8px;height:4px;border-radius:2px;background:#ffffff66"></i></div>
+          <button class="pill lime">Scan an offer</button>
+          <button class="pill ghost">Skip</button>
+        </div>
+      </div>
+    </div>
+    <span class="label">1 · Welcome</span>
+  </div>
+
+  <div class="col">
+    <div class="phone">
+      <div class="screen" style="gap:12px;padding-bottom:0">
+        <div class="between"><div><h2 style="font-size:24px">TrueCost</h2><p class="muted" style="font-size:13px">Know the real price before you pay</p></div><span class="badge dev">● On-device</span></div>
+        <div class="scanart" aria-hidden="true">
+          <div class="scandoc"><b style="font:600 15px 'Space Grotesk';color:#f7f8f7">₹999/mo</b><i style="width:90%"></i><i style="width:75%"></i><i class="a"></i><i style="width:85%"></i><i class="a" style="width:55%"></i><i style="width:60%"></i></div>
+          <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+          <span class="scanline"></span>
+          <span class="orb"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F7F8F7" stroke-width="2.2" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></span>
+        </div>
+        <div class="hero">
+          <span class="trend">2 hidden</span>
+          <p class="muted" style="font-size:13px">Last reveal · FitZone Gym</p>
+          <p class="num tab" style="font-size:38px;margin:4px 0 2px">₹14,146</p>
+          <p class="muted" style="font-size:13px"><s>₹999/month</s> · 12-month lock-in</p>
+          <div class="row" style="margin-top:16px">
+            <button class="round" aria-label="Import screenshot"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></button>
+            <button class="round" aria-label="Paste text"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg></button>
+            <button class="pill lime" style="flex:1;padding:15px">+ Scan offer</button>
+          </div>
+        </div>
+        <div class="tabs"><span class="on">All (3)</span><span>Gym (1)</span><span>Streaming (1)</span><span>EMI (1)</span></div>
+        <div class="between"><p style="font-size:15px">Recently scanned</p><p class="fine">Sample offers</p></div>
+        <div class="list" style="gap:8px">
+          <button class="sub"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg></span><span style="flex:1"><span style="font-size:15px">FitZone Gym</span><br><span class="fine">Advertised ₹999/month</span></span><span style="text-align:right"><span class="tab" style="font-size:15px">₹14,146</span><br><span class="fine amber">2 hidden</span></span></button>
+          <button class="sub"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg></span><span style="flex:1"><span style="font-size:15px">StreamPlus trial</span><br><span class="fine">Advertised ₹1 first month</span></span><span style="text-align:right"><span class="tab" style="font-size:15px">₹1,500</span><br><span class="fine amber">1 hidden</span></span></button>
+        </div>
+      </div>
+      <nav class="nav" aria-label="Main">
+        <button aria-label="All scans"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></svg></button>
+        <button class="on" aria-label="Home"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3 3 10.5V20a1 1 0 0 0 1 1h5v-6h6v6h5a1 1 0 0 0 1-1v-9.5z"/></svg></button>
+        <button aria-label="Deep audit"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V9h5.5z"/></svg></button>
+        <button aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 16v-4M12 16V8M16 16v-6" stroke="#121314" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      </nav>
+    </div>
+    <span class="label">2 · Scan (home)</span>
+  </div>
+
+  <div class="col">
+    <div class="phone">
+      <div class="screen">
+        <div class="between"><button class="round" aria-label="Close" style="width:44px;height:44px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><span class="badge dev">● On-device · offline</span></div>
+        <div class="vf" aria-hidden="true">
+          <div class="paper"><b>₹999/month</b>Start your fitness journey today. Membership requires a minimum commitment of 12 months. Prices are exclusive of 18% GST. Cancellation before the end of the commitment attracts an additional ₹2,000 fee. Plan may be renewed on expiry.</div>
+          <span class="box" style="left:62px;top:220px;width:110px;height:34px"></span>
+          <span class="box am" style="left:78px;top:262px;width:170px;height:22px"></span>
+          <span class="box am" style="left:70px;top:290px;width:205px;height:36px"></span>
+          <span class="scanline" style="width:260px;margin-left:-130px"></span>
+        </div>
+        <div class="card steps">
+          <div class="step"><span class="dot ok">✓</span>Text captured on your phone</div>
+          <div class="step"><span class="dot run" aria-hidden="true"></span>Reading the fine print…</div>
+          <div class="step" style="color:var(--grey)"><span class="dot wait" aria-hidden="true"></span>Calculating the real cost</div>
+        </div>
+        <p class="meta"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Nothing leaves this phone</p>
+      </div>
+    </div>
+    <span class="label">3 · Scanning</span>
+  </div>
+
+  <div class="col">
+    <div class="phone">
+      <div class="screen">
+        <div class="between"><h2>Check 2 details</h2><span class="badge dev">● On-device</span></div>
+        <p class="muted">We found these, but the offer isn't clear. Confirm them so the total stays accurate.</p>
+        <div class="find">
+          <div class="between"><p style="font-weight:500">Does it renew automatically?</p><span class="state q">Unclear</span></div>
+          <div class="quote">"…<mark>Plan may be renewed on expiry.</mark>"</div>
+          <div class="seg" role="group" aria-label="Auto renews"><button>Yes</button><button>No</button><button class="on">Not stated</button></div>
+        </div>
+        <div class="find">
+          <div class="between"><p style="font-weight:500">Is GST charged on the cancellation fee?</p><span class="state q">Not found</span></div>
+          <p class="pg">The offer doesn't say. We'll show the fee without GST.</p>
+          <div class="seg" role="group" aria-label="GST on fee"><button>Yes</button><button>No</button><button class="on">Not stated</button></div>
+        </div>
+        <div class="find" style="padding:14px 16px">
+          <div class="between"><span style="font-size:14px">Price, lock-in, GST, cancellation fee</span><span class="state ok">4 matched</span></div>
+        </div>
+        <button class="pill lime" style="margin-top:auto">See the real cost</button>
+        <p class="meta">Unknown details stay unknown. We never guess them.</p>
+      </div>
+    </div>
+    <span class="label">4 · Confirm details</span>
+  </div>
+
+  <div class="col">
+    <div class="phone">
+      <div class="screen" id="reveal" style="gap:12px">
+        <div class="between"><h2>TrueCost reveal</h2><span class="badge dev">● On-device</span></div>
+        <div class="card" style="padding:20px 22px">
+          <p class="muted">Advertised</p>
+          <p class="tab" style="font-size:18px;color:var(--grey);text-decoration:line-through">₹999/month</p>
+          <p class="muted" style="margin-top:12px" id="totLabel">12-month commitment</p>
+          <p class="num tab" style="font-size:44px" id="total">₹14,145.84</p>
+          <p class="fine" id="totNote">12 × ₹999 + 18% GST</p>
+          <div class="timeline" id="tl" aria-hidden="true"></div>
+        </div>
+        <div class="card warn" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px">
+          <p class="amber" style="font-weight:600;font-size:14px">⚠ 2 conditions you might have missed</p>
+          <p class="muted" style="font-size:13px">Tap one to see where the offer says it.</p>
+          <div class="row" style="gap:6px;flex-wrap:wrap"><button class="chip fbtn" data-k="gst" style="border:0;cursor:pointer">18% GST excluded</button><button class="chip fbtn" data-k="fee" style="border:0;cursor:pointer">₹2,000 cancellation fee</button><button class="chip fbtn" data-k="lock" style="border:0;cursor:pointer">12-month lock-in</button></div>
+        </div>
+        <div class="card between" style="padding:14px 18px">
+          <span style="font-size:14px">Simulate early cancellation</span>
+          <button class="toggle" id="cancel" aria-pressed="false" aria-label="Simulate early cancellation"></button>
+        </div>
+        <div class="offer" id="offer">
+          <b>₹999/month</b>
+          Start your fitness journey today. <span class="hl" data-k="lock">Membership requires a minimum commitment of 12 months.</span> <span class="hl" data-k="gst">Prices are exclusive of 18% GST.</span> <span class="hl" data-k="fee">Cancellation before the end of the commitment attracts an additional ₹2,000 fee.</span>
+        </div>
+        <button class="pill lime" id="evid">Show me where it says that</button>
+      </div>
+    </div>
+    <span class="label">5 · Reveal (tap the toggle and button)</span>
+  </div>
+
+  <div class="col">
+    <div class="phone">
+      <div class="screen">
+        <div class="between"><button class="round" aria-label="Back" style="width:44px;height:44px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><h2>Where it says that</h2><span style="width:44px"></span></div>
+        <div style="position:relative;background:#f1ede4;color:#1a1a1a;border-radius:20px;padding:18px;font-size:13px;line-height:1.65">
+          <b style="font:600 22px 'Space Grotesk',sans-serif;display:block;margin-bottom:4px">₹999/month</b>
+          Start your fitness journey today. <span style="background:rgba(107,230,91,.45);border-radius:3px">Membership requires a minimum commitment of 12 months.</span> <span style="background:rgba(242,184,75,.6);border-radius:3px;outline:2px solid #c98a12">Prices are exclusive of 18% GST.</span> <span style="background:rgba(242,184,75,.35);border-radius:3px">Cancellation before the end of the commitment attracts an additional ₹2,000 fee.</span> Plan may be renewed on expiry.
+        </div>
+        <div class="list" style="gap:8px">
+          <div class="find" style="border:1.5px solid var(--amber);padding:14px 16px;gap:6px">
+            <div class="between"><p style="font-weight:500">18% GST not included</p><span class="state ok">Source matched</span></div>
+            <p class="muted" style="font-size:13px">Adds ₹2,157.84 over 12 months.</p>
+          </div>
+          <div class="find" style="padding:14px 16px;gap:6px">
+            <div class="between"><p style="font-weight:500">₹2,000 cancellation fee</p><span class="state ok">Source matched</span></div>
+            <p class="muted" style="font-size:13px">Only if you cancel before 12 months.</p>
+          </div>
+          <div class="find" style="padding:14px 16px;gap:6px">
+            <div class="between"><p style="font-weight:500">12-month lock-in</p><span class="state ok">Source matched</span></div>
+            <p class="muted" style="font-size:13px">You're committing to 12 payments.</p>
+          </div>
+        </div>
+        <p class="meta" style="margin-top:auto">Read on-device by Gemini Nano · via Firebase AI Logic</p>
+      </div>
+    </div>
+    <span class="label">6 · Evidence</span>
+  </div>
+
+  <div class="col">
+    <div class="phone">
+      <div class="screen">
+        <div class="between"><h2>Deep audit</h2><span class="badge cloud">☁ Cloud</span></div>
+        <div class="card" style="display:flex;gap:14px;align-items:center">
+          <span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
+          <div><p style="font-weight:500">FitZone_Terms.pdf</p><p class="fine">4 pages · too long for on-device AI</p></div>
+        </div>
+        <p class="muted">Long contracts need the cloud model. Nothing is sent until you allow it.</p>
+        <div class="dim"></div>
+        <div class="sheet" style="position:relative">
+          <span class="grab"></span>
+          <h2>Send to cloud for a deep audit?</h2>
+          <p class="muted">We flagged details that look personal. Check this preview and remove anything else before sending.</p>
+          <div class="send">Member: <s>Priya M.</s> [removed]<br>Phone: <s>98•••••210</s> [removed]<br>Contract text: 4 pages, 2,940 words</div>
+          <button class="pill lime">Allow and audit</button>
+          <button class="pill ghost">Keep on device</button>
+        </div>
+      </div>
+    </div>
+    <span class="label">7 · Deep audit consent</span>
+  </div>
+
+
+  <div class="col">
+    <div class="phone">
+      <div class="screen">
+        <div class="between"><h2>Audit results</h2><span class="badge cloud">☁ Cloud</span></div>
+        <div class="hero" style="margin-top:0">
+          <p class="muted" style="font-size:13px">FitZone_Terms.pdf · 4 pages</p>
+          <p class="num" style="font-size:30px;margin:4px 0">3 terms not in the ad</p>
+          <p class="muted" style="font-size:13px">Compared against the ₹999/month offer you scanned</p>
+        </div>
+        <div class="find">
+          <div class="between"><p style="font-weight:500">Auto-renews for 12 months</p><span class="pg">Page 3</span></div>
+          <div class="quote">"Membership <mark>renews automatically for a further 12 months unless cancelled 30 days before expiry.</mark>"</div>
+        </div>
+        <div class="find">
+          <div class="between"><p style="font-weight:500">₹1,500 yearly maintenance fee</p><span class="pg">Page 2</span></div>
+          <div class="quote">"An <mark>annual facility maintenance fee of ₹1,500</mark> is payable at joining."</div>
+        </div>
+        <div class="find" style="padding:14px 16px">
+          <div class="between"><p style="font-weight:500">Freeze limited to 30 days</p><span class="pg">Page 4</span></div>
+        </div>
+        <p class="meta" style="margin-top:auto">Analysed in the cloud by Gemini · via Firebase AI Logic · sent with your approval</p>
+      </div>
+    </div>
+    <span class="label">8 · Audit results</span>
+  </div>
+
+  <div class="col">
+    <div class="phone">
+      <div class="screen">
+        <div class="between"><h2>TrueCost</h2><span class="badge cloud">○ On-device unavailable</span></div>
+        <div class="card" style="display:flex;flex-direction:column;gap:12px">
+          <span class="ico" style="background:rgba(242,184,75,.14)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F2B84B" stroke-width="2" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/></svg></span>
+          <h2>This device can't run the AI privately</h2>
+          <p class="muted">Your phone doesn't have an on-device model. You can still get the real cost using cloud AI.</p>
+        </div>
+        <div class="list">
+          <button class="sub" style="border-color:var(--lime)"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 2 3.5 3.5 0 0 1 0 7z"/></svg></span><span style="flex:1"><span style="font-size:15px">Smart scan</span><br><span class="fine">Cloud AI · you review and remove personal info before sending</span></span><span class="state ok">Recommended</span></button>
+          <button class="sub"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span style="flex:1"><span style="font-size:15px">Private scan only</span><br><span class="fine">Needs a supported phone or Chrome desktop</span></span></button>
+        </div>
+        <button class="pill lime" style="margin-top:auto">Continue with Smart scan</button>
+        <p class="meta">You'll see exactly what is sent before anything leaves</p>
+      </div>
+    </div>
+    <span class="label">9 · No on-device AI (fallback)</span>
+  </div>
+
+
+  <div class="col">
+    <div class="phone">
+      <div class="screen" style="gap:12px;padding-bottom:0">
+        <div class="between"><div><h2 style="font-size:24px">My commitments</h2><p class="muted" style="font-size:13px">Everything you've signed up for</p></div><button class="round" aria-label="Reminders" style="width:44px;height:44px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg></button></div>
+        <div class="hero" style="margin-top:6px">
+          <span class="trend" style="background:rgba(242,184,75,.16);color:var(--amber)">1 cancel-by soon</span>
+          <p class="muted" style="font-size:13px">Real monthly cost</p>
+          <p class="num tab" style="font-size:40px;margin:4px 0 2px">₹3,933</p>
+          <p class="muted" style="font-size:13px">₹47,193 / year · 4 active · incl. GST</p>
+          <div class="row" style="margin-top:16px">
+            <button class="round" aria-label="Filter"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="7" cy="7" r="2.5"/><path d="M12 7h9M3 17h9"/><circle cx="17" cy="17" r="2.5"/></svg></button>
+            <button class="pill lime" style="flex:1;padding:15px">+ Scan an offer</button>
+          </div>
+        </div>
+        <div class="tabs"><span class="on">All (4)</span><span>Fitness (1)</span><span>Streaming (2)</span><span>EMI (1)</span></div>
+        <div class="between"><p style="font-size:15px">Coming up</p><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--grey)" stroke-width="2" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/></svg></div>
+        <div class="list" style="gap:8px">
+          <button class="sub" style="border-color:rgba(242,184,75,.5)"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg></span><span style="flex:1"><span style="font-size:15px">StreamPlus</span><br><span class="fine amber">Cancel by 2 Dec to avoid renewal</span></span><span style="text-align:right"><span class="tab" style="font-size:15px">₹1,499</span><br><span class="fine">7 days</span></span></button>
+          <button class="sub"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg></span><span style="flex:1"><span style="font-size:15px">FitZone Gym</span><br><span class="fine">5 Dec · payment 2 of 12</span></span><span style="text-align:right"><span class="tab" style="font-size:15px">₹1,178.82</span><br><span class="fine">10 days</span></span></button>
+          <button class="sub"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/></svg></span><span style="flex:1"><span style="font-size:15px">Phone EMI</span><br><span class="fine">8 Dec · 2 of 6 paid</span></span><span style="text-align:right"><span class="tab" style="font-size:15px">₹2,499</span><br><span class="fine">13 days</span></span></button>
+        </div>
+      </div>
+      <nav class="nav" aria-label="Main">
+        <button class="on" aria-label="My commitments"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></svg></button>
+        <button aria-label="Home"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3 3 10.5V20a1 1 0 0 0 1 1h5v-6h6v6h5a1 1 0 0 0 1-1v-9.5z"/></svg></button>
+        <button aria-label="Deep audit"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V9h5.5z"/></svg></button>
+        <button aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 16v-4M12 16V8M16 16v-6" stroke="#121314" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      </nav>
+    </div>
+    <span class="label">Roadmap · My commitments (not in MVP)</span>
+  </div>
+
+  <div class="col">
+    <div class="phone">
+      <div class="screen">
+        <div class="between"><button class="round" aria-label="Back" style="width:44px;height:44px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><span class="state ok" style="font-size:12px">Active · on-device</span><span style="width:44px"></span></div>
+        <div style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px">
+          <span class="ico" style="width:64px;height:64px;background:var(--lime);color:var(--black)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg></span>
+          <h2 style="font-size:24px">FitZone Gym</h2>
+          <p class="muted" style="font-size:13px">12-month membership · billed on the 5th</p>
+        </div>
+        <div class="card" style="text-align:center">
+          <p class="muted" style="font-size:13px">Next payment</p>
+          <p class="num tab" style="font-size:38px">₹1,178.82</p>
+          <p class="fine">5 Dec 2026 · ₹999 + 18% GST</p>
+          <div class="tl2" aria-hidden="true"><span class="n"></span><span class="l"></span><span class="n"></span><span class="l f"></span><span class="n f"></span><span class="l f"></span><span class="n f"></span><span class="l f"></span><span class="n w"></span></div>
+          <div class="tlab"><span>Nov</span><span>Dec</span><span>Jan</span><span>…</span><span>Nov '27</span></div>
+        </div>
+        <div class="card warn" style="padding:14px 16px;display:flex;flex-direction:column;gap:4px">
+          <p class="amber" style="font-weight:600;font-size:14px">Cancel by 5 Oct 2027</p>
+          <p class="muted" style="font-size:13px">Otherwise it renews for 12 more months (terms, page 3). Cancelling earlier costs ₹2,000.</p>
+        </div>
+        <div class="card between" style="padding:14px 18px">
+          <span style="font-size:14px">Paid so far</span><span class="tab" style="font-size:15px">₹1,178.82 of ₹14,145.84</span>
+        </div>
+        <button class="pill lime" style="margin-top:auto">Remind me before 5 Oct</button>
+        <button class="pill ghost" style="padding:8px">See the original terms</button>
+      </div>
+    </div>
+    <span class="label">Roadmap · Commitment detail (not in MVP)</span>
+  </div>
+
+</div>
+<script>
+const total=document.getElementById('total'),note=document.getElementById('totNote'),lab=document.getElementById('totLabel'),tl=document.getElementById('tl'),t=document.getElementById('cancel');
+function draw(on){tl.innerHTML='';for(let i=0;i<12;i++){const d=document.createElement('i');if(on&&i===5)d.className='fee';tl.appendChild(d);}}
+function fmt(n){return '₹'+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}
+draw(false);
+t.addEventListener('click',()=>{const on=t.getAttribute('aria-pressed')!=='true';t.setAttribute('aria-pressed',on);draw(on);
+if(on){lab.textContent='If you cancel after 6 months';total.textContent=fmt(Math.round(6*999*1.18*100)/100+2000);note.textContent='Illustrative: 6 × ₹999 + GST + ₹2,000 fee. Assumes no remaining payments are owed and no GST on the fee.';}
+else{lab.textContent='12-month commitment';total.textContent=fmt(14145.84);note.textContent='12 × ₹999 + 18% GST';}});
+document.getElementById('evid').addEventListener('click',()=>document.getElementById('offer').classList.toggle('show'));
+document.querySelectorAll('.fbtn').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.k,on=b.getAttribute('aria-pressed')!=='true';document.getElementById('offer').classList.remove('show');document.querySelectorAll('.fbtn').forEach(x=>x.setAttribute('aria-pressed','false'));document.querySelectorAll('#offer .hl').forEach(h=>h.classList.toggle('sel',on&&h.dataset.k===k));if(on)b.setAttribute('aria-pressed','true');}));
+</script>
+</body>
+</html>
