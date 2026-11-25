@@ -120,7 +120,8 @@ function buildFields() {
       input = `<select id="f-${f}">${options[f].map(([val, label]) => `<option value="${val}" ${String(v ?? "") === val ? "selected" : ""}>${label}</option>`).join("")}</select>`;
     } else {
       const step = MONTH_FIELDS.includes(f) ? "1" : "any";
-      input = `<input id="f-${f}" type="number" step="${step}" min="0" value="${v ?? ""}" placeholder="Not stated">`;
+      const min = f === "minimum_commitment_months" ? "1" : "0";
+      input = `<input id="f-${f}" type="number" step="${step}" min="${min}" value="${v ?? ""}" placeholder="Not stated">`;
     }
     return `<div class="field"><label for="f-${f}">${FIELD_LABELS[f]}</label>${input}<small>${v == null ? "Not stated in the offer." : `${status}${quote ? ` · "${esc(quote)}"` : ""}`}</small></div>`;
   }).join("");

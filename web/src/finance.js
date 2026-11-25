@@ -41,6 +41,8 @@ export function commitmentCost(t) {
 
   const taxPct = t.tax_excluded_percent ?? 0;
   const tax = Math.round((base * taxPct) / 100);
+  // Huge inputs can leave the safe-integer range; report unknown rather than a wrong total.
+  if (![base, tax, base + tax].every(Number.isSafeInteger)) return { total: null, missing: ["amount too large"] };
   return {
     total: base + tax,
     base,
