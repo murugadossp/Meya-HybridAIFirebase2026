@@ -39,6 +39,7 @@ assert.equal(commitmentCost({ ...base, intro_price: -1, intro_months: 2 }).total
 assert.equal(commitmentCost({ ...base, cancellation_fee: NaN }).total, null);
 assert.equal(commitmentCost({ ...base, tax_excluded_percent: -18 }).total, null);
 assert.equal(commitmentCost({ ...base, advertised_price: 1e300 }).total, null);
+assert.equal(commitmentCost({ ...base, cancellation_fee: 1e300 }).total, null);
 assert.deepEqual(commitmentCost({ ...base, advertised_price: 1e300 }).missing, ["amount too large"]);
 assert.equal(commitmentCost({ ...base, minimum_commitment_months: 6.5 }).total, null);
 assert.equal(commitmentCost({ ...base, intro_price: 1, intro_months: 2.5 }).total, null);
