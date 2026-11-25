@@ -26,7 +26,7 @@ export function commitmentCost(t) {
   let introMonths = 0;
   if (t.billing_period === "one_time") base = toPaise(t.advertised_price);
   else if (t.billing_period === "yearly") {
-    years = Math.max(1, Math.round(months / 12));
+    years = Math.max(1, Math.ceil(months / 12)); // a 13-month yearly commitment is two billing years
     base = toPaise(t.advertised_price) * years;
   } else {
     introMonths = t.intro_price != null ? Math.max(0, Math.min(t.intro_months, months)) : 0;
@@ -59,7 +59,8 @@ export function breakdownText(t, c) {
   else if (c.introMonths > 0) {
     equation = `${c.introMonths} × ₹${t.intro_price} intro + ${c.months - c.introMonths} × ${price} = ${formatINR(c.base)}`;
   } else equation = `${c.months} × ${price} = ${formatINR(c.base)}`;
-  if (c.taxUnknown) return `${equation} · tax not stated`;
+  // Callers already prefix "Tax not stated" when tax is unknown, so no suffix here.
+  if (c.taxUnknown) return equation;
   return `${equation} + ${t.tax_excluded_percent}% tax (${formatINR(c.tax)})`;
 }
 
