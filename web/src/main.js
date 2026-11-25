@@ -1,6 +1,6 @@
 import fixture from "../../shared/fixtures/gym-offer.json";
 import { extractTerms, prepareDevice } from "./ai.js";
-import { commitmentCost, formatINR, matchEvidence } from "./finance.js";
+import { breakdownText, commitmentCost, formatINR, matchEvidence } from "./finance.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -61,12 +61,10 @@ function render(t, source, ms, text) {
     $("breakdown").textContent = `Not stated in the offer: ${c.missing.join(", ")}.`;
   } else if (c.taxUnknown) {
     $("total").textContent = "Needs your input";
-    $("breakdown").textContent = `Tax not stated. Before tax: ${formatINR(c.base)} (${c.months} × ₹${t.advertised_price}).`;
+    $("breakdown").textContent = `Tax not stated. Before tax: ${breakdownText(t, c)}`;
   } else {
     $("total").textContent = formatINR(c.total);
-    $("breakdown").textContent =
-      `${c.months ?? ""} × ₹${t.advertised_price} = ${formatINR(c.base)}` +
-      (c.taxUnknown ? " · tax not stated" : ` + ${t.tax_excluded_percent}% tax (${formatINR(c.tax)})`);
+    $("breakdown").textContent = breakdownText(t, c);
   }
   $("fee").textContent = c.conditionalFee ? `⚠ Plus ${formatINR(c.conditionalFee)} if you cancel early (not included above).` : "";
 

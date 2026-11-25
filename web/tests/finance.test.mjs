@@ -19,3 +19,16 @@ assert.equal(commitmentCost({ ...base, minimum_commitment_months: 0 }).total, nu
 assert.equal(commitmentCost({ ...base, intro_price: 1, intro_months: 99 }).total, 999 * 100 * 12 - 999 * 100 * 12 + 1 * 100 * 12);
 console.log("finance review tests passed");
 
+// Review round 2: no assumed commitment length, unknown intro duration stays unknown, breakdown matches billing period.
+import { breakdownText } from "../src/finance.js";
+const yearly = { currency: "INR", advertised_price: 9999, billing_period: "yearly", minimum_commitment_months: null, intro_price: null, intro_months: null, tax_excluded_percent: 0, cancellation_fee: null };
+assert.equal(commitmentCost(yearly).total, null);
+assert.deepEqual(commitmentCost(yearly).missing, ["commitment length"]);
+assert.equal(commitmentCost({ ...yearly, minimum_commitment_months: 12 }).total, 9999 * 100);
+assert.equal(commitmentCost({ ...base, intro_price: 1, intro_months: null }).total, null);
+assert.deepEqual(commitmentCost({ ...base, intro_price: 1, intro_months: null }).missing, ["intro period"]);
+const introCost = commitmentCost({ ...base, intro_price: 499, intro_months: 3, minimum_commitment_months: 12 });
+assert.equal(introCost.total, (499 * 3 + 999 * 9) * 100);
+assert.equal(breakdownText({ ...base, intro_price: 499 }, introCost), "3 × ₹499 intro + 9 × ₹999 = ₹10,488.00 + 0% tax (₹0.00)");
+assert.equal(breakdownText({ ...yearly, minimum_commitment_months: 12 }, commitmentCost({ ...yearly, minimum_commitment_months: 12 })), "1 × ₹9999 per year = ₹9,999.00 + 0% tax (₹0.00)");
+console.log("finance review round 2 tests passed");
