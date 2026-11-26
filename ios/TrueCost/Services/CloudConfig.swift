@@ -14,8 +14,11 @@ enum CloudConfig {
     /// Same project as the web app. Models are tried in order: if one is busy it is retried, then the next is used.
     static let cloudModels = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
 
+    private static var started = false
+
     static func start() {
-        guard isConfigured, FirebaseApp.app() == nil else { return }
+        guard isConfigured, !started else { return }
+        started = true
         // App Check is enforced for Firebase AI Logic, so its provider must be set before configuring.
         AppCheck.setAppCheckProviderFactory(TrueCostAppCheckFactory())
         FirebaseApp.configure()
