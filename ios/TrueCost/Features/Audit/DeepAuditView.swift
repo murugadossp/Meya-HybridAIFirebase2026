@@ -169,7 +169,7 @@ struct DeepAuditView: View {
                         ForEach(model.history) { Text($0.name).tag($0.id) }
                     }
                 } label: {
-                    Image(systemName: "chevron.up.chevron.down").foregroundStyle(.tcGrey).frame(width: 44, height: 44)
+                    Image(systemName: "chevron.right").foregroundStyle(.tcGrey).frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Choose an offer to compare with")
