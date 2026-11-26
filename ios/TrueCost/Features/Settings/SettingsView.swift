@@ -1,0 +1,65 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage("hasSeenWelcome") private var hasSeenWelcome = true
+
+    var body: some View {
+        @Bindable var model = model
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ScreenHeader(title: "Settings", subtitle: "Choose where your offers are read", titleSize: 24) { EmptyView() }
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Scan mode").font(.inter(16, weight: .medium))
+                    ModeSelector(selection: $model.mode)
+                    Text(model.mode.summary)
+                        .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
+                }
+                .tcCard()
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle(isOn: $model.simulateUnsupportedDevice) {
+                        Text("Preview a phone without on-device AI").font(.inter(14, relativeTo: .subheadline))
+                    }
+                    .tint(.tcLime)
+                    Text("Shows the fallback screen when you start a Private scan.")
+                        .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
+                }
+                .tcCard(padding: 16)
+
+                Button("Show the welcome screens again") { hasSeenWelcome = false }
+                    .buttonStyle(.tcGhost)
+
+                MetaNote(systemImage: "lock", text: "Private scans never leave this phone")
+                    .padding(.top, 8)
+            }
+            .padding(.horizontal, TCMetric.screenPadding)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .tcScreen()
+    }
+}
+
+/// Three segments with the selected one in lime (DESIGN.md mode selector).
+struct ModeSelector: View {
+    @Binding var selection: ScanMode
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(ScanMode.allCases) { mode in
+                Button { selection = mode } label: {
+                    Text(mode.rawValue)
+                        .font(.inter(13, weight: selection == mode ? .semibold : .medium, relativeTo: .footnote))
+                        .foregroundStyle(selection == mode ? Color.tcBlack : Color.tcWhite)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(selection == mode ? Color.tcLime : Color.tcChar2, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == mode ? .isSelected : [])
+            }
+        }
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+}
