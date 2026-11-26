@@ -77,3 +77,18 @@ struct AuditTests {
         #expect(result.newCount == 0)
     }
 }
+
+struct AuditComparisonTests {
+    @Test func anEmptyScanIsTreatedAsNoAd() async throws {
+        let empty = OfferTerms()
+        #expect(!empty.hasAnyValue)
+        let result = try await ContractAuditor(extractor: DebugExtractor()).audit(SampleContract.document, against: empty)
+        #expect(result.findings.allSatisfy { $0.comparison == .noAd })
+        #expect(result.newCount == 0)
+    }
+
+    @Test func aRealScanStillComparesNormally() async throws {
+        let result = try await ContractAuditor(extractor: DebugExtractor()).audit(SampleContract.document, against: ScanRecord.fitZoneSample.terms)
+        #expect(result.newCount == 1)
+    }
+}

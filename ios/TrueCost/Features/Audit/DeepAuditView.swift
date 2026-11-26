@@ -20,8 +20,9 @@ struct DeepAuditView: View {
 
     enum AuditRoute: Hashable { case results }
 
+    /// The chosen scan, or the latest one that actually found terms. A scan of something that isn't an offer is no use to compare with.
     private var compareRecord: ScanRecord? {
-        model.history.first { $0.id == compareID } ?? model.history.first
+        model.history.first { $0.id == compareID } ?? model.history.first { $0.terms.hasAnyValue }
     }
 
     var body: some View {
@@ -59,7 +60,7 @@ struct DeepAuditView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AuditRoute.self) { _ in
                 if let result, let document {
-                    AuditResultsView(result: result, documentName: document.name, adName: compareRecord?.name)
+                    AuditResultsView(result: result, documentName: document.name, adName: compareRecord?.terms.hasAnyValue == true ? compareRecord?.name : nil)
                 }
             }
             .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
@@ -154,7 +155,7 @@ struct DeepAuditView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Compare with").font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
-                Text(compareRecord?.name ?? "No scanned offer").font(.inter(15, weight: .medium))
+                Text(compareRecord?.name ?? "No scanned offer with terms").font(.inter(15, weight: .medium))
             }
             Spacer(minLength: 8)
             if model.history.count > 1 {
