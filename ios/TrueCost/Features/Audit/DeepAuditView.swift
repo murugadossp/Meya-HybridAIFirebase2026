@@ -171,6 +171,7 @@ struct DeepAuditView: View {
                 } label: {
                     Image(systemName: "chevron.up.chevron.down").foregroundStyle(.tcGrey).frame(width: 44, height: 44)
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Choose an offer to compare with")
             }
         }
@@ -189,7 +190,7 @@ struct DeepAuditView: View {
                 .background(Color.tcChar, in: Capsule())
                 .accessibilityElement(children: .combine)
                 Text(runningInCloud
-                     ? "Only the text you approved was sent. Gemini usually answers within 20 seconds."
+                     ? "Only the text you approved is sent. Gemini usually answers within 20 seconds."
                      : "Reading on this phone. Nothing is sent.")
                     .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
             } else {
