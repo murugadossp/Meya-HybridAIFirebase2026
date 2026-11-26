@@ -11,7 +11,7 @@ struct AuditResultsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     RoundIconButton(systemImage: "chevron.left", label: "Back", size: 44) { dismiss() }
-                    ScreenHeader(title: "Audit results") { SourceBadge(kind: .onDevice) }
+                    ScreenHeader(title: "Audit results") { SourceBadge(kind: result.source.badge) }
                 }
 
                 HeroCard {
@@ -46,7 +46,9 @@ struct AuditResultsView: View {
                     }
                 }
 
-                MetaNote(text: "Read on this phone by Apple Foundation Models · \(result.chunkCount) part\(result.chunkCount == 1 ? "" : "s") · nothing was sent")
+                MetaNote(text: result.source == .onDevice
+                    ? "Read on this phone by Apple Foundation Models · \(result.chunkCount) part\(result.chunkCount == 1 ? "" : "s") · nothing was sent"
+                    : "Analysed in the cloud by Gemini · via Firebase AI Logic · sent with your approval")
                     .padding(.top, 8)
             }
             .padding(.horizontal, TCMetric.screenPadding)

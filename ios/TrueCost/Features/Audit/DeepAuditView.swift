@@ -16,7 +16,7 @@ struct DeepAuditView: View {
     @State private var showPhotos = false
     @State private var showFiles = false
     @State private var showCamera = false
-    @State private var showCloudInfo = false
+    @State private var showConsent = false
 
     enum AuditRoute: Hashable { case results }
 
@@ -48,7 +48,7 @@ struct DeepAuditView: View {
                         Text(message).font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcAmber)
                     }
 
-                    MetaNote(systemImage: "lock", text: "Contracts are read on this phone. Nothing is sent.")
+                    MetaNote(systemImage: "lock", text: "Contracts are read on this phone unless you choose the cloud, and you review what is sent first.")
                         .padding(.top, 8)
                 }
                 .padding(.horizontal, TCMetric.screenPadding)
@@ -89,10 +89,17 @@ struct DeepAuditView: View {
                 }, onCancel: { showCamera = false })
                 .ignoresSafeArea()
             }
-            .alert("Cloud audit isn't set up yet", isPresented: $showCloudInfo) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("This build reads contracts on your phone. A cloud option for very long documents comes later, and it will always show you exactly what is sent first.")
+            .sheet(isPresented: $showConsent) {
+                if let document {
+                    CloudConsentSheet(
+                        original: document.text,
+                        onAllow: { approved in
+                            showConsent = false
+                            Task { await runCloud(document, approved: approved) }
+                        },
+                        onKeepOnDevice: { showConsent = false }
+                    )
+                }
             }
         }
     }
@@ -177,7 +184,7 @@ struct DeepAuditView: View {
                 Button("Audit on this phone") { Task { await run(document) } }
                     .buttonStyle(.tcPrimary)
             }
-            Button("Send to the cloud instead") { showCloudInfo = true }
+            Button("Send to the cloud instead") { showConsent = true }
                 .buttonStyle(.tcGhost)
                 .foregroundStyle(.tcGrey)
         }
@@ -191,6 +198,25 @@ struct DeepAuditView: View {
         do {
             document = try await read()
             result = nil
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    /// Sends the text the user approved as one request. Gemini takes whole contracts, so no splitting is needed.
+    private func runCloud(_ document: LoadedDocument, approved: String) async {
+        message = nil
+        progress = (1, 1)
+        defer { progress = nil }
+        // Pages are kept so findings can still say which page a quote is on. Only approved text is used.
+        let approvedDocument = LoadedDocument(name: document.name, pages: [approved])
+        let auditor = ContractAuditor(extractor: CloudExtractor(), chunkWords: 20_000)
+        do {
+            var audit = try await auditor.audit(approvedDocument, against: compareRecord?.terms)
+            audit.pageCount = document.pages.count
+            audit.findings = ContractAuditor.findings(for: audit.terms, in: LoadedDocument(name: document.name, pages: document.pages.map { PersonalInfoRedactor.redact($0).clean }), against: compareRecord?.terms)
+            result = audit
+            path.append(.results)
         } catch {
             message = error.localizedDescription
         }

@@ -12,6 +12,12 @@ struct ScanningView: View {
     @State private var stage = 1
     @State private var attempt = 0
     @State private var failure: ExtractionError?
+    @State private var consent: ConsentRequest?
+
+    struct ConsentRequest: Identifiable {
+        let id = UUID()
+        let reason: String?
+    }
 
     private let steps = ["Text captured on your phone", "Reading the fine print…", "Calculating the real cost"]
 
@@ -31,7 +37,7 @@ struct ScanningView: View {
                 stepsCard
             }
 
-            MetaNote(systemImage: "lock", text: model.mode == .private ? "Nothing leaves this phone" : "Only what you approve is sent")
+            MetaNote(systemImage: "lock", text: model.mode == .private ? "Nothing leaves this phone" : "Nothing is sent until you approve it")
         }
         .padding(.horizontal, TCMetric.screenPadding)
         .padding(.vertical, 12)
@@ -39,18 +45,33 @@ struct ScanningView: View {
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .task(id: attempt) { await read() }
+        .sheet(item: $consent) { request in
+            CloudConsentSheet(
+                title: model.mode == .cloud ? "Send to the cloud?" : "Use the cloud for this offer?",
+                reason: request.reason,
+                original: text,
+                onAllow: { approved in
+                    consent = nil
+                    Task { await read(approved: approved) }
+                },
+                onKeepOnDevice: {
+                    consent = nil
+                    failure = .failed("Nothing was sent. This offer stays on your phone, so it wasn't read.")
+                }
+            )
+        }
         .sensoryFeedback(.impact, trigger: stage)
         .sensoryFeedback(.error, trigger: failure != nil)
     }
 
-    private func read() async {
+    private func read(approved: String? = nil) async {
         failure = nil
         stage = 1
         try? await Task.sleep(for: .seconds(0.4))
         guard !Task.isCancelled else { return }
         withAnimation(.smooth) { stage = 2 }
         do {
-            let result = try await OfferReader().read(text: text, mode: model.mode, useDebugAnswers: model.useDebugAnswers)
+            let result = try await OfferReader().read(text: text, mode: model.mode, useDebugAnswers: model.useDebugAnswers, approvedCloudText: approved)
             guard !Task.isCancelled else { return }
             withAnimation(.smooth) { stage = 3 }
             try? await Task.sleep(for: .seconds(0.5))
@@ -58,7 +79,10 @@ struct ScanningView: View {
             onFinished(result)
         } catch let error as ExtractionError {
             guard !Task.isCancelled else { return }
-            if case .onDeviceUnavailable(let reason) = error, model.mode == .private {
+            if case .cloudConsentNeeded(let reason) = error {
+                stage = 1
+                consent = ConsentRequest(reason: reason)
+            } else if case .onDeviceUnavailable(let reason) = error, model.mode == .private {
                 onUnavailable(reason)
             } else {
                 failure = error

@@ -87,11 +87,12 @@ struct AuditResult {
 /// Reads a whole contract in parts, merges what each part says, and compares it with the offer that was scanned.
 struct ContractAuditor {
     let extractor: OfferExtracting
+    var chunkWords = OfferPrompt.maxChunkWords
 
     func audit(
         _ document: LoadedDocument, against ad: OfferTerms?, progress: @MainActor (Int, Int) -> Void = { _, _ in }
     ) async throws -> AuditResult {
-        let chunks = TextChunker.chunks(pages: document.pages, maxWords: OfferPrompt.maxChunkWords)
+        let chunks = TextChunker.chunks(pages: document.pages, maxWords: chunkWords)
         guard !chunks.isEmpty else { throw ExtractionError.emptyText }
 
         var merged = OfferTerms()

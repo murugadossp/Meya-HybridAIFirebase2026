@@ -19,6 +19,9 @@ enum ExtractionError: LocalizedError, Equatable {
     case onDeviceUnavailable(OnDeviceStatus.Reason)
     case refused
     case failed(String)
+    /// Smart and Cloud scans need the user's approval before anything is sent. `reason` says why the phone couldn't do it alone.
+    case cloudConsentNeeded(reason: String?)
+    case cloudNotConfigured
 
     var errorDescription: String? {
         switch self {
@@ -27,6 +30,8 @@ enum ExtractionError: LocalizedError, Equatable {
         case .onDeviceUnavailable(let reason): reason.message
         case .refused: "The on-device AI declined to read this text."
         case .failed(let message): message
+        case .cloudConsentNeeded: "Cloud AI needs your approval first."
+        case .cloudNotConfigured: "Cloud AI isn't set up in this build. Add this app's GoogleService-Info.plist."
         }
     }
 }

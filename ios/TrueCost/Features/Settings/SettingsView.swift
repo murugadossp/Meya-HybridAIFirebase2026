@@ -19,6 +19,19 @@ struct SettingsView: View {
                 }
                 .tcCard()
 
+                HStack(spacing: 12) {
+                    IconCircle(systemImage: CloudConfig.isConfigured ? "checkmark.icloud" : "icloud.slash")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Cloud AI").font(.inter(14, weight: .medium, relativeTo: .subheadline))
+                        Text(CloudConfig.isConfigured ? "Connected to the TrueCost Firebase project." : "Not set up in this build. Smart and Cloud scans need it.")
+                            .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
+                    }
+                    Spacer(minLength: 8)
+                    StatusLabel(text: CloudConfig.isConfigured ? "Ready" : "Off", kind: CloudConfig.isConfigured ? .matched : .question)
+                }
+                .tcCard(radius: TCMetric.rowRadius, padding: 16)
+                .accessibilityElement(children: .combine)
+
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle(isOn: $model.simulateUnsupportedDevice) {
                         Text("Preview a phone without on-device AI").font(.inter(14, relativeTo: .subheadline))

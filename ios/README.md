@@ -27,9 +27,20 @@ ios/
 - Deep audit: long contracts are read in parts on the phone and compared with the scanned offer.
 - Scans and commitments are saved on the phone only, and can be deleted in Settings.
 
+## Cloud setup (Smart scan and Cloud audit)
+
+The cloud path is built and stays off until this app's `GoogleService-Info.plist` is added. Until then Settings shows "Cloud AI: Off" and everything else works on the phone.
+
+1. In Firebase console (project `truecost-dd4a8`) > Project settings, add an **iOS app** with bundle ID `app.bitrig.srividyamurugadoss.truecost`, and download `GoogleService-Info.plist`.
+2. Put the file at `ios/TrueCost/Resources/GoogleService-Info.plist`. It is git-ignored.
+3. Make sure Firebase AI Logic is enabled for the project (`npx -y firebase-tools@latest init ailogic`; it is already used by the web app).
+4. **App Check** (enforced for AI Logic): run a debug build, copy the `App Check debug token` printed in the Xcode/Bitrig console, and register it under Firebase console > App Check > Apps > iOS app > Manage debug tokens. For release builds, enable **App Attest** for the iOS app there. Never commit a debug token. To keep one stable across reinstalls, set it as the `AppCheckDebugToken` environment variable in your own run scheme, not in code.
+
+Cloud models and fallback match the web app (`CloudConfig.cloudModels`). Nothing is sent until the user approves a masked preview.
+
 ## Not built yet
 
-- Cloud paths (Smart scan, Cloud audit) through Firebase AI Logic and App Check.
+- Cloud calls have not been run against the live project (needs the steps above).
 - Running on a real device (needs a device with Apple Intelligence; the simulator has no model).
 
 ## Known limits
