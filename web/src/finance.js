@@ -42,7 +42,8 @@ export function commitmentCost(t) {
   const taxPct = t.tax_excluded_percent ?? 0;
   const tax = Math.round((base * taxPct) / 100);
   // Huge inputs can leave the safe-integer range; report unknown rather than a wrong total.
-  if (![base, tax, base + tax].every(Number.isSafeInteger)) return { total: null, missing: ["amount too large"] };
+  const fee = t.cancellation_fee != null ? toPaise(t.cancellation_fee) : null;
+  if (![base, tax, base + tax, fee ?? 0].every(Number.isSafeInteger)) return { total: null, missing: ["amount too large"] };
   return {
     total: base + tax,
     base,
@@ -51,7 +52,7 @@ export function commitmentCost(t) {
     years,
     introMonths,
     taxUnknown: t.tax_excluded_percent == null,
-    conditionalFee: t.cancellation_fee != null ? toPaise(t.cancellation_fee) : null,
+    conditionalFee: fee,
     missing: [],
   };
 }
