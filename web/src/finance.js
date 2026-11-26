@@ -16,17 +16,22 @@ export function commitmentCost(t) {
   if (!["monthly", "yearly", "one_time"].includes(t.billing_period)) missing.push("billing period");
   if (missing.length) return { total: null, missing };
 
-  const months = t.minimum_commitment_months ?? (t.billing_period === "yearly" ? 12 : null);
-  if (t.billing_period === "monthly" && months == null) return { total: null, missing: ["commitment length"] };
+  // Never assume a commitment length: if the offer does not state one, the total stays unknown.
+  const months = t.minimum_commitment_months ?? null;
   if (t.billing_period !== "one_time" && (!Number.isFinite(months) || months < 1)) return { total: null, missing: ["commitment length"] };
+  if (t.intro_price != null && t.intro_months == null) return { total: null, missing: ["intro period"] };
 
   let base;
+  let years = 0;
+  let introMonths = 0;
   if (t.billing_period === "one_time") base = toPaise(t.advertised_price);
-  else if (t.billing_period === "yearly") base = toPaise(t.advertised_price) * Math.max(1, Math.round((months ?? 12) / 12));
-  else {
-    const introMonths = Math.max(0, Math.min(t.intro_months ?? 0, months));
+  else if (t.billing_period === "yearly") {
+    years = Math.max(1, Math.round(months / 12));
+    base = toPaise(t.advertised_price) * years;
+  } else {
+    introMonths = t.intro_price != null ? Math.max(0, Math.min(t.intro_months, months)) : 0;
     const intro = t.intro_price != null ? toPaise(t.intro_price) * introMonths : 0;
-    base = intro + toPaise(t.advertised_price) * (months - (t.intro_price != null ? introMonths : 0));
+    base = intro + toPaise(t.advertised_price) * (months - introMonths);
   }
 
   const taxPct = t.tax_excluded_percent ?? 0;
@@ -36,10 +41,26 @@ export function commitmentCost(t) {
     base,
     tax,
     months,
+    years,
+    introMonths,
     taxUnknown: t.tax_excluded_percent == null,
     conditionalFee: t.cancellation_fee != null ? toPaise(t.cancellation_fee) : null,
     missing: [],
   };
+}
+
+// One line showing how the total was built, matching the billing period.
+export function breakdownText(t, c) {
+  const price = `₹${t.advertised_price}`;
+  let equation;
+  if (c.total == null) equation = "";
+  else if (t.billing_period === "one_time") equation = `${price} one-time = ${formatINR(c.base)}`;
+  else if (t.billing_period === "yearly") equation = `${c.years} × ${price} per year = ${formatINR(c.base)}`;
+  else if (c.introMonths > 0) {
+    equation = `${c.introMonths} × ₹${t.intro_price} intro + ${c.months - c.introMonths} × ${price} = ${formatINR(c.base)}`;
+  } else equation = `${c.months} × ${price} = ${formatINR(c.base)}`;
+  if (c.taxUnknown) return `${equation} · tax not stated`;
+  return `${equation} + ${t.tax_excluded_percent}% tax (${formatINR(c.tax)})`;
 }
 
 // Evidence check: a quote counts as matched only if it appears in the source text
