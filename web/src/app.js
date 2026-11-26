@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const LABELS = { on_device: "● On-device", in_cloud: "☁ Cloud", unknown: "Source unknown" };
 const EXPECTED = ["advertised_price", "billing_period", "minimum_commitment_months", "tax_excluded_percent", "cancellation_fee", "intro_price", "intro_months", "auto_renews"];
+const MONTH_FIELDS = ["minimum_commitment_months", "intro_months"];
 const FIELD_LABELS = {
   advertised_price: "Price (₹ per period)",
   billing_period: "Billing period",
@@ -118,7 +119,8 @@ function buildFields() {
     if (options[f]) {
       input = `<select id="f-${f}">${options[f].map(([val, label]) => `<option value="${val}" ${String(v ?? "") === val ? "selected" : ""}>${label}</option>`).join("")}</select>`;
     } else {
-      input = `<input id="f-${f}" type="number" step="any" value="${v ?? ""}" placeholder="Not stated">`;
+      const step = MONTH_FIELDS.includes(f) ? "1" : "any";
+      input = `<input id="f-${f}" type="number" step="${step}" min="0" value="${v ?? ""}" placeholder="Not stated">`;
     }
     return `<div class="field"><label for="f-${f}">${FIELD_LABELS[f]}</label>${input}<small>${v == null ? "Not stated in the offer." : `${status}${quote ? ` · "${esc(quote)}"` : ""}`}</small></div>`;
   }).join("");

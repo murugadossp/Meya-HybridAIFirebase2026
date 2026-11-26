@@ -12,6 +12,7 @@ export function commitmentCost(t) {
   // Amounts must be finite and non-negative; a bad value stays unknown instead of producing a negative total.
   const amounts = [t.advertised_price, t.intro_price, t.cancellation_fee];
   if (amounts.some((v) => v != null && (!Number.isFinite(v) || v < 0))) missing.push("valid amounts");
+  if (t.tax_excluded_percent != null && (!Number.isFinite(t.tax_excluded_percent) || t.tax_excluded_percent < 0)) missing.push("valid tax rate");
   if (t.billing_period == null) missing.push("billing period");
   // Totals are shown in rupees only. Other currencies need conversion, so they stay unknown.
   if (t.currency == null) missing.push("currency");
@@ -21,8 +22,9 @@ export function commitmentCost(t) {
 
   // Never assume a commitment length: if the offer does not state one, the total stays unknown.
   const months = t.minimum_commitment_months ?? null;
-  if (t.billing_period !== "one_time" && (!Number.isFinite(months) || months < 1)) return { total: null, missing: ["commitment length"] };
-  if (t.intro_price != null && t.intro_months == null) return { total: null, missing: ["intro period"] };
+  if (t.billing_period !== "one_time" && (!Number.isInteger(months) || months < 1)) return { total: null, missing: ["commitment length"] };
+  // Whole months only: a fractional month would make the billing count wrong.
+  if (t.intro_price != null && (!Number.isInteger(t.intro_months) || t.intro_months < 0)) return { total: null, missing: ["intro period"] };
 
   let base;
   let years = 0;

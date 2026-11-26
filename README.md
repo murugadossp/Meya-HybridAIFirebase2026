@@ -18,7 +18,7 @@ truecost/
 | Mode | Inference mode | Used for |
 |---|---|---|
 | Private scan | `ONLY_ON_DEVICE` | Raw offers never leave the device |
-| Smart scan | `PREFER_ON_DEVICE` | On-device when available, cloud fallback after user consent |
+| Smart scan | `PREFER_ON_DEVICE` | Text offers: on-device when available, cloud fallback after user consent. Screenshots: cloud when consent is given, because on-device reads screenshots less reliably |
 | Cloud audit | `ONLY_IN_CLOUD` | Long contracts beyond the on-device limit |
 
 - Structured output: `shared/offer.schema.json`, passed as `responseConstraint` on-device and `responseJsonSchema` in the cloud.
