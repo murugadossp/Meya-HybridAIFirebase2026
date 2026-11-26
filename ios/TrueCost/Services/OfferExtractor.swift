@@ -66,6 +66,9 @@ enum OfferPrompt {
     /// Count words, not tokens: a token counter isn't reliable for hybrid inference.
     static let maxOnDeviceWords = 1_500
 
+    /// Contracts are read in parts of this size, which leaves room for the instructions and the answer.
+    static let maxChunkWords = 1_100
+
     static func wordCount(_ text: String) -> Int {
         text.split(whereSeparator: { $0.isWhitespace }).count
     }

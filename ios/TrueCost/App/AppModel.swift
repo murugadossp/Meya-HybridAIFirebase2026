@@ -18,10 +18,33 @@ final class AppModel {
         didSet { Self.historyStore.save(history) }
     }
 
+    /// Offers the user is keeping an eye on.
+    var commitments: [TrackedCommitment] {
+        didSet { Self.commitmentStore.save(commitments) }
+    }
+
     private static let historyStore = LocalStore<ScanRecord>(filename: "history.json")
+    private static let commitmentStore = LocalStore<TrackedCommitment>(filename: "commitments.json")
 
     init() {
         history = Self.historyStore.load() ?? [.fitZoneSample]
+        commitments = Self.commitmentStore.load() ?? []
+    }
+
+    func track(_ record: ScanRecord, name: String, startDate: Date) {
+        commitments.append(TrackedCommitment(name: name, record: record, startDate: startDate))
+    }
+
+    /// Removes every saved scan and tracked commitment, and their reminders. Nothing else is kept anywhere.
+    func deleteAllData() async {
+        for item in commitments { await ReminderScheduler.cancel(item) }
+        commitments = []
+        history = []
+        session = ScanSession()
+    }
+
+    func isTracking(_ record: ScanRecord) -> Bool {
+        commitments.contains { $0.text == record.text && $0.terms == record.terms }
     }
 }
 

@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = true
+    @State private var confirmDelete = false
 
     var body: some View {
         @Bindable var model = model
@@ -25,6 +26,24 @@ struct SettingsView: View {
                     .tint(.tcLime)
                     Text("Shows the fallback screen when you start a Private scan.")
                         .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
+                }
+                .tcCard(padding: 16)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Your data").font(.inter(16, weight: .medium))
+                    Text("\(model.history.count) saved scan\(model.history.count == 1 ? "" : "s") · \(model.commitments.count) tracked commitment\(model.commitments.count == 1 ? "" : "s")")
+                        .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
+                    Text("Everything is stored only on this phone. TrueCost has no account and uploads nothing.")
+                        .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
+                    Button("Delete everything on this phone", role: .destructive) { confirmDelete = true }
+                        .font(.inter(14, weight: .medium, relativeTo: .subheadline))
+                        .foregroundStyle(.tcAmber)
+                        .padding(.top, 4)
+                        .confirmationDialog("Delete all saved scans and commitments?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                            Button("Delete everything", role: .destructive) { Task { await model.deleteAllData() } }
+                        } message: {
+                            Text("This can't be undone.")
+                        }
                 }
                 .tcCard(padding: 16)
 

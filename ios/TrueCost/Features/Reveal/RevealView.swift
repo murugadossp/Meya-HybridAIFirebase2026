@@ -8,6 +8,7 @@ struct RevealView: View {
     @State private var simulateCancel = false
     @State private var selected: TermKind?
     @State private var revealed = false
+    @State private var showTrack = false
 
     private var session: ScanSession { model.session }
 
@@ -42,6 +43,10 @@ struct RevealView: View {
                     .buttonStyle(.tcPrimary)
                     .padding(.top, 4)
 
+                if session.cost.total != nil {
+                    trackButton
+                }
+
                 if session.source == .onDevice && session.seconds > 0 {
                     MetaNote(text: String(format: "Read on-device in %.1f s", session.seconds))
                 }
@@ -52,9 +57,27 @@ struct RevealView: View {
         .tcScreen()
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
+        .sheet(isPresented: $showTrack) {
+            TrackSheet(name: session.name) { name, date in
+                model.track(session.record, name: name, startDate: date)
+                showTrack = false
+            }
+        }
         .sensoryFeedback(.success, trigger: revealed)
         .sensoryFeedback(.impact, trigger: simulateCancel)
         .onAppear { revealed = true }
+    }
+
+    private var tracked: Bool { model.isTracking(session.record) }
+
+    private var trackButton: some View {
+        Button {
+            if tracked { model.selectedTab = .commitments } else { showTrack = true }
+        } label: {
+            Label(tracked ? "Tracking · see My commitments" : "Track this commitment", systemImage: tracked ? "checkmark.circle.fill" : "calendar.badge.plus")
+        }
+        .buttonStyle(.tcGhost)
+        .foregroundStyle(tracked ? Color.tcLime : Color.tcWhite)
     }
 
     // MARK: Total
@@ -156,5 +179,50 @@ struct RevealView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Asks when the first payment is or was. Everything else comes from the offer.
+private struct TrackSheet: View {
+    @State var name: String
+    @State private var date = Date()
+    let onTrack: (String, Date) -> Void
+
+    init(name: String, onTrack: @escaping (String, Date) -> Void) {
+        _name = State(initialValue: name)
+        self.onTrack = onTrack
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Track this commitment").font(.display(20, relativeTo: .title3)).tracking(-0.4)
+            Text("TrueCost works out each payment and the cancel-by date from the offer. It only needs to know when the first payment is.")
+                .font(.inter(14, relativeTo: .subheadline)).lineSpacing(4).foregroundStyle(.tcGrey)
+
+            TextField("Name", text: $name)
+                .font(.inter(16))
+                .padding(.horizontal, 16).frame(minHeight: 48)
+                .background(Color.tcBlack, in: Capsule())
+
+            DatePicker("First payment", selection: $date, displayedComponents: .date)
+                .font(.inter(15))
+                .tint(.tcLime)
+                .padding(.horizontal, 16).frame(minHeight: 48)
+                .background(Color.tcBlack, in: Capsule())
+
+            Button("Track") { onTrack(name.trimmingCharacters(in: .whitespaces).isEmpty ? "Commitment" : name, date) }
+                .buttonStyle(.tcPrimary)
+                .padding(.top, 4)
+        }
+        .padding(.horizontal, TCMetric.screenPadding)
+        .padding(.top, 28)
+        .padding(.bottom, 12)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .foregroundStyle(.tcWhite)
+        .font(.inter(16))
+        .presentationBackground(Color.tcChar)
+        .presentationCornerRadius(32)
+        .presentationDetents([.height(400)])
+        .presentationDragIndicator(.visible)
     }
 }

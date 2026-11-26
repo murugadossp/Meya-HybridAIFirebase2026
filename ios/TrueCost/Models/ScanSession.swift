@@ -217,7 +217,7 @@ final class ScanSession {
         }
     }
 
-    private static func rowText(_ field: TermField, terms: OfferTerms, cost: CommitmentCost) -> (title: String, detail: String)? {
+    static func rowText(_ field: TermField, terms: OfferTerms, cost: CommitmentCost) -> (title: String, detail: String)? {
         switch field {
         case .taxExcludedPercent:
             let tax = terms.taxExcludedPercent ?? 0
