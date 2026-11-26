@@ -52,7 +52,7 @@ Requirements: Node 18+, Chrome desktop 139+ with `chrome://flags/#prompt-api-for
 | Smart | On-device | Cloud, when the user has allowed cloud. Otherwise on-device. |
 | Cloud audit | Cloud | Cloud |
 
-Why: in testing, the on-device model read screenshots less reliably than text, and produced the only wrong values. Cloud read all 22 test offers correctly, including screenshots. Smart sends screenshots to cloud to get that accuracy. Private never sends anything to cloud.
+Why: in testing, the on-device model read screenshots less reliably than text, and produced the only wrong values. Cloud read all 22 test offers correctly, including screenshots. When the user has allowed cloud, Smart sends screenshots to cloud to get that accuracy. Private never sends anything to cloud.
 
 Screenshot values are always labelled "Read from screenshot, please confirm", and every value can be edited before the cost is shown.
 

@@ -79,7 +79,7 @@ $("run").addEventListener("click", async () => {
   state.edited = false;
   state.cloud = null;
   const m = mode();
-  $("scanMode").textContent = m === "smart" ? "On this device first. Cloud only if it can't run the model." : "Running on this device. Nothing is sent.";
+  $("scanMode").textContent = m === "smart" ? "Reading your offer." : "Running on this device. Nothing is sent.";
   document.querySelectorAll("#scanSteps li").forEach((li) => li.classList.remove("done"));
   show("scanning");
   setStep("st-read");

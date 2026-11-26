@@ -33,4 +33,8 @@ assert.equal(breakdownText({ ...base, intro_price: 499 }, introCost), "3 × ₹4
 assert.equal(breakdownText({ ...yearly, minimum_commitment_months: 12 }, commitmentCost({ ...yearly, minimum_commitment_months: 12 })), "1 × ₹9999 per year = ₹9,999.00 + 0% tax (₹0.00)");
 assert.equal(commitmentCost({ ...yearly, minimum_commitment_months: 13 }).total, 9999 * 100 * 2);
 assert.equal(breakdownText({ ...base, tax_excluded_percent: null }, commitmentCost({ ...base, tax_excluded_percent: null })), "12 × ₹999 = ₹11,988.00");
+assert.equal(commitmentCost({ ...base, advertised_price: -999 }).total, null);
+assert.deepEqual(commitmentCost({ ...base, advertised_price: -999 }).missing, ["valid amounts"]);
+assert.equal(commitmentCost({ ...base, intro_price: -1, intro_months: 2 }).total, null);
+assert.equal(commitmentCost({ ...base, cancellation_fee: NaN }).total, null);
 console.log("finance review round 2 tests passed");
