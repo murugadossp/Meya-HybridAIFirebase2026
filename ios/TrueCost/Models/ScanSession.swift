@@ -46,6 +46,8 @@ struct ScanRecord: Identifiable, Codable {
     var source: InferenceSource
     var seconds: Double
     var date = Date()
+    /// Sentences aimed at an AI that were ignored. Optional so older saved scans still load.
+    var ignoredSentences: [String]?
 
     var cost: CommitmentCost { Finance.commitmentCost(terms) }
 
@@ -71,6 +73,7 @@ final class ScanSession {
     var source: InferenceSource = .onDevice
     var seconds = 0.0
     var name = ""
+    var ignoredSentences: [String] = []
 
     /// How many months to assume for the "if you cancel early" simulation.
     var cost: CommitmentCost { Finance.commitmentCost(terms) }
@@ -82,6 +85,7 @@ final class ScanSession {
         original = result.terms
         source = result.source
         seconds = result.seconds
+        ignoredSentences = result.ignoredSentences
         name = ScanRecord.title(for: text)
     }
 
@@ -92,10 +96,11 @@ final class ScanSession {
         source = record.source
         seconds = record.seconds
         name = record.name
+        ignoredSentences = record.ignoredSentences ?? []
     }
 
     var record: ScanRecord {
-        ScanRecord(name: name, text: text, terms: terms, source: source, seconds: seconds)
+        ScanRecord(name: name, text: text, terms: terms, source: source, seconds: seconds, ignoredSentences: ignoredSentences.isEmpty ? nil : ignoredSentences)
     }
 
     // MARK: Confirm
