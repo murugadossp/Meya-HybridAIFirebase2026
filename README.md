@@ -32,7 +32,7 @@ Requirements: Node 18+, Chrome desktop 139+ with `chrome://flags/#prompt-api-for
 
 1. Create a Firebase project, open **AI Logic**, choose the **Vertex AI Gemini API** (Agent Platform backend, billed through the Blaze plan), and register a web app.
 2. In **App Check**, register the web app with reCAPTCHA Enterprise and enforce App Check for AI Logic.
-3. Copy `web/src/firebase-config.example.js` to `web/src/firebase-config.js` and paste your config, reCAPTCHA site key and cloud model name. The copy is git-ignored.
+3. Copy `web/conf/firebase-config.example.js` to `web/conf/firebase-config.js` and paste your config, reCAPTCHA site key and cloud model name. The `web/conf` copy is git-ignored.
 4. Run:
    ```
    cd web

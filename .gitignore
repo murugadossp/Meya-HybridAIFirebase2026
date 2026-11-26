@@ -18,5 +18,6 @@ web/validation-results/
 # Backups
 *.bak
 
-# Firebase config with your keys (copy from firebase-config.example.js)
-web/src/firebase-config.js
+# Firebase config with your keys: only the example file in web/conf is tracked
+web/conf/*
+!web/conf/*.example.js
