@@ -111,3 +111,20 @@ struct FinanceTests {
         #expect(result.map(\.matched) == [true, false])
     }
 }
+
+struct EarlyCancelTextTests {
+    @Test func spellsOutTheIntroMonths() {
+        let terms = OfferTerms(currency: .inr, advertisedPrice: 699, billingPeriod: .monthly, minimumCommitmentMonths: 24,
+                               introPrice: 499, introMonths: 3, cancellationFee: 5_000)
+        #expect(Finance.earlyCancelCost(terms, afterMonths: 12) == 1_278_800)
+        #expect(Finance.earlyCancelText(terms, afterMonths: 12)
+                == "Illustrative: 3 × ₹499 intro + 9 × ₹699 (tax not stated) + the cancellation fee. Assumes no remaining payments are owed and no tax on the fee.")
+    }
+
+    @Test func noFeeOffersSayThereIsNoFee() {
+        let terms = OfferTerms(currency: .inr, advertisedPrice: 299, billingPeriod: .monthly, minimumCommitmentMonths: 6,
+                               taxExcludedPercent: 18, cancellationFee: 0)
+        #expect(Finance.earlyCancelText(terms, afterMonths: 3)
+                == "Illustrative: 3 × ₹299 + 18% tax. The offer says there is no cancellation fee. Assumes no remaining payments are owed.")
+    }
+}

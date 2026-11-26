@@ -68,7 +68,9 @@ struct ConfirmDetailsView: View {
         case .currency:
             FindingCard {
                 header("Which currency is the price in?", answered: session.terms.currency != nil)
-                Text("The offer doesn't show a currency symbol. Totals are only calculated in rupees.")
+                Text(Rx.test("₹|\\brs\\.?\\s?\\d|rupee|\\binr\\b", session.text)
+                     ? "The offer has a rupee sign, but it couldn't be tied to the price. Please confirm. Totals are only calculated in rupees."
+                     : "The offer doesn't show a currency symbol. Totals are only calculated in rupees.")
                     .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
                 OptionSegment(label: "Currency", options: [("₹ Rupees", Currency?.some(.inr)), ("Other", .some(.other)), ("Not stated", nil)],
                               selection: $session.terms.currency)

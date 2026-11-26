@@ -49,7 +49,7 @@ struct ScanningView: View {
             CloudConsentSheet(
                 title: model.mode == .cloud ? "Send to the cloud?" : "Use the cloud for this offer?",
                 reason: request.reason,
-                original: text,
+                original: PromptInjectionFilter.clean(text).cleaned,
                 onAllow: { approved in
                     consent = nil
                     Task { await read(approved: approved) }
