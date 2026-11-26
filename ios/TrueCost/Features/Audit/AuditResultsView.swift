@@ -1,42 +1,101 @@
 import SwiftUI
 
 struct AuditResultsView: View {
+    let result: AuditResult
+    let documentName: String
+    let adName: String?
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                ScreenHeader(title: "Audit results") { SourceBadge(kind: .cloud) }
+                HStack(spacing: 12) {
+                    RoundIconButton(systemImage: "chevron.left", label: "Back", size: 44) { dismiss() }
+                    ScreenHeader(title: "Audit results") { SourceBadge(kind: result.source.badge) }
+                }
 
                 HeroCard {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("FitZone_Terms.pdf · 4 pages")
-                            .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
-                        Text("3 terms not in the ad")
-                            .font(.display(30, relativeTo: .title)).tracking(-0.6)
-                        Text("Compared against the ₹999/month offer you scanned")
+                        Text("\(documentName) · \(result.pageCount) page\(result.pageCount == 1 ? "" : "s")")
+                            .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey).lineLimit(1)
+                        Text(headline).font(.display(30, relativeTo: .title)).tracking(-0.6)
+                        Text(adName.map { "Compared against the “\($0)” offer you scanned" } ?? "No scanned offer to compare with")
                             .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
                     }
                 }
 
-                ForEach(AuditFinding.samples) { finding in
-                    FindingCard {
-                        HStack {
+                if !result.conflicts.isEmpty { conflictCard }
+
+                if result.findings.isEmpty {
+                    Text("No prices, fees, renewal or commitment terms were found in this document.")
+                        .font(.inter(14, relativeTo: .subheadline)).foregroundStyle(.tcGrey).tcCard()
+                }
+
+                ForEach(result.findings) { finding in
+                    FindingCard(borderColor: finding.isNewInformation ? .tcAmber : nil) {
+                        HStack(alignment: .top) {
                             Text(finding.title).font(.inter(16, weight: .medium))
                             Spacer(minLength: 8)
-                            Text("Page \(finding.page)").font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
+                            if let page = finding.page {
+                                Text("Page \(page)").font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
+                            }
                         }
-                        if let quote = finding.quote {
-                            QuoteBlock(before: finding.before, highlight: quote, after: finding.after)
-                        }
+                        comparisonLabel(finding.comparison)
+                        Text(finding.detail).font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
+                        if !finding.quote.isEmpty { QuoteBlock(highlight: finding.quote) }
                     }
                 }
 
-                MetaNote(text: "Analysed in the cloud by Gemini · via Firebase AI Logic · sent with your approval")
+                MetaNote(text: result.source == .onDevice
+                    ? "Read on this phone by Apple Foundation Models · \(result.chunkCount) part\(result.chunkCount == 1 ? "" : "s") · nothing was sent"
+                    : "Analysed in the cloud by Gemini · via Firebase AI Logic · sent with your approval")
                     .padding(.top, 8)
             }
             .padding(.horizontal, TCMetric.screenPadding)
             .padding(.vertical, 12)
         }
         .tcScreen()
+        .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
+    }
+
+    private var headline: String {
+        if adName == nil { return "\(result.findings.count) term\(result.findings.count == 1 ? "" : "s") found" }
+        let n = result.newCount
+        return n == 0 ? "Nothing new in the contract" : "\(n) term\(n == 1 ? "" : "s") not in the ad"
+    }
+
+    private var conflictCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("⚠ The contract disagrees with itself")
+                .font(.inter(14, weight: .semibold, relativeTo: .subheadline)).foregroundStyle(.tcAmber)
+            Text("Different parts give different values for: \(result.conflicts.map(label).joined(separator: ", ")). The first one found is shown. Check the contract before relying on it.")
+                .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
+        }
+        .tcWarnCard()
+    }
+
+    private func label(_ field: TermField) -> String {
+        switch field {
+        case .currency: "currency"
+        case .advertisedPrice: "price"
+        case .billingPeriod: "billing period"
+        case .minimumCommitmentMonths: "commitment length"
+        case .introPrice: "intro price"
+        case .introMonths: "intro period"
+        case .taxExcludedPercent: "tax"
+        case .cancellationFee: "cancellation fee"
+        case .autoRenews: "renewal"
+        }
+    }
+
+    @ViewBuilder
+    private func comparisonLabel(_ comparison: AdComparison) -> some View {
+        switch comparison {
+        case .notInAd: StatusLabel(text: "Not in the ad", kind: .question)
+        case .differs(let adSaid): StatusLabel(text: "Ad said: \(adSaid)", kind: .question)
+        case .matchesAd: StatusLabel(text: "Matches the ad")
+        case .noAd: EmptyView()
+        }
     }
 }

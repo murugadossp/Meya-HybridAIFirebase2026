@@ -8,7 +8,7 @@
 - **4,096-token limit on-device** (about 3,000 English words). Longer offers must be split into chunks (see I16).
 - **Apple Intelligence must be enabled** on the device. The app can't trigger the model download.
 - **Foreground only.** On-device inference stops when the app is backgrounded.
-- **Firebase SDK v12.13.0 or later**, added through Swift Package Manager. CocoaPods is not supported for hybrid.
+- **Firebase SDK 13.x**, added through Swift Package Manager. The SDK's `HybridModel` (12.13 to 12.x) was removed in 13.0, so the iOS app does the hybrid itself: Apple Foundation Models on-device first, and `GenerativeModel` through Firebase AI Logic for the cloud, only after the user approves a masked preview. (`GeminiLanguageModel`, the Foundation Models plug-in, needs iOS 27 and a newer compiler.)
 - **Structured output** is listed as supported on-device, but the docs say the iOS guide is still "coming soon". Treat it as unproven until I5 passes.
 - **Count tokens shouldn't be relied on** for hybrid. Do chunking by word count, not by calling a token counter.
 - **App Check is enforced by default** for AI Logic (since 2 Nov 2026). The simulator needs the debug provider.

@@ -6,6 +6,7 @@ struct TrueCostApp: App {
 
     init() {
         TCFont.register()
+        CloudConfig.start()
     }
 
     var body: some Scene {

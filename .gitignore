@@ -21,3 +21,6 @@ web/validation-results/
 # Firebase config with your keys: only the example file in web/conf is tracked
 web/conf/*
 !web/conf/*.example.js
+
+# iOS Firebase config (contains this app's keys)
+ios/TrueCost/Resources/GoogleService-Info.plist
