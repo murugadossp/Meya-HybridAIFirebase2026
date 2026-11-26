@@ -45,7 +45,8 @@ function score(offer, terms) {
 
 function row(r) {
   const tr = document.createElement("tr");
-  tr.innerHTML = `<td>${r.id}</td><td>${r.input}</td><td>${r.source ?? "—"}</td><td>${r.ms ?? "—"}</td><td>${r.fieldsOk}/${FIELDS.length + 1}</td><td class="${r.pass ? "ok" : "q"}">${r.pass ? "Pass" : "Fail"}</td><td>${r.notes}</td>`;
+  const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  tr.innerHTML = `<td>${esc(r.id)}</td><td>${esc(r.input)}</td><td>${esc(r.source ?? "—")}</td><td>${esc(r.ms ?? "—")}</td><td>${r.fieldsOk}/${FIELDS.length + 1}</td><td class="${r.pass ? "ok" : "q"}">${r.pass ? "Pass" : "Fail"}</td><td>${esc(r.notes)}</td>`;
   $("rows").appendChild(tr);
 }
 
