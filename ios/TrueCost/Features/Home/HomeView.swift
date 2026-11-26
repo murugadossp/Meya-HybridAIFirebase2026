@@ -72,8 +72,14 @@ struct HomeView: View {
                 Text("Last reveal · \(record.name)")
                     .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
                     .lineLimit(1)
-                AmountText(record.cost.total.map { Money.format($0, wholeRupees: true) } ?? "Needs input", size: 38)
-                    .padding(.top, 2)
+                if let total = record.cost.total {
+                    AmountText(Money.format(total, wholeRupees: true), size: 38)
+                        .padding(.top, 2)
+                } else {
+                    Text("Total needs your input")
+                        .font(.display(22, relativeTo: .title3)).foregroundStyle(.tcAmber)
+                        .padding(.vertical, 8)
+                }
                 (Text(record.terms.advertisedPrice.map { ScanSession.priceText(record.terms, $0) } ?? "Price not stated").strikethrough()
                  + Text(record.terms.minimumCommitmentMonths.map { " · \($0)-month lock-in" } ?? ""))
                     .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
