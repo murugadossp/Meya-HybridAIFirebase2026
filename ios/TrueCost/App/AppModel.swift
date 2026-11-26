@@ -13,8 +13,16 @@ final class AppModel {
 
     /// The scan being read, confirmed and revealed.
     var session = ScanSession()
-    /// Finished scans, newest first. Kept in memory for now.
-    var history: [ScanRecord] = [.fitZoneSample]
+    /// Finished scans, newest first. Saved on the phone.
+    var history: [ScanRecord] {
+        didSet { Self.historyStore.save(history) }
+    }
+
+    private static let historyStore = LocalStore<ScanRecord>(filename: "history.json")
+
+    init() {
+        history = Self.historyStore.load() ?? [.fitZoneSample]
+    }
 }
 
 enum AppTab: Hashable {

@@ -38,8 +38,8 @@ struct HiddenCost: Identifiable {
 }
 
 /// One finished scan, kept in memory for the Recently scanned list.
-struct ScanRecord: Identifiable {
-    let id = UUID()
+struct ScanRecord: Identifiable, Codable {
+    var id = UUID()
     var name: String
     var text: String
     var terms: OfferTerms

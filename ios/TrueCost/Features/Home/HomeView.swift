@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum ScanRoute: Hashable {
-    case input(autoPaste: Bool)
+    case input(start: InputStart)
     case scanning(text: String)
     case confirm, reveal, evidence
     case fallback(text: String, reason: OnDeviceStatus.Reason?)
@@ -41,6 +41,11 @@ struct HomeView: View {
                                 path.append(.reveal)
                             } label: { ScanRow(record: record) }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button("Delete", systemImage: "trash", role: .destructive) {
+                                        model.history.removeAll { $0.id == record.id }
+                                    }
+                                }
                         }
                     }
                 }
@@ -54,7 +59,7 @@ struct HomeView: View {
             .onAppear {
                 if model.pendingScan {
                     model.pendingScan = false
-                    path.append(.input(autoPaste: false))
+                    path.append(.input(start: .none))
                 }
             }
         }
@@ -73,9 +78,9 @@ struct HomeView: View {
                  + Text(record.terms.minimumCommitmentMonths.map { " · \($0)-month lock-in" } ?? ""))
                     .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
                 HStack(spacing: 12) {
-                    RoundIconButton(systemImage: "photo", label: "Import screenshot") { path.append(.input(autoPaste: false)) }
-                    RoundIconButton(systemImage: "doc.on.clipboard", label: "Paste text") { path.append(.input(autoPaste: true)) }
-                    Button("+ Scan offer") { path.append(.input(autoPaste: false)) }
+                    RoundIconButton(systemImage: "photo", label: "Import screenshot") { path.append(.input(start: .photo)) }
+                    RoundIconButton(systemImage: "doc.on.clipboard", label: "Paste text") { path.append(.input(start: .paste)) }
+                    Button("+ Scan offer") { path.append(.input(start: .none)) }
                         .buttonStyle(.tcPrimary)
                 }
                 .padding(.top, 16)
@@ -115,8 +120,8 @@ struct HomeView: View {
     @ViewBuilder
     private func destination(for route: ScanRoute) -> some View {
         switch route {
-        case .input(let autoPaste):
-            OfferInputView(autoPaste: autoPaste, onSubmit: submit)
+        case .input(let start):
+            OfferInputView(start: start, onSubmit: submit)
         case .scanning(let text):
             ScanningView(
                 text: text,

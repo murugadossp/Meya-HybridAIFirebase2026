@@ -1,6 +1,6 @@
 import Foundation
 
-enum InferenceSource: String {
+enum InferenceSource: String, Codable {
     case onDevice, cloud
 
     var badge: BadgeKind { self == .onDevice ? .onDevice : .cloud }
