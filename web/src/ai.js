@@ -3,7 +3,7 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-ch
 import { getAI, getGenerativeModel, AgentPlatformBackend, InferenceMode } from "firebase/ai";
 import offerSchema from "../../shared/offer.schema.json";
 import PROMPT from "../../shared/extraction-prompt.txt?raw";
-import { firebaseConfig, recaptchaSiteKey, CLOUD_MODELS } from "./firebase-config.js";
+import { firebaseConfig, recaptchaSiteKey, CLOUD_MODELS } from "../conf/firebase-config.js";
 import { cloudAllowed } from "./consent.js";
 
 const app = initializeApp(firebaseConfig);
