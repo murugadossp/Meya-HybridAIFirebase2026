@@ -26,7 +26,7 @@ export const MODES = {
   cloud: InferenceMode.ONLY_IN_CLOUD, // Deep Audit
 };
 
-function modelFor(modeKey, cloudModel) {
+function modelFor(modeKey, cloudModel, outputSchema = offerSchema) {
   return getGenerativeModel(ai, {
     mode: MODES[modeKey],
     onDeviceParams: {
@@ -34,11 +34,11 @@ function modelFor(modeKey, cloudModel) {
         expectedInputs: [{ type: "text" }, { type: "image" }],
         expectedOutputs: [{ type: "text", languages: ["en"] }],
       },
-      promptOptions: { responseConstraint: offerSchema },
+      promptOptions: { responseConstraint: outputSchema },
     },
     inCloudParams: {
       model: cloudModel,
-      generationConfig: { responseMimeType: "application/json", responseJsonSchema: offerSchema },
+      generationConfig: { responseMimeType: "application/json", responseJsonSchema: outputSchema },
     },
   });
 }
@@ -51,7 +51,7 @@ const ATTEMPTS_PER_MODEL = 2;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Tries each cloud model in order. Retries a busy model briefly before moving on.
-async function generateWithFallback(modeKey, parts, sayRaw = () => {}) {
+async function generateWithFallback(modeKey, parts, sayRaw = () => {}, outputSchema = offerSchema) {
   const t0 = performance.now();
   const elapsed = () => ((performance.now() - t0) / 1000).toFixed(1);
   // Progress lines only for Cloud audit: Smart scan may answer on-device, so cloud steps would mislead.
@@ -59,7 +59,7 @@ async function generateWithFallback(modeKey, parts, sayRaw = () => {}) {
   let lastErr;
   const failures = new Map(); // model name -> last error text, shown if all fail
   for (const name of CLOUD_MODELS) {
-    const model = modelFor(modeKey, name);
+    const model = modelFor(modeKey, name, outputSchema);
     for (let attempt = 1; attempt <= ATTEMPTS_PER_MODEL; attempt++) {
       say(`Asking ${name} (attempt ${attempt} of ${ATTEMPTS_PER_MODEL})…`);
       try {
@@ -243,6 +243,47 @@ export async function extractTerms(requestedMode, { text, imageFile }, say = () 
     source: result.response.inferenceSource ?? (modeKey === "cloud" ? "in_cloud" : "unknown"),
     ms: Math.round(performance.now() - started),
   };
+}
+
+const auditSchema = {
+  type: "object",
+  properties: {
+    findings: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          quote: { type: "string" },
+          page: { type: "integer", minimum: 1 },
+        },
+        required: ["title", "quote", "page"],
+      },
+    },
+  },
+  required: ["findings"],
+};
+
+// Deep audit is cloud-only and keeps page citations as separate findings.
+export async function auditPdf(file) {
+  if (!cloudAllowed()) throw new Error("Cloud is off. Review the cloud terms before sending this PDF.");
+  if (!file || (file.type && file.type !== "application/pdf") || !/\.pdf$/i.test(file.name)) throw new Error("Choose a PDF terms document.");
+  // Firebase AI Logic caps a request at 20 MB; leave room for base64 expansion and prompt text.
+  if (file.size > 14 * 1024 * 1024) throw new Error("This PDF is too large. Choose a file smaller than 14 MB.");
+  const header = new Uint8Array(await file.slice(0, 5).arrayBuffer());
+  if (new TextDecoder().decode(header) !== "%PDF-") throw new Error("This file does not look like a readable PDF.");
+
+  const pdf = await fileToPart(file);
+  pdf.inlineData.mimeType = "application/pdf";
+  const prompt = `Audit this terms PDF for additional costs, automatic renewal, cancellation deadlines or fees, payment obligations, and restrictions that were not clear in the offer. Return only concrete findings supported by exact quotes. For every finding include its page number as printed in the PDF (use the PDF page number, starting at 1). Do not guess. If no additional terms are found, return an empty findings array.`;
+  const started = performance.now();
+  const result = await generateWithFallback("cloud", [prompt, pdf], () => {}, auditSchema);
+  const raw = result.response.text().replace(/^```json\s*|\s*```$/g, "");
+  const parsed = JSON.parse(raw);
+  const findings = Array.isArray(parsed.findings) ? parsed.findings
+    .filter((f) => f && typeof f.title === "string" && typeof f.quote === "string" && Number.isInteger(f.page) && f.page > 0)
+    .map((f) => ({ title: f.title.slice(0, 180), quote: f.quote.slice(0, 1200), page: f.page })) : [];
+  return { findings, ms: Math.round(performance.now() - started) };
 }
 
 async function fileToPart(file) {
