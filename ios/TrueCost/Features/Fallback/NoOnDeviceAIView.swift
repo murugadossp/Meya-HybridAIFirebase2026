@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct NoOnDeviceAIView: View {
+    var reason: OnDeviceStatus.Reason?
     let onSmartScan: () -> Void
     let onBack: () -> Void
 
@@ -15,7 +16,7 @@ struct NoOnDeviceAIView: View {
                 IconCircle(systemImage: "iphone", fill: Color.tcAmber.opacity(0.14), tint: .tcAmber)
                 Text("This device can't run the AI privately")
                     .font(.display(20, relativeTo: .title3)).tracking(-0.4)
-                Text("Your phone doesn't have an on-device model. You can still get the real cost using cloud AI.")
+                Text((reason?.message ?? "Your phone doesn't have an on-device model.") + " You can still get the real cost using cloud AI.")
                     .font(.inter(14, relativeTo: .subheadline)).lineSpacing(4).foregroundStyle(.tcGrey)
             }
             .tcCard()

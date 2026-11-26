@@ -1,15 +1,15 @@
 import SwiftUI
 
 enum ScanRoute: Hashable {
-    case scanning, confirm, reveal, evidence, fallback
+    case input(autoPaste: Bool)
+    case scanning(text: String)
+    case confirm, reveal, evidence
+    case fallback(text: String, reason: OnDeviceStatus.Reason?)
 }
 
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var path: [ScanRoute] = []
-    @State private var filter = "All"
-
-    private let scans = RecentScan.samples
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -22,25 +22,25 @@ struct HomeView: View {
                     ScanArt()
                         .frame(height: 190)
 
-                    lastReveal
-                        .padding(.top, -34)
-
-                    FilterTabs(items: filterItems, counts: counts, selection: $filter)
+                    if let last = model.history.first {
+                        lastReveal(last)
+                            .padding(.top, -34)
+                    }
 
                     HStack {
                         Text("Recently scanned").font(.inter(15, relativeTo: .subheadline))
                         Spacer()
-                        Text("Sample offers").font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
+                        Text("\(model.history.count) offer\(model.history.count == 1 ? "" : "s")")
+                            .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
                     }
 
                     VStack(spacing: 8) {
-                        ForEach(visibleScans) { scan in
-                            if scan.opensReveal {
-                                Button { path.append(.reveal) } label: { ScanRow(scan: scan) }
-                                    .buttonStyle(.plain)
-                            } else {
-                                ScanRow(scan: scan)
-                            }
+                        ForEach(model.history) { record in
+                            Button {
+                                model.session.load(record)
+                                path.append(.reveal)
+                            } label: { ScanRow(record: record) }
+                                .buttonStyle(.plain)
                         }
                     }
                 }
@@ -54,25 +54,28 @@ struct HomeView: View {
             .onAppear {
                 if model.pendingScan {
                     model.pendingScan = false
-                    startScan()
+                    path.append(.input(autoPaste: false))
                 }
             }
         }
     }
 
-    private var lastReveal: some View {
-        HeroCard(trend: "2 hidden") {
+    private func lastReveal(_ record: ScanRecord) -> some View {
+        let hidden = hiddenCount(record)
+        return HeroCard(trend: hidden > 0 ? "\(hidden) hidden" : nil) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Last reveal · FitZone Gym")
+                Text("Last reveal · \(record.name)")
                     .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
-                AmountText(Money.format(model.offer.totalPaise, wholeRupees: true), size: 38)
+                    .lineLimit(1)
+                AmountText(record.cost.total.map { Money.format($0, wholeRupees: true) } ?? "Needs input", size: 38)
                     .padding(.top, 2)
-                (Text("₹999/month").strikethrough() + Text(" · 12-month lock-in"))
+                (Text(record.terms.advertisedPrice.map { ScanSession.priceText(record.terms, $0) } ?? "Price not stated").strikethrough()
+                 + Text(record.terms.minimumCommitmentMonths.map { " · \($0)-month lock-in" } ?? ""))
                     .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
                 HStack(spacing: 12) {
-                    RoundIconButton(systemImage: "photo", label: "Import screenshot", action: startScan)
-                    RoundIconButton(systemImage: "doc.on.clipboard", label: "Paste text", action: startScan)
-                    Button("+ Scan offer", action: startScan)
+                    RoundIconButton(systemImage: "photo", label: "Import screenshot") { path.append(.input(autoPaste: false)) }
+                    RoundIconButton(systemImage: "doc.on.clipboard", label: "Paste text") { path.append(.input(autoPaste: true)) }
+                    Button("+ Scan offer") { path.append(.input(autoPaste: false)) }
                         .buttonStyle(.tcPrimary)
                 }
                 .padding(.top, 16)
@@ -81,43 +84,62 @@ struct HomeView: View {
         .zIndex(1)
     }
 
-    private var filterItems: [String] {
-        var seen: [String] = []
-        for category in scans.map(\.category) where !seen.contains(category) { seen.append(category) }
-        return ["All"] + seen
+    private func hiddenCount(_ record: ScanRecord) -> Int {
+        let session = ScanSession()
+        session.terms = record.terms
+        return session.hiddenCosts.count
     }
 
-    private var counts: [String: Int] {
-        var result = ["All": scans.count]
-        for scan in scans { result[scan.category, default: 0] += 1 }
-        return result
+    // MARK: Flow
+
+    private func submit(_ text: String) {
+        if model.mode == .private && !model.useDebugAnswers {
+            if model.simulateUnsupportedDevice {
+                path.append(.fallback(text: text, reason: .deviceNotEligible))
+                return
+            }
+            if case .unavailable(let reason) = OfferReader.onDeviceStatus {
+                path.append(.fallback(text: text, reason: reason))
+                return
+            }
+        }
+        path.append(.scanning(text: text))
     }
 
-    private var visibleScans: [RecentScan] {
-        filter == "All" ? scans : scans.filter { $0.category == filter }
-    }
-
-    private func startScan() {
-        let unsupported = model.simulateUnsupportedDevice && model.mode == .private
-        path.append(unsupported ? .fallback : .scanning)
+    private func finished(_ result: ExtractionResult, text: String) {
+        model.session.load(result, text: text)
+        model.history.insert(model.session.record, at: 0)
+        path = [model.session.questions.isEmpty ? .reveal : .confirm]
     }
 
     @ViewBuilder
     private func destination(for route: ScanRoute) -> some View {
         switch route {
-        case .scanning:
-            ScanningView(onClose: { path.removeAll() }, onFinished: { path = [.confirm] })
+        case .input(let autoPaste):
+            OfferInputView(autoPaste: autoPaste, onSubmit: submit)
+        case .scanning(let text):
+            ScanningView(
+                text: text,
+                onClose: { path.removeAll() },
+                onFinished: { finished($0, text: text) },
+                onUnavailable: { reason in path = [.fallback(text: text, reason: reason)] }
+            )
         case .confirm:
-            ConfirmDetailsView(onContinue: { path.append(.reveal) })
+            ConfirmDetailsView(onContinue: {
+                // Keep the saved copy in step with what the user confirmed.
+                if !model.history.isEmpty { model.history[0].terms = model.session.terms }
+                path.append(.reveal)
+            })
         case .reveal:
             RevealView(onShowEvidence: { path.append(.evidence) })
         case .evidence:
             EvidenceView()
-        case .fallback:
+        case .fallback(let text, let reason):
             NoOnDeviceAIView(
+                reason: reason,
                 onSmartScan: {
                     model.mode = .smart
-                    path = [.scanning]
+                    path = [.scanning(text: text)]
                 },
                 onBack: { path.removeAll() }
             )
@@ -126,21 +148,26 @@ struct HomeView: View {
 }
 
 private struct ScanRow: View {
-    let scan: RecentScan
+    let record: ScanRecord
 
     var body: some View {
+        let session: ScanSession = {
+            let s = ScanSession(); s.terms = record.terms; return s
+        }()
         HStack(spacing: 14) {
-            IconCircle(systemImage: scan.symbol)
+            IconCircle(systemImage: "doc.text")
             VStack(alignment: .leading, spacing: 2) {
-                Text(scan.name).font(.inter(15, relativeTo: .subheadline))
-                Text(scan.advertised).font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
+                Text(record.name).font(.inter(15, relativeTo: .subheadline)).lineLimit(1)
+                Text(record.advertisedText).font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(Money.format(scan.totalPaise, wholeRupees: true))
+                Text(record.cost.total.map { Money.format($0, wholeRupees: true) } ?? "Needs input")
                     .font(.inter(15, relativeTo: .subheadline)).monospacedDigit()
-                Text("\(scan.hiddenCount) hidden")
-                    .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcAmber)
+                if !session.hiddenCosts.isEmpty {
+                    Text("\(session.hiddenCosts.count) hidden")
+                        .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcAmber)
+                }
             }
         }
         .tcSubRow()

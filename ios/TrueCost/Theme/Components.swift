@@ -188,34 +188,29 @@ struct FindingCard<Content: View>: View {
     }
 }
 
-// MARK: - Yes / No / Not stated
+// MARK: - Segmented choice
 
-enum Tri: String, CaseIterable, Identifiable {
-    case yes = "Yes"
-    case no = "No"
-    case notStated = "Not stated"
-
-    var id: String { rawValue }
-}
-
-struct TriSegment: View {
+/// Three-ish pill segments. The selected option sits on a lighter pill, as in the mockup.
+struct OptionSegment<Value: Hashable>: View {
     let label: String
-    @Binding var selection: Tri
+    let options: [(title: String, value: Value)]
+    @Binding var selection: Value
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(Tri.allCases) { option in
+            ForEach(options.indices, id: \.self) { index in
+                let option = options[index]
                 Button {
-                    selection = option
+                    selection = option.value
                 } label: {
-                    Text(option.rawValue)
+                    Text(option.title)
                         .font(.inter(13, weight: .medium, relativeTo: .footnote))
-                        .foregroundStyle(selection == option ? Color.tcWhite : Color.tcGrey)
+                        .foregroundStyle(selection == option.value ? Color.tcWhite : Color.tcGrey)
                         .frame(maxWidth: .infinity, minHeight: 38)
-                        .background(selection == option ? Color.tcChar2 : Color.clear, in: Capsule())
+                        .background(selection == option.value ? Color.tcChar2 : Color.clear, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(selection == option ? .isSelected : [])
+                .accessibilityAddTraits(selection == option.value ? .isSelected : [])
             }
         }
         .padding(4)
@@ -224,6 +219,14 @@ struct TriSegment: View {
         .accessibilityLabel(label)
         .sensoryFeedback(.selection, trigger: selection)
     }
+}
+
+enum Tri: String, CaseIterable, Identifiable {
+    case yes = "Yes"
+    case no = "No"
+    case notStated = "Not stated"
+
+    var id: String { rawValue }
 }
 
 // MARK: - Filter tabs
@@ -249,43 +252,6 @@ struct FilterTabs: View {
             .padding(.horizontal, 4)
             .frame(minHeight: 36)
         }
-    }
-}
-
-// MARK: - Offer paper
-
-/// The offer text on a paper card, with optional highlighted terms.
-struct OfferPaper: View {
-    let offer: Offer
-    var highlighted: Set<TermKind> = []
-    var emphasised: TermKind?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(offer.headline).font(.display(22, relativeTo: .title2))
-            Text(attributed).font(.inter(13, relativeTo: .footnote)).lineSpacing(6)
-        }
-        .foregroundStyle(Color.tcPaperInk)
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.tcPaper, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .animation(.smooth, value: highlighted)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var attributed: AttributedString {
-        var result = AttributedString()
-        for segment in offer.segments {
-            var piece = AttributedString(segment.text)
-            if let term = segment.term, highlighted.contains(term) {
-                switch term {
-                case .lockIn: piece.backgroundColor = Color.tcLime.opacity(0.45)
-                default: piece.backgroundColor = Color.tcAmber.opacity(term == emphasised ? 0.6 : 0.4)
-                }
-            }
-            result.append(piece)
-        }
-        return result
     }
 }
 

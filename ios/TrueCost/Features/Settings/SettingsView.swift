@@ -28,6 +28,18 @@ struct SettingsView: View {
                 }
                 .tcCard(padding: 16)
 
+                #if DEBUG
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle(isOn: $model.useDebugAnswers) {
+                        Text("Developer: skip the AI").font(.inter(14, relativeTo: .subheadline))
+                    }
+                    .tint(.tcLime)
+                    Text("Debug builds only. Answers from built-in examples so the screens can be tried where Apple Intelligence isn't available.")
+                        .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
+                }
+                .tcCard(padding: 16)
+                #endif
+
                 Button("Show the welcome screens again") { hasSeenWelcome = false }
                     .buttonStyle(.tcGhost)
 

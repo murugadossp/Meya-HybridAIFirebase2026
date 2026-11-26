@@ -4,6 +4,7 @@ import SwiftUI
 struct CommitmentDetailView: View {
     let item: Commitment
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var model
     @State private var reminderSet = false
 
     var body: some View {
@@ -62,6 +63,7 @@ struct CommitmentDetailView: View {
                         Text("See the original terms")
                     }
                     .buttonStyle(.tcGhost)
+                    .simultaneousGesture(TapGesture().onEnded { model.session.load(.fitZoneSample) })
                 }
             }
             .padding(.horizontal, TCMetric.screenPadding)

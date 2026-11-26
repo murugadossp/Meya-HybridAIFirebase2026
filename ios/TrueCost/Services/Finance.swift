@@ -77,6 +77,20 @@ enum Finance {
         )
     }
 
+
+    /// Illustrative total if the user cancels after `afterMonths` months of a monthly plan:
+    /// the payments made, plus tax on them, plus the cancellation fee. The fee is not taxed.
+    static func earlyCancelCost(_ t: OfferTerms, afterMonths: Int) -> Int? {
+        guard t.billingPeriod == .monthly, t.currency == .inr, let price = t.advertisedPrice, let fee = t.cancellationFee,
+              afterMonths >= 1, price >= 0, fee >= 0 else { return nil }
+        let introMonths = t.introPrice != nil ? max(0, min(t.introMonths ?? 0, afterMonths)) : 0
+        let introPaise = (t.introPrice.map(paise) ?? 0) * Double(introMonths)
+        let base = introPaise + paise(price) * Double(afterMonths - introMonths)
+        let tax = (base * (t.taxExcludedPercent ?? 0) / 100).rounded()
+        let total = base + tax + paise(fee)
+        return total.isFinite && total <= maxSafe ? Int(total) : nil
+    }
+
     /// "₹14,145.84"
     static func formatINR(_ paise: Int) -> String { Money.format(paise) }
 
