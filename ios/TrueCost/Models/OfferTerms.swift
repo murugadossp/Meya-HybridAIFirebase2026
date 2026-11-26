@@ -115,6 +115,6 @@ struct OfferTerms: Codable, Equatable {
     }
 
     func quote(for field: TermField) -> String {
-        evidence.first { $0.field == field.rawValue }?.quote ?? ""
+        evidence.first { $0.field == field.rawValue }?.quote.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 }

@@ -137,7 +137,11 @@ struct RevealView: View {
     private func note(cost: CommitmentCost, showCancel: Bool) -> String {
         let terms = session.terms
         if showCancel, let after = session.cancelAfterMonths {
-            return "Illustrative: \(after) × \(terms.advertisedPrice.map { "₹\(Finance.plain($0))" } ?? "") + tax + the cancellation fee. Assumes no remaining payments are owed and no tax on the fee."
+            let paid = "\(after) × \(terms.advertisedPrice.map { "₹\(Finance.plain($0))" } ?? "")"
+            if terms.cancellationFee == 0 {
+                return "Illustrative: \(paid) + tax. The offer says there is no cancellation fee. Assumes no remaining payments are owed."
+            }
+            return "Illustrative: \(paid) + tax + the cancellation fee. Assumes no remaining payments are owed and no tax on the fee."
         }
         if cost.total == nil { return "Not stated in the offer: \(cost.missing.joined(separator: ", "))." }
         if cost.taxUnknown { return "Tax not stated. \(Finance.breakdownText(terms, cost))" }
