@@ -6,7 +6,7 @@
 <title>TrueCost · The real price is in the fine print</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/src/theme.css">
-<style>
+  <style>
   .flow{max-width:760px;margin:0 auto;padding:40px 0}
   .view{display:none}
   .view.on{display:block}
@@ -28,13 +28,26 @@
   table.cmp{width:100%;border-collapse:collapse;font-size:14px}
   table.cmp th,table.cmp td{text-align:left;padding:10px;border-bottom:1px solid var(--char2)}
   table.cmp th{color:var(--lime);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+  .flow{width:min(760px,calc(100% - 36px))}
+  .page-tag{align-self:start;white-space:nowrap;border-radius:999px;background:rgba(107,230,91,.12);color:var(--lime);font-size:12px;font-weight:600;padding:6px 10px}
+  .commitment-card{display:flex;width:100%;justify-content:space-between;align-items:center;gap:14px;text-align:left;border:1px solid var(--char2);border-radius:18px;background:var(--char2);color:var(--white);padding:16px;margin-top:10px;font:inherit;cursor:pointer}
+  .commitment-card:hover,.commitment-card:focus-visible{border-color:var(--lime)}
+  .commitment-card span,.commitment-card strong{display:grid;gap:4px}
+  .commitment-card small{color:var(--grey);font-size:13px;font-weight:400}
+  .commitment-card strong{text-align:right;color:var(--lime);white-space:nowrap}
+  .commitment-card .warn{color:var(--amber)}
+  .mode-choice{display:block;width:100%;background:var(--char2);color:var(--white);border:1px solid transparent;border-radius:18px;padding:16px;text-align:left;font:inherit;cursor:pointer;margin-top:10px}
+  .mode-choice.selected{border-color:var(--lime)}
+  .mode-choice small{display:block;color:var(--grey);margin-top:4px}
+  .view input[type=date]{max-width:100%;border:0;border-radius:12px;background:var(--char2);color:var(--white);font:inherit;padding:12px}
+  @media(max-width:520px){.flow{padding:24px 0}.card{padding:20px;border-radius:22px}.evrow{grid-template-columns:1fr}.page-tag{justify-self:start}.commitment-card{padding:13px}.big{font-size:42px}}
 </style>
 </head>
 <body>
 <header>
   <div class="wrap top">
     <a class="brand" href="/">True<span>Cost</span></a>
-    <nav><a href="/terms.html">Terms</a><a href="/settings.html">Privacy</a></nav>
+    <nav><button class="linkbtn" id="openDeepAudit" type="button">Deep audit</button><button class="linkbtn" id="openCommitments" type="button">My commitments</button><a href="/terms.html">Terms</a><a href="/settings.html">Privacy</a></nav>
   </div>
 </header>
 
@@ -114,6 +127,7 @@
       <p class="muted" id="edited" style="margin-top:10px"></p>
       <div class="nav-row">
         <button class="btn ghost" data-go="evidence" style="width:auto">See the evidence</button>
+        <button class="btn ghost" id="toDeepAudit" style="width:auto" hidden>Deep audit · PDF</button>
         <button class="btn ghost" id="toAudit" style="width:auto" hidden>Check again in cloud</button>
         <button class="btn ghost" data-go="scan" style="width:auto">Scan another</button>
       </div>
@@ -144,12 +158,60 @@
   <!-- 8. No on-device AI (fallback) -->
   <section class="view" data-view="fallback">
     <div class="card">
-      <h2>This device can't run the AI privately</h2>
-      <p class="muted" style="margin-top:10px">You can turn on cloud AI to read this offer. Your offer text and any screenshot will be sent to Google's cloud AI. You can turn it off at any time.</p>
-      <div class="nav-row">
-        <a class="btn" href="/terms.html" style="width:auto">Review and turn on cloud</a>
-        <button class="btn ghost" data-go="scan" style="width:auto">Back</button>
+      <h2 id="fallbackTitle">Choose a scan mode</h2>
+      <p class="muted" style="margin-top:10px">Choose Smart scan to try this device and use cloud AI if needed, or stay with Private scan only. Smart scan uses your existing cloud consent.</p>
+      <button class="mode-choice" id="fallbackSmart" type="button"><b>Smart scan</b><small>On-device first, with cloud fallback when consent is on.</small></button>
+      <button class="mode-choice" id="fallbackPrivate" type="button"><b>Private scan only</b><small>Nothing leaves this device; requires a supported model.</small></button>
+      <p class="muted" id="fallbackMessage" role="status" style="margin-top:14px"></p>
+      <div class="nav-row"><button class="btn" id="fallbackContinue" style="width:auto">Continue</button><button class="btn ghost" data-go="scan" style="width:auto">Back</button></div>
+    </div>
+  </section>
+
+  <!-- 9. Deep audit -->
+  <section class="view" data-view="deepAudit">
+    <div class="card">
+      <div class="between"><h2>Deep audit</h2><span class="badge in_cloud">☁ Cloud</span></div>
+      <p class="muted" style="margin-top:10px">Choose a terms PDF to find renewal conditions, added fees, deadlines, and restrictions. The PDF is sent to cloud AI under your existing cloud consent.</p>
+      <label for="deepAuditFile" class="muted" style="display:block;margin-top:18px">Terms PDF</label>
+      <input id="deepAuditFile" type="file" accept="application/pdf,.pdf" aria-label="Terms PDF">
+      <p class="hint" style="margin-top:8px">PDF only · up to 14 MB · Network connection required.</p>
+      <div class="nav-row"><button class="btn" id="deepAuditRun" style="width:auto">Send PDF for audit</button><button class="btn ghost" id="deepAuditSample" style="width:auto">View FitZone sample</button><button class="btn ghost" data-go="reveal" style="width:auto">Back</button></div>
+      <p class="muted" id="deepAuditStatus" role="status" style="margin-top:14px"></p>
+      <p class="muted" id="deepAuditIntro" style="margin-top:14px"></p>
+      <div id="deepAuditResults" style="margin-top:8px"></div>
+      <p class="hint" style="margin-top:16px">AI findings can miss terms. Check each quote and page in the original agreement.</p>
+    </div>
+  </section>
+
+  <!-- 10. My commitments -->
+  <section class="view" data-view="commitments">
+    <div class="card">
+      <div class="between"><div><h2>My commitments</h2><p class="muted" style="margin-top:4px">Sample commitments stored in this browser</p></div><button class="btn ghost" data-go="scan" style="width:auto;padding:10px 16px">Scan</button></div>
+      <div id="commitmentTotals" style="margin-top:22px"></div>
+      <div class="between" style="margin-top:24px"><h2 style="font-size:18px">Upcoming payments</h2><span class="muted">Select a commitment for details</span></div>
+      <div id="commitmentList" style="margin-top:8px"></div>
+      <div class="nav-row"><button class="btn ghost" data-go="scan" style="width:auto">Back to scan</button></div>
+    </div>
+  </section>
+
+  <!-- 11. Commitment detail -->
+  <section class="view" data-view="commitmentDetail">
+    <div class="card">
+      <div class="between"><button class="btn ghost" id="commitmentBack" type="button" style="width:auto;padding:10px 16px">← Commitments</button><span class="pill on">Active · sample</span></div>
+      <div style="text-align:center;margin:24px 0"><h2 id="commitmentDetailName"></h2><p class="muted" id="commitmentDetailMeta" style="margin-top:6px"></p></div>
+      <div class="card" style="text-align:center;background:var(--char2)"><p class="muted">Next payment</p><div class="big" id="commitmentNextAmount"></div><p class="muted" id="commitmentNextMeta"></p></div>
+      <div class="card" id="commitmentCancel" style="margin-top:12px;background:rgba(242,184,75,.08)"></div>
+      <div class="row"><b>Paid so far</b><span id="commitmentPaid"></span></div>
+      <h2 style="font-size:18px;margin-top:24px">Terms evidence</h2>
+      <div id="commitmentEvidence"></div>
+      <div class="card" style="margin-top:20px">
+        <h2 style="font-size:18px">In-app reminder</h2>
+        <p class="muted" style="margin:6px 0 12px">Choose a date to show when you open this commitment. No notification is sent.</p>
+        <label for="reminderDate" class="muted">Reminder date</label><br><input id="reminderDate" type="date">
+        <div class="nav-row"><button class="btn" id="reminderSave" style="width:auto">Save reminder</button></div>
+        <p class="muted" id="reminderStatus" role="status" style="margin-top:10px"></p>
       </div>
+      <div class="nav-row"><button class="btn ghost" data-go="commitments" style="width:auto">Back to commitments</button></div>
     </div>
   </section>
 
