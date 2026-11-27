@@ -18,10 +18,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MeyaTrueCost">
 
-        <meta-data
-            android:name="firebase_app_check_debug_secret"
-            android:value="${firebaseAppCheckDebugSecret}" />
-
         <activity
             android:name=".MainActivity"
             android:exported="true"

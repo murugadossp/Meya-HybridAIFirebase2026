@@ -61,6 +61,9 @@ class CommitmentSchedule private constructor(
     val endDate: LocalDate?
         get() = if (period == BillingPeriod.ONE_TIME) null else dateOf(paymentCount)
 
+    private fun roundHalfUp(x: Double): Double =
+        if (x >= 0.0) kotlin.math.floor(x + 0.5) else kotlin.math.ceil(x - 0.5)
+
     val amounts: List<Long>
         get() {
             val pricePaise = (terms.advertisedPrice ?: 0.0) * 100.0
@@ -68,9 +71,9 @@ class CommitmentSchedule private constructor(
             val tax = terms.taxExcludedPercent ?: 0.0
             val base = (0 until paymentCount).map { idx ->
                 if (period == BillingPeriod.MONTHLY && idx < introMonths && terms.introPrice != null) {
-                    kotlin.math.round(terms.introPrice * 100.0)
+                    roundHalfUp(terms.introPrice * 100.0)
                 } else {
-                    kotlin.math.round(pricePaise)
+                    roundHalfUp(pricePaise)
                 }
             }
             val result = mutableListOf<Long>()
@@ -78,7 +81,7 @@ class CommitmentSchedule private constructor(
             var taxedBefore = 0.0
             for (amt in base) {
                 cumulative += amt
-                val taxedNow = kotlin.math.round(cumulative * (100.0 + tax) / 100.0)
+                val taxedNow = roundHalfUp(cumulative * (100.0 + tax) / 100.0)
                 result.add((taxedNow - taxedBefore).roundToLong())
                 taxedBefore = taxedNow
             }

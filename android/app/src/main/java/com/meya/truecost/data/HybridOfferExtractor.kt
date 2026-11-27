@@ -5,13 +5,15 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.ai.InferenceMode
+import com.google.firebase.ai.InferenceSource
 import com.google.firebase.ai.OnDeviceConfig
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.annotations.PublicPreviewAPI
 import com.google.firebase.ai.type.GenerativeBackend
-import com.google.firebase.ai.type.InferenceSource
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import kotlinx.coroutines.CancellationException
 import com.meya.truecost.domain.BillingPeriod
 import com.meya.truecost.domain.Currency
 import com.meya.truecost.domain.ExpenseCategory
@@ -52,6 +54,7 @@ sealed class ExtractionException(message: String) : Exception(message) {
  * - Cloud (`ONLY_IN_CLOUD`): Runs against Agent Platform (Vertex AI) with limited-use App Check tokens and
  *   the same model fallback chain as iOS and Web.
  */
+@OptIn(PublicPreviewAPI::class)
 class HybridOfferExtractor(private val context: Context) {
 
     companion object {
@@ -164,12 +167,11 @@ class HybridOfferExtractor(private val context: Context) {
                         seconds = elapsed,
                         removedInjections = filtered.removed
                     )
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.i(TAG, "On-device Gemini Nano unavailable or failed: ${e.message}")
                     if (mode == ScanMode.PRIVATE) {
-                        if (useSampleFallbackWhenUnconfigured && !CloudConfig.isConfigured) {
-                            return fallbackLocalDemoExtraction(cleanText, startedNs, filtered.removed)
-                        }
                         throw ExtractionException.OnDeviceUnavailable(e.message ?: "Gemini Nano unavailable on this device.")
                     }
                     // For SMART mode, fall through to consent check before cloud
@@ -220,6 +222,8 @@ class HybridOfferExtractor(private val context: Context) {
                         inferenceMode = InferenceMode.ONLY_IN_CLOUD,
                         modelName = modelName
                     )
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     val msg = e.message.orEmpty()
                     failures[modelName] = msg
@@ -296,7 +300,8 @@ class HybridOfferExtractor(private val context: Context) {
                         responseMimeType = "application/json"
                         responseSchema = expenseSchema()
                     },
-                    onDeviceConfig = OnDeviceConfig(mode = InferenceMode.PREFER_ON_DEVICE)
+                    // Strictly on-device so raw expense notes never silently leave the phone without consent.
+                    onDeviceConfig = OnDeviceConfig(mode = InferenceMode.ONLY_ON_DEVICE)
                 )
                 val prompt = "Extract amount_rupees (number), category (Groceries|Transport|Eating out|Other), " +
                     "and a short note from this expense sentence. Return JSON only.\nSentence: $trimmed"

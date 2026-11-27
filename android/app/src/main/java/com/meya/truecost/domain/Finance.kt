@@ -30,7 +30,10 @@ data class EvidenceMatch(
 object Finance {
     private const val MAX_SAFE: Double = 9_007_199_254_740_991.0
 
-    private fun paise(rupees: Double): Double = kotlin.math.round(rupees * 100.0)
+    private fun roundHalfUp(x: Double): Double =
+        if (x >= 0.0) kotlin.math.floor(x + 0.5) else kotlin.math.ceil(x - 0.5)
+
+    private fun paise(rupees: Double): Double = roundHalfUp(rupees * 100.0)
 
     fun commitmentCost(t: OfferTerms): CommitmentCost {
         val missing = mutableListOf<String>()
@@ -78,7 +81,7 @@ object Finance {
         }
 
         val taxPercent = t.taxExcludedPercent ?: 0.0
-        val tax = kotlin.math.round(base * taxPercent / 100.0)
+        val tax = roundHalfUp(base * taxPercent / 100.0)
         val fee = t.cancellationFee?.let(::paise)
 
         val checks = listOf(base, tax, base + tax, fee ?: 0.0)
@@ -109,7 +112,7 @@ object Finance {
         val introMonths = if (t.introPrice != null) max(0, min(t.introMonths ?: 0, afterMonths)) else 0
         val introPaise = (t.introPrice?.let(::paise) ?: 0.0) * introMonths.toDouble()
         val base = introPaise + paise(price) * (afterMonths - introMonths).toDouble()
-        val tax = kotlin.math.round(base * (t.taxExcludedPercent ?: 0.0) / 100.0)
+        val tax = roundHalfUp(base * (t.taxExcludedPercent ?: 0.0) / 100.0)
         val total = base + tax + paise(fee)
         return if (total.isFinite() && total <= MAX_SAFE) total.roundToLong() else null
     }

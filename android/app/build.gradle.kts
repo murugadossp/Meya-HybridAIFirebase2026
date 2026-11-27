@@ -35,13 +35,15 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        manifestPlaceholders["firebaseAppCheckDebugSecret"] = appCheckDebugToken
         if (appCheckDebugToken.isNotEmpty()) {
             testInstrumentationRunnerArguments["firebaseAppCheckDebugSecret"] = appCheckDebugToken
         }
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["firebaseAppCheckDebugSecret"] = appCheckDebugToken
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
