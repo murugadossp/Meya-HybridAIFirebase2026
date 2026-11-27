@@ -2,6 +2,11 @@ import Foundation
 import FirebaseCore
 import FirebaseAILogic
 
+#if compiler(>=6.4) && canImport(FoundationModels) && canImport(GeminiLanguageModel)
+import FoundationModels
+import GeminiLanguageModel
+#endif
+
 /// Reads an offer with Gemini through Firebase AI Logic, on the same project as the web app.
 /// Only text the user has approved on the consent screen ever reaches this.
 struct CloudExtractor: OfferExtracting {
@@ -14,33 +19,29 @@ struct CloudExtractor: OfferExtracting {
         guard CloudConfig.isConfigured, FirebaseApp.app() != nil else { throw ExtractionError.cloudNotConfigured }
 
         let started = ContinuousClock.now
-        let prompt = OfferPrompt.instructions + "\n\nOffer:\n\"\"\"\(offer)\"\"\""
         // Limited-use App Check tokens are required by Gemini's newer models (otherwise: HTTP 403 "must enforce App Check").
         // The backend matches the web app: Agent Platform, billed through the Blaze plan.
         let ai = FirebaseAI.firebaseAI(backend: .agentPlatform(), useLimitedUseAppCheckTokens: true)
 
         var failures: [String: String] = [:]
         for name in models {
-            let model = ai.generativeModel(
-                modelName: name,
-                generationConfig: GenerationConfig(responseMIMEType: "application/json", responseSchema: CloudSchema.offerTerms)
-            )
             for attempt in 1...attemptsPerModel {
+                try Task.checkCancellation()
                 do {
-                    let response = try await model.generateContent(prompt)
-                    guard let raw = response.text else { throw ExtractionError.failed("The cloud model returned no text.") }
-                    let terms = try Self.decode(raw, sourceText: offer)
+                    let terms = try await Self.read(offer, using: ai, modelName: name)
                     let elapsed = started.duration(to: .now)
                     let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
                     return ExtractionResult(terms: terms, source: .cloud, seconds: seconds)
+                } catch is CancellationError {
+                    throw CancellationError()
                 } catch {
                     let message = String(describing: error)
                     failures[name] = message
-                    switch CloudRetry.classify(message) {
+                    switch CloudRetry.classify(error) {
                     case .skipModel:
                         break
                     case .retry:
-                        if attempt < attemptsPerModel { try? await Task.sleep(for: .seconds(1.5 * Double(attempt))) }
+                        if attempt < attemptsPerModel { try await Task.sleep(for: .seconds(1.5 * Double(attempt))) }
                         continue
                     case .stop:
                         throw Self.describe(error)
@@ -51,6 +52,29 @@ struct CloudExtractor: OfferExtracting {
         }
         let detail = models.map { "\($0): \(failures[$0] ?? "no response")" }.joined(separator: "\n")
         throw ExtractionError.failed("Cloud AI failed for every model. \(detail.prefix(300))")
+    }
+
+    private static func read(_ offer: String, using ai: FirebaseAI, modelName: String) async throws -> OfferTerms {
+        #if compiler(>=6.4) && canImport(FoundationModels) && canImport(GeminiLanguageModel)
+        if #available(iOS 27.0, *) {
+            let model = ai.geminiLanguageModel(name: modelName)
+            let session = LanguageModelSession(model: model, instructions: OfferPrompt.instructions)
+            let terms = try await FoundationModelsOfferSession.read(offer, using: session)
+            #if DEBUG
+            print("[TrueCost] Cloud inference via GeminiLanguageModel and LanguageModelSession (\(modelName)).")
+            #endif
+            return terms
+        }
+        #endif
+
+        let model = ai.generativeModel(
+            modelName: modelName,
+            generationConfig: GenerationConfig(responseMIMEType: "application/json", responseSchema: CloudSchema.offerTerms)
+        )
+        let prompt = OfferPrompt.instructions + "\n\n" + OfferPrompt.request(for: offer)
+        let response = try await model.generateContent(prompt)
+        guard let raw = response.text else { throw ExtractionError.failed("The cloud model returned no text.") }
+        return try decode(raw, sourceText: offer)
     }
 
     static func decode(_ raw: String, sourceText: String) throws -> OfferTerms {
@@ -69,7 +93,7 @@ struct CloudExtractor: OfferExtracting {
         if CloudRetry.isAppCheckFailure(message) {
             return .failed("Cloud AI refused this app. App Check isn't set up for this build yet.")
         }
-        if CloudRetry.isQuota(message) {
+        if CloudRetry.isQuota(error) {
             return .failed("Cloud AI is out of quota or billing isn't enabled for the project.")
         }
         return .failed("Cloud AI failed: \(message.prefix(240))")
@@ -80,6 +104,19 @@ struct CloudExtractor: OfferExtracting {
 /// and stop at once on anything else (billing and quota errors included).
 enum CloudRetry {
     enum Action { case retry, skipModel, stop }
+
+    static func classify(_ error: any Error) -> Action {
+        #if compiler(>=6.4) && canImport(FoundationModels) && canImport(GeminiLanguageModel)
+        if #available(iOS 27.0, *), let error = error as? GeminiLanguageModel.Error {
+            switch error {
+            case .serviceUnavailable: return .retry
+            case .modelNotFound: return .skipModel
+            default: break
+            }
+        }
+        #endif
+        return classify(String(describing: error))
+    }
 
     static func classify(_ message: String) -> Action {
         if matches("(?:\\[|status code:? ?|code:? ?|http )(500|503)\\b|unavailable|overloaded|high demand", message) { return .retry }
@@ -93,6 +130,15 @@ enum CloudRetry {
 
     static func isQuota(_ message: String) -> Bool {
         matches("429|quota|resource.?exhausted|billing", message)
+    }
+
+    static func isQuota(_ error: any Error) -> Bool {
+        #if compiler(>=6.4) && canImport(FoundationModels) && canImport(GeminiLanguageModel)
+        if #available(iOS 27.0, *), let error = error as? LanguageModelError, case .rateLimited = error {
+            return true
+        }
+        #endif
+        return isQuota(String(describing: error))
     }
 
     private static func matches(_ pattern: String, _ text: String) -> Bool {

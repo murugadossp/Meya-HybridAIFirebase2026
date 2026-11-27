@@ -71,6 +71,10 @@ enum OfferPrompt {
         return text
     }
 
+    static func request(for offer: String) -> String {
+        "Offer:\n\"\"\"\(offer)\"\"\""
+    }
+
     /// The on-device context is 4,096 tokens, and the instructions use about a quarter of it.
     /// Count words, not tokens: a token counter isn't reliable for hybrid inference.
     static let maxOnDeviceWords = 1_500
