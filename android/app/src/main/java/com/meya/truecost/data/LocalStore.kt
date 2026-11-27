@@ -1,0 +1,101 @@
+package com.meya.truecost.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.meya.truecost.domain.Expense
+import com.meya.truecost.domain.ScanMode
+import com.meya.truecost.domain.ScanRecord
+import com.meya.truecost.domain.TrackedCommitment
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val Context.meyaDataStore by preferencesDataStore(name = "meya_truecost_prefs")
+
+data class PersistedAppData(
+    val onboardingComplete: Boolean = false,
+    val allowCloudAi: Boolean = true,
+    val defaultScanMode: ScanMode = ScanMode.PRIVATE,
+    val remindersEnabled: Boolean = true,
+    val scans: List<ScanRecord> = SampleData.initialScans,
+    val commitments: List<TrackedCommitment> = SampleData.initialCommitments(),
+    val expenses: List<Expense> = SampleData.initialExpenses()
+)
+
+class LocalStore(private val context: Context) {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private object Keys {
+        val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
+        val ALLOW_CLOUD_AI = booleanPreferencesKey("allow_cloud_ai")
+        val DEFAULT_SCAN_MODE = stringPreferencesKey("default_scan_mode")
+        val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
+        val SCANS_JSON = stringPreferencesKey("scans_json")
+        val COMMITMENTS_JSON = stringPreferencesKey("commitments_json")
+        val EXPENSES_JSON = stringPreferencesKey("expenses_json")
+    }
+
+    val data: Flow<PersistedAppData> = context.meyaDataStore.data.map { prefs ->
+        val scans = prefs[Keys.SCANS_JSON]?.let {
+            runCatching { json.decodeFromString<List<ScanRecord>>(it) }.getOrNull()
+        } ?: SampleData.initialScans
+
+        val commitments = prefs[Keys.COMMITMENTS_JSON]?.let {
+            runCatching { json.decodeFromString<List<TrackedCommitment>>(it) }.getOrNull()
+        } ?: SampleData.initialCommitments()
+
+        val expenses = prefs[Keys.EXPENSES_JSON]?.let {
+            runCatching { json.decodeFromString<List<Expense>>(it) }.getOrNull()
+        } ?: SampleData.initialExpenses()
+
+        val scanMode = prefs[Keys.DEFAULT_SCAN_MODE]?.let { name ->
+            ScanMode.entries.firstOrNull { it.name == name }
+        } ?: ScanMode.PRIVATE
+
+        PersistedAppData(
+            onboardingComplete = prefs[Keys.ONBOARDING_COMPLETE] ?: false,
+            allowCloudAi = prefs[Keys.ALLOW_CLOUD_AI] ?: true,
+            defaultScanMode = scanMode,
+            remindersEnabled = prefs[Keys.REMINDERS_ENABLED] ?: true,
+            scans = scans,
+            commitments = commitments,
+            expenses = expenses
+        )
+    }
+
+    suspend fun setOnboardingComplete(done: Boolean) {
+        context.meyaDataStore.edit { it[Keys.ONBOARDING_COMPLETE] = done }
+    }
+
+    suspend fun setAllowCloudAi(allowed: Boolean) {
+        context.meyaDataStore.edit { it[Keys.ALLOW_CLOUD_AI] = allowed }
+    }
+
+    suspend fun setDefaultScanMode(mode: ScanMode) {
+        context.meyaDataStore.edit { it[Keys.DEFAULT_SCAN_MODE] = mode.name }
+    }
+
+    suspend fun setRemindersEnabled(enabled: Boolean) {
+        context.meyaDataStore.edit { it[Keys.REMINDERS_ENABLED] = enabled }
+    }
+
+    suspend fun saveScans(scans: List<ScanRecord>) {
+        context.meyaDataStore.edit { it[Keys.SCANS_JSON] = json.encodeToString(scans) }
+    }
+
+    suspend fun saveCommitments(commitments: List<TrackedCommitment>) {
+        context.meyaDataStore.edit { it[Keys.COMMITMENTS_JSON] = json.encodeToString(commitments) }
+    }
+
+    suspend fun saveExpenses(expenses: List<Expense>) {
+        context.meyaDataStore.edit { it[Keys.EXPENSES_JSON] = json.encodeToString(expenses) }
+    }
+}

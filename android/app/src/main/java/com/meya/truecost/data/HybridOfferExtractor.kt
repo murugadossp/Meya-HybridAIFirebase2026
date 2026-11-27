@@ -1,0 +1,462 @@
+package com.meya.truecost.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.util.Log
+import com.google.firebase.Firebase
+import com.google.firebase.ai.InferenceMode
+import com.google.firebase.ai.OnDeviceConfig
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.InferenceSource
+import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import com.meya.truecost.domain.BillingPeriod
+import com.meya.truecost.domain.Currency
+import com.meya.truecost.domain.ExpenseCategory
+import com.meya.truecost.domain.ExpenseDraft
+import com.meya.truecost.domain.InferenceSourceKind
+import com.meya.truecost.domain.OfferTerms
+import com.meya.truecost.domain.PromptInjectionFilter
+import com.meya.truecost.domain.ScanMode
+import com.meya.truecost.domain.TermEvidence
+import com.meya.truecost.domain.TermsSanitizer
+import kotlinx.coroutines.delay
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.time.LocalDate
+import kotlin.math.roundToLong
+
+data class ExtractionOutcome(
+    val terms: OfferTerms,
+    val source: InferenceSourceKind,
+    val seconds: Double,
+    val removedInjections: List<String> = emptyList()
+)
+
+sealed class ExtractionException(message: String) : Exception(message) {
+    class EmptyText : ExtractionException("Paste or scan some offer text first.")
+    class OnDeviceUnavailable(detail: String = "This device can't run Gemini Nano on-device.") : ExtractionException(detail)
+    class CloudNotConfigured : ExtractionException("Cloud AI isn't configured yet. Add google-services.json to android/app/.")
+    class NeedsCloudConsent(val cleanedText: String) : ExtractionException("User approval is required before sending to Cloud AI.")
+    class Failed(detail: String) : ExtractionException(detail)
+}
+
+/**
+ * Firebase AI Logic hybrid inference engine for Android.
+ *
+ * - Private (`ONLY_ON_DEVICE`): Runs strictly on-device via Gemini Nano / AICore (`firebase-ai-ondevice`).
+ * - Smart (`PREFER_ON_DEVICE`): Tries on-device first; throws [ExtractionException.NeedsCloudConsent] if cloud is needed
+ *   so the UI always shows the masked-text consent sheet before any byte leaves the device.
+ * - Cloud (`ONLY_IN_CLOUD`): Runs against Agent Platform (Vertex AI) with limited-use App Check tokens and
+ *   the same model fallback chain as iOS and Web.
+ */
+class HybridOfferExtractor(private val context: Context) {
+
+    companion object {
+        private const val TAG = "HybridOfferExtractor"
+        private const val ATTEMPTS_PER_MODEL = 2
+
+        private val json = Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+            coerceInputValues = true
+        }
+    }
+
+    private val instructions: String by lazy {
+        runCatching {
+            context.assets.open("extraction-prompt.txt").bufferedReader().use { it.readText() }
+        }.getOrDefault(
+            "You extract financial terms from offers and contracts. Return only one JSON object matching the schema. " +
+                "Use null for anything not stated or ambiguous. Never guess. Quote exact substrings in evidence."
+        )
+    }
+
+    private fun offerSchema(): Schema = Schema.obj(
+        properties = mapOf(
+            "currency" to Schema.enumeration(
+                values = listOf("INR", "USD", "AUD", "OTHER"),
+                description = "Currency shown in the offer. Null if none.",
+                nullable = true
+            ),
+            "advertised_price" to Schema.double(nullable = true),
+            "billing_period" to Schema.enumeration(
+                values = listOf("monthly", "yearly", "one_time"),
+                description = "From the price wording. Null for other periods.",
+                nullable = true
+            ),
+            "minimum_commitment_months" to Schema.integer(nullable = true),
+            "intro_price" to Schema.double(
+                description = "Only if the offer states a discounted price for a first period.",
+                nullable = true
+            ),
+            "intro_months" to Schema.integer(nullable = true),
+            "tax_excluded_percent" to Schema.double(
+                description = "Tax rate only if tax is extra. 0 if prices include all taxes. Null if not mentioned.",
+                nullable = true
+            ),
+            "cancellation_fee" to Schema.double(
+                description = "0 only if no cancellation fee is stated. Null if not mentioned.",
+                nullable = true
+            ),
+            "auto_renews" to Schema.boolean(
+                description = "True only if automatic renewal is explicitly stated.",
+                nullable = true
+            ),
+            "evidence" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "field" to Schema.string(),
+                        "quote" to Schema.string()
+                    )
+                ),
+                description = "One item per non-null field quoting exact words from the offer."
+            )
+        )
+    )
+
+    private fun expenseSchema(): Schema = Schema.obj(
+        properties = mapOf(
+            "amount_rupees" to Schema.double(nullable = true),
+            "category" to Schema.enumeration(
+                values = listOf("Groceries", "Transport", "Eating out", "Other"),
+                nullable = true
+            ),
+            "note" to Schema.string(nullable = true)
+        )
+    )
+
+    /**
+     * Extracts offer terms according to [mode].
+     * When [cloudApproved] is false and cloud inference is needed, throws [ExtractionException.NeedsCloudConsent].
+     */
+    suspend fun extractOffer(
+        rawText: String,
+        mode: ScanMode,
+        cloudApproved: Boolean,
+        allowCloudSetting: Boolean,
+        bitmap: Bitmap? = null,
+        useSampleFallbackWhenUnconfigured: Boolean = true
+    ): ExtractionOutcome {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty() && bitmap == null) throw ExtractionException.EmptyText()
+
+        val filtered = PromptInjectionFilter.clean(trimmed)
+        val cleanText = filtered.cleaned
+        val startedNs = System.nanoTime()
+
+        // 1. Try On-Device first for PRIVATE and SMART (for text scans)
+        if (mode == ScanMode.PRIVATE || (mode == ScanMode.SMART && bitmap == null)) {
+            if (CloudConfig.isConfigured) {
+                try {
+                    val outcome = runFirebaseHybrid(
+                        text = cleanText,
+                        bitmap = bitmap,
+                        inferenceMode = InferenceMode.ONLY_ON_DEVICE,
+                        modelName = CloudConfig.cloudModels.first()
+                    )
+                    val elapsed = (System.nanoTime() - startedNs) / 1_000_000_000.0
+                    return ExtractionOutcome(
+                        terms = TermsSanitizer.sanitize(outcome.first, cleanText),
+                        source = outcome.second,
+                        seconds = elapsed,
+                        removedInjections = filtered.removed
+                    )
+                } catch (e: Exception) {
+                    Log.i(TAG, "On-device Gemini Nano unavailable or failed: ${e.message}")
+                    if (mode == ScanMode.PRIVATE) {
+                        if (useSampleFallbackWhenUnconfigured && !CloudConfig.isConfigured) {
+                            return fallbackLocalDemoExtraction(cleanText, startedNs, filtered.removed)
+                        }
+                        throw ExtractionException.OnDeviceUnavailable(e.message ?: "Gemini Nano unavailable on this device.")
+                    }
+                    // For SMART mode, fall through to consent check before cloud
+                }
+            } else if (useSampleFallbackWhenUnconfigured) {
+                // Emulator / unconfigured build: deterministic local parser for demo & UI walkthroughs
+                return fallbackLocalDemoExtraction(cleanText, startedNs, filtered.removed)
+            } else if (mode == ScanMode.PRIVATE) {
+                throw ExtractionException.OnDeviceUnavailable()
+            }
+        }
+
+        // 2. Cloud path (CLOUD mode, or SMART fallback / screenshot)
+        if (!allowCloudSetting) {
+            throw ExtractionException.OnDeviceUnavailable("Cloud AI is turned off in Settings.")
+        }
+        if (!cloudApproved) {
+            throw ExtractionException.NeedsCloudConsent(cleanText)
+        }
+        if (!CloudConfig.isConfigured) {
+            if (useSampleFallbackWhenUnconfigured) {
+                return fallbackLocalDemoExtraction(cleanText, startedNs, filtered.removed, source = InferenceSourceKind.CLOUD)
+            }
+            throw ExtractionException.CloudNotConfigured()
+        }
+
+        val (terms, source) = runCloudWithFallback(cleanText, bitmap)
+        val elapsed = (System.nanoTime() - startedNs) / 1_000_000_000.0
+        return ExtractionOutcome(
+            terms = TermsSanitizer.sanitize(terms, cleanText),
+            source = source,
+            seconds = elapsed,
+            removedInjections = filtered.removed
+        )
+    }
+
+    private suspend fun runCloudWithFallback(
+        cleanText: String,
+        bitmap: Bitmap?
+    ): Pair<OfferTerms, InferenceSourceKind> {
+        val failures = linkedMapOf<String, String>()
+        for (modelName in CloudConfig.cloudModels) {
+            for (attempt in 1..ATTEMPTS_PER_MODEL) {
+                try {
+                    return runFirebaseHybrid(
+                        text = cleanText,
+                        bitmap = bitmap,
+                        inferenceMode = InferenceMode.ONLY_IN_CLOUD,
+                        modelName = modelName
+                    )
+                } catch (e: Exception) {
+                    val msg = e.message.orEmpty()
+                    failures[modelName] = msg
+                    when (classifyError(msg)) {
+                        RetryAction.SKIP_MODEL -> break
+                        RetryAction.RETRY -> {
+                            if (attempt < ATTEMPTS_PER_MODEL) delay(1500L * attempt)
+                        }
+                        RetryAction.STOP -> throw describeCloudError(msg)
+                    }
+                }
+            }
+        }
+        val detail = CloudConfig.cloudModels.joinToString("\n") { "$it: ${failures[it] ?: "no response"}" }
+        throw ExtractionException.Failed("Cloud AI failed for every model. ${detail.take(260)}")
+    }
+
+    private suspend fun runFirebaseHybrid(
+        text: String,
+        bitmap: Bitmap?,
+        inferenceMode: InferenceMode,
+        modelName: String
+    ): Pair<OfferTerms, InferenceSourceKind> {
+        val ai = Firebase.ai(
+            backend = GenerativeBackend.agentPlatform(),
+            useLimitedUseAppCheckTokens = true
+        )
+        val model = ai.generativeModel(
+            modelName = modelName,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = offerSchema()
+            },
+            onDeviceConfig = OnDeviceConfig(mode = inferenceMode)
+        )
+        val prompt = "$instructions\n\nOffer text:\n$text"
+        val response = if (bitmap != null) {
+            model.generateContent(
+                content {
+                    image(bitmap)
+                    text(prompt)
+                }
+            )
+        } else {
+            model.generateContent(prompt)
+        }
+        val raw = response.text ?: throw ExtractionException.Failed("The model returned no text.")
+        val terms = decodeOfferTerms(raw)
+        val sourceKind = when (response.inferenceSource) {
+            InferenceSource.ON_DEVICE -> InferenceSourceKind.ON_DEVICE
+            else -> InferenceSourceKind.CLOUD
+        }
+        return terms to sourceKind
+    }
+
+    @Serializable
+    private data class ExpenseAiJson(
+        val amount_rupees: Double? = null,
+        val category: String? = null,
+        val note: String? = null
+    )
+
+    suspend fun extractExpenseDraft(naturalLanguage: String): ExpenseDraft {
+        val trimmed = naturalLanguage.trim()
+        if (CloudConfig.isConfigured && trimmed.isNotEmpty()) {
+            runCatching {
+                val ai = Firebase.ai(
+                    backend = GenerativeBackend.agentPlatform(),
+                    useLimitedUseAppCheckTokens = true
+                )
+                val model = ai.generativeModel(
+                    modelName = CloudConfig.cloudModels.first(),
+                    generationConfig = generationConfig {
+                        responseMimeType = "application/json"
+                        responseSchema = expenseSchema()
+                    },
+                    onDeviceConfig = OnDeviceConfig(mode = InferenceMode.PREFER_ON_DEVICE)
+                )
+                val prompt = "Extract amount_rupees (number), category (Groceries|Transport|Eating out|Other), " +
+                    "and a short note from this expense sentence. Return JSON only.\nSentence: $trimmed"
+                val resp = model.generateContent(prompt)
+                val parsed = resp.text?.let { json.decodeFromString<ExpenseAiJson>(stripCodeFence(it)) }
+                if (parsed != null) {
+                    val src = if (resp.inferenceSource == InferenceSource.ON_DEVICE) {
+                        InferenceSourceKind.ON_DEVICE
+                    } else {
+                        InferenceSourceKind.CLOUD
+                    }
+                    return ExpenseDraft(
+                        rawInput = trimmed,
+                        amountPaise = parsed.amount_rupees?.let { (it * 100.0).roundToLong() },
+                        suggestedCategory = ExpenseCategory.fromString(parsed.category ?: trimmed),
+                        note = parsed.note?.takeIf { it.isNotBlank() } ?: inferNote(trimmed),
+                        date = LocalDate.now(),
+                        source = src
+                    )
+                }
+            }
+        }
+        // Deterministic local fallback parser for offline/unconfigured emulator testing
+        val amountMatch = Regex("(?:₹|rs\\.?|inr)?\\s*([\\d,]+(?:\\.\\d{1,2})?)", RegexOption.IGNORE_CASE).find(trimmed)
+        val rupees = amountMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
+        return ExpenseDraft(
+            rawInput = trimmed,
+            amountPaise = rupees?.let { (it * 100.0).roundToLong() },
+            suggestedCategory = ExpenseCategory.fromString(trimmed),
+            note = inferNote(trimmed),
+            date = LocalDate.now(),
+            source = InferenceSourceKind.ON_DEVICE
+        )
+    }
+
+    private fun inferNote(input: String): String {
+        val onMatch = Regex("\\b(?:on|for)\\s+([A-Za-z][A-Za-z\\s]{1,28}?)(?:\\s+today|\\s+yesterday|$)", RegexOption.IGNORE_CASE).find(input)
+        val raw = onMatch?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        return if (raw.isNotBlank()) raw.replaceFirstChar { it.uppercase() } else "Expense"
+    }
+
+    private fun decodeOfferTerms(raw: String): OfferTerms {
+        val clean = stripCodeFence(raw)
+        return runCatching { json.decodeFromString<OfferTerms>(clean) }
+            .getOrElse { throw ExtractionException.Failed("The model's answer wasn't in the expected JSON format.") }
+    }
+
+    private fun stripCodeFence(raw: String): String =
+        raw.trim().replace(Regex("^```(?:json)?\\s*|\\s*```$"), "").trim()
+
+    private enum class RetryAction { RETRY, SKIP_MODEL, STOP }
+
+    private fun classifyError(msg: String): RetryAction {
+        if (Regex("(?:\\[|status code:? ?|code:? ?|http )(500|503)\\b|unavailable|overloaded|high demand", RegexOption.IGNORE_CASE).containsMatchIn(msg)) {
+            return RetryAction.RETRY
+        }
+        if (Regex("(?:\\[|status code:? ?|code:? ?|http )404\\b|not found|NOT_FOUND", RegexOption.IGNORE_CASE).containsMatchIn(msg)) {
+            return RetryAction.SKIP_MODEL
+        }
+        return RetryAction.STOP
+    }
+
+    private fun describeCloudError(msg: String): ExtractionException {
+        if (Regex("app ?check|unauthenticated|401|403|invalid.*token", RegexOption.IGNORE_CASE).containsMatchIn(msg)) {
+            return ExtractionException.Failed("Cloud AI refused this app. App Check isn't set up for this build yet.")
+        }
+        if (Regex("429|quota|resource.?exhausted|billing", RegexOption.IGNORE_CASE).containsMatchIn(msg)) {
+            return ExtractionException.Failed("Cloud AI is out of quota or billing isn't enabled for the project.")
+        }
+        return ExtractionException.Failed("Cloud AI failed: ${msg.take(240)}")
+    }
+
+    /**
+     * Local deterministic extractor used only when Firebase isn't configured yet (no google-services.json),
+     * so all 19 screens remain fully interactive in emulator demos.
+     */
+    private fun fallbackLocalDemoExtraction(
+        cleanText: String,
+        startedNs: Long,
+        removedInjections: List<String>,
+        source: InferenceSourceKind = InferenceSourceKind.ON_DEVICE
+    ): ExtractionOutcome {
+        val evidence = mutableListOf<TermEvidence>()
+        val currency = when {
+            Regex("₹|rs\\.?\\s?\\d|rupee|inr", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> Currency.INR
+            Regex("us\\$|usd", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> Currency.USD
+            Regex("a\\$|aud", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> Currency.AUD
+            else -> null
+        }
+        if (currency != null) {
+            Regex("(?:₹|rs\\.?|inr|us\\$|usd|a\\$|aud)\\s?[\\d,]+(?:\\.\\d+)?(?:/\\w+|\\s+per\\s+\\w+)?", RegexOption.IGNORE_CASE)
+                .find(cleanText)?.value?.let { evidence.add(TermEvidence("currency", it)) }
+        }
+
+        val priceMatch = Regex("(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)(?:\\s*/\\s*(month|year|mo|yr)|\\s+(?:per|a)\\s+(month|year))?", RegexOption.IGNORE_CASE)
+            .find(cleanText)
+        val priceVal = priceMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
+        val isFirstMonthOnly = Regex("first\\s+month", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) &&
+            !Regex("then\\s*₹", RegexOption.IGNORE_CASE).containsMatchIn(cleanText)
+
+        val advertisedPrice = if (isFirstMonthOnly) null else priceVal
+        if (advertisedPrice != null && priceMatch != null) {
+            evidence.add(TermEvidence("advertised_price", priceMatch.value))
+        }
+
+        val billingPeriod = when {
+            Regex("/\\s*(?:month|mo)|per month|a month|monthly", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> BillingPeriod.MONTHLY
+            Regex("/\\s*(?:year|yr)|per year|a year|yearly|annually", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> BillingPeriod.YEARLY
+            Regex("one[- ]time|single payment", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> BillingPeriod.ONE_TIME
+            else -> null
+        }
+        if (billingPeriod != null) {
+            Regex("/\\s*(?:month|mo|year|yr)|per (?:month|year)|a (?:month|year)|monthly|yearly|annually|one[- ]time", RegexOption.IGNORE_CASE)
+                .find(cleanText)?.value?.let { evidence.add(TermEvidence("billing_period", it)) }
+        }
+
+        val commitMatch = Regex("(?:minimum\\s+commitment\\s+of\\s+|minimum\\s+term\\s+of\\s+)(\\d+)\\s+months?|(\\d+)[- ]months?\\s+(?:minimum|commitment|contract|term)", RegexOption.IGNORE_CASE)
+            .find(cleanText)
+        val months = commitMatch?.let { (it.groupValues[1].ifEmpty { it.groupValues[2] }).toIntOrNull() }
+        if (months != null && commitMatch != null) {
+            evidence.add(TermEvidence("minimum_commitment_months", commitMatch.value))
+        }
+
+        val taxMatch = Regex("(?:exclusive of|excluding|plus|\\+|excl\\.)\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*(?:GST|tax)?", RegexOption.IGNORE_CASE)
+            .find(cleanText)
+        val tax = taxMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+        if (tax != null && taxMatch != null) {
+            evidence.add(TermEvidence("tax_excluded_percent", taxMatch.value))
+        }
+
+        val feeMatch = Regex("[^.\\n]*(?:cancel|termination|exit)[^.\\n]*?(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*", RegexOption.IGNORE_CASE)
+            .find(cleanText)
+        val fee = feeMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
+        if (fee != null && feeMatch != null) {
+            evidence.add(TermEvidence("cancellation_fee", feeMatch.value.trim()))
+        }
+
+        val autoRenewMatch = Regex("[^.\\n]*(?:renews?\\s+automatically|auto[- ]?renew)[^.\\n]*", RegexOption.IGNORE_CASE)
+            .find(cleanText)
+        val autoRenews = if (autoRenewMatch != null) true else null
+        if (autoRenews == true && autoRenewMatch != null) {
+            evidence.add(TermEvidence("auto_renews", autoRenewMatch.value.trim()))
+        }
+
+        val rawTerms = OfferTerms(
+            currency = currency,
+            advertisedPrice = advertisedPrice,
+            billingPeriod = billingPeriod,
+            minimumCommitmentMonths = months,
+            taxExcludedPercent = tax,
+            cancellationFee = fee,
+            autoRenews = autoRenews,
+            evidence = evidence
+        )
+        val elapsed = (System.nanoTime() - startedNs) / 1_000_000_000.0
+        return ExtractionOutcome(
+            terms = TermsSanitizer.sanitize(rawTerms, cleanText),
+            source = source,
+            seconds = elapsed,
+            removedInjections = removedInjections
+        )
+    }
+}
