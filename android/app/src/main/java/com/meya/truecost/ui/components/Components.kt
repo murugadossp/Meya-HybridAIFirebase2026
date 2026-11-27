@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +36,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,6 +99,7 @@ fun MeyaTopBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .statusBarsPadding()
             .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
         MeyaWordmark(
@@ -153,6 +157,7 @@ fun MeyaBottomBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
@@ -415,27 +420,29 @@ fun OfferPaperCard(
     val heading = if (hasHeading) trimmed.substring(0, dotIdx) else null
     val body = if (hasHeading) trimmed.substring(dotIdx + 1).trim() else trimmed
 
-    val annotated = buildAnnotatedString {
-        append(body)
-        val lowerBody = body.lowercase()
-        highlights.forEach { hl ->
-            val q = hl.quote.trim()
-            if (q.isEmpty()) return@forEach
-            val idx = lowerBody.indexOf(q.lowercase())
-            if (idx >= 0) {
-                val bg = when {
-                    hl.isLime -> MeyaColors.Lime.copy(alpha = 0.45f)
-                    hl.emphasized -> MeyaColors.Amber.copy(alpha = 0.65f)
-                    else -> MeyaColors.Amber.copy(alpha = 0.35f)
+    val annotated = remember(body, highlights) {
+        buildAnnotatedString {
+            append(body)
+            val lowerBody = body.lowercase()
+            highlights.forEach { hl ->
+                val q = hl.quote.trim()
+                if (q.isEmpty()) return@forEach
+                val idx = lowerBody.indexOf(q.lowercase())
+                if (idx >= 0) {
+                    val bg = when {
+                        hl.isLime -> MeyaColors.Lime.copy(alpha = 0.45f)
+                        hl.emphasized -> MeyaColors.Amber.copy(alpha = 0.65f)
+                        else -> MeyaColors.Amber.copy(alpha = 0.35f)
+                    }
+                    addStyle(
+                        style = SpanStyle(
+                            background = bg,
+                            fontWeight = if (hl.emphasized) FontWeight.SemiBold else FontWeight.Normal
+                        ),
+                        start = idx,
+                        end = (idx + q.length).coerceAtMost(body.length)
+                    )
                 }
-                addStyle(
-                    style = SpanStyle(
-                        background = bg,
-                        fontWeight = if (hl.emphasized) FontWeight.SemiBold else FontWeight.Normal
-                    ),
-                    start = idx,
-                    end = (idx + q.length).coerceAtMost(body.length)
-                )
             }
         }
     }

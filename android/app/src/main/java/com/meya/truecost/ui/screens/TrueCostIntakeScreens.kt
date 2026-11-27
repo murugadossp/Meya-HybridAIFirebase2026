@@ -155,9 +155,16 @@ fun TrueCostHomeScreen(
                     color = MeyaColors.Grey,
                     fontSize = 13.sp
                 )
+                val latestFlags = latest?.terms?.let { t ->
+                    listOfNotNull(
+                        t.taxExcludedPercent?.takeIf { it > 0 },
+                        t.cancellationFee?.takeIf { it > 0 },
+                        t.minimumCommitmentMonths
+                    ).size
+                } ?: 0
                 Surface(color = Color(0xFF2F3031), shape = CircleShape) {
                     Text(
-                        text = "3 conditions",
+                        text = "$latestFlags condition${if (latestFlags == 1) "" else "s"}",
                         color = MeyaColors.White,
                         fontSize = 11.sp,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -367,7 +374,7 @@ fun TrueCostScanScreen(
     onTextFileSelected: (android.net.Uri, ScanMode) -> Unit,
     onOpenAuditPdf: () -> Unit
 ) {
-    var mode by remember { mutableStateOf(defaultMode) }
+    var mode by remember(defaultMode) { mutableStateOf(defaultMode) }
     var showPasteEditor by remember { mutableStateOf(false) }
     var pastedText by remember { mutableStateOf(SampleData.FITZONE_OFFER_TEXT) }
 

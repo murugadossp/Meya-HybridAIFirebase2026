@@ -46,6 +46,7 @@ import com.meya.truecost.domain.AuditResult
 import com.meya.truecost.domain.Finance
 import com.meya.truecost.domain.LoadedDocument
 import com.meya.truecost.domain.ScanRecord
+import com.meya.truecost.ui.ConsentPurpose
 import com.meya.truecost.ui.PendingCloudConsent
 import com.meya.truecost.ui.components.BadgeKind
 import com.meya.truecost.ui.components.GhostOutlineButton
@@ -200,7 +201,14 @@ fun CloudConsentScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Deep audit", color = MeyaColors.White.copy(alpha = 0.65f), fontFamily = SpaceGroteskFamily, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                val isAudit = consent?.purpose != ConsentPurpose.OFFER_SCAN
+                Text(
+                    text = if (isAudit) "Deep audit" else "Cloud scan",
+                    color = MeyaColors.White.copy(alpha = 0.65f),
+                    fontFamily = SpaceGroteskFamily,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
                 SourceBadge(BadgeKind.CLOUD)
             }
             MeyaCard(radius = 22.dp, padding = 14.dp, fill = MeyaColors.Char.copy(alpha = 0.65f)) {
@@ -312,7 +320,8 @@ fun CloudConsentScreen(
                     onClick = { showEditor = !showEditor }
                 )
                 PrimaryLimeButton(text = "Allow and send", onClick = onAllowAndSend)
-                GhostOutlineButton(text = "Cancel audit", onClick = onCancel, outlined = false)
+                val cancelLabel = if (consent?.purpose == ConsentPurpose.OFFER_SCAN) "Cancel scan" else "Cancel audit"
+                GhostOutlineButton(text = cancelLabel, onClick = onCancel, outlined = false)
             }
         }
     }

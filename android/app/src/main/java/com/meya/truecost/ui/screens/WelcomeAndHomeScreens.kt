@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -77,13 +78,15 @@ fun WelcomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(Color(0xFF2F8A4E), Color(0xFF1F5A33), MeyaColors.Bg),
-                    center = Offset(540f, 480f),
-                    radius = 950f
+            .drawBehind {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF2F8A4E), Color(0xFF1F5A33), MeyaColors.Bg),
+                        center = Offset(size.width * 0.5f, size.height * 0.32f),
+                        radius = size.maxDimension * 0.72f
+                    )
                 )
-            )
+            }
             .padding(horizontal = 24.dp, vertical = 48.dp)
     ) {
         MeyaWordmark(

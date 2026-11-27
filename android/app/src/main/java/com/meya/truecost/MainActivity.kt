@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,10 +13,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -67,9 +68,15 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MeyaApp(vm: MeyaViewModel = viewModel()) {
+    val persistedState by vm.persisted.collectAsStateWithLifecycle()
+    val persisted = persistedState
+    if (persisted == null) {
+        Box(modifier = Modifier.fillMaxSize().background(MeyaColors.Bg))
+        return
+    }
+
     val navController = rememberNavController()
-    val persisted by vm.persisted.collectAsState()
-    val ui by vm.ui.collectAsState()
+    val ui by vm.ui.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(ui.statusBanner) {
@@ -106,7 +113,27 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
         }
     }
 
-    val startDestination = if (persisted.onboardingComplete) Routes.HOME else Routes.WELCOME
+    // Lock startDestination once after initial DataStore snapshot so toggling onboardingComplete never resets NavGraph.
+    val startDestination = remember {
+        if (persisted.onboardingComplete) Routes.HOME else Routes.WELCOME
+    }
+
+    fun navigateToTab(target: String) {
+        navController.navigate(target) {
+            popUpTo(Routes.HOME) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    fun navigateFromScan(route: String, popReading: Boolean) {
+        navController.navigate(route) {
+            if (popReading) {
+                popUpTo(Routes.TRUECOST_READING) { inclusive = true }
+            }
+            launchSingleTop = true
+        }
+    }
 
     Scaffold(
         containerColor = MeyaColors.Black,
@@ -115,11 +142,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
             if (showMeyaTopBar) {
                 MeyaTopBar(
                     hasUpcomingReminder = hasUpcomingReminder,
-                    onBellClick = {
-                        navController.navigate(Routes.SUBSCRIPTIONS) {
-                            launchSingleTop = true
-                        }
-                    }
+                    onBellClick = { navigateToTab(Routes.SUBSCRIPTIONS) }
                 )
             }
         },
@@ -134,11 +157,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                             MeyaTab.SUBSCRIPTIONS -> Routes.SUBSCRIPTIONS
                             MeyaTab.SETTINGS -> Routes.SETTINGS
                         }
-                        navController.navigate(target) {
-                            popUpTo(Routes.HOME) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        navigateToTab(target)
                     }
                 )
             }
@@ -178,7 +197,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         askAnswer = ui.askMeyaAnswer,
                         onOpenTrueCost = { navController.navigate(Routes.TRUECOST_HOME) },
                         onOpenAddExpense = { navController.navigate(Routes.ADD_EXPENSE) },
-                        onOpenSubscriptions = { navController.navigate(Routes.SUBSCRIPTIONS) },
+                        onOpenSubscriptions = { navigateToTab(Routes.SUBSCRIPTIONS) },
                         onOpenInsights = { navController.navigate(Routes.INSIGHTS) },
                         onAskMeya = vm::askMeya,
                         onDismissAskMeya = vm::dismissAskMeya
@@ -208,18 +227,37 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         defaultMode = persisted.defaultScanMode,
                         onBack = { navController.popBackStack() },
                         onSubmitText = { text, mode, name ->
-                            vm.startOfferScan(text = text, mode = mode, offerName = name) { route ->
-                                navController.navigate(route)
-                            }
+                            vm.startOfferScan(
+                                text = text,
+                                mode = mode,
+                                offerName = name,
+                                onNavigate = ::navigateFromScan,
+                                onErrorPop = { navController.popBackStack() }
+                            )
                         },
                         onImageSelected = { uri, mode ->
-                            vm.scanFromImageUri(uri, mode) { route -> navController.navigate(route) }
+                            vm.scanFromImageUri(
+                                uri = uri,
+                                mode = mode,
+                                onNavigate = ::navigateFromScan,
+                                onErrorPop = { navController.popBackStack() }
+                            )
                         },
                         onCameraBitmap = { bmp, mode ->
-                            vm.scanFromCameraBitmap(bmp, mode) { route -> navController.navigate(route) }
+                            vm.scanFromCameraBitmap(
+                                bitmap = bmp,
+                                mode = mode,
+                                onNavigate = ::navigateFromScan,
+                                onErrorPop = { navController.popBackStack() }
+                            )
                         },
                         onTextFileSelected = { uri, mode ->
-                            vm.scanFromTextUri(uri, mode) { route -> navController.navigate(route) }
+                            vm.scanFromTextUri(
+                                uri = uri,
+                                mode = mode,
+                                onNavigate = ::navigateFromScan,
+                                onErrorPop = { navController.popBackStack() }
+                            )
                         },
                         onOpenAuditPdf = {
                             vm.prepareDeepAudit(null)
@@ -232,7 +270,10 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                 composable(Routes.TRUECOST_READING) {
                     TrueCostReadingScreen(
                         session = ui.activeScan,
-                        onClose = { navController.popBackStack() }
+                        onClose = {
+                            vm.cancelActiveWork()
+                            navController.popBackStack()
+                        }
                     )
                 }
 
@@ -256,7 +297,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         },
                         onSaveCommitment = { name, date, cat ->
                             vm.saveActiveScanAsCommitment(name, date, cat)
-                            navController.navigate(Routes.SUBSCRIPTIONS)
+                            navigateToTab(Routes.SUBSCRIPTIONS)
                         }
                     )
                 }
@@ -287,8 +328,10 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                             vm.startOfferScan(
                                 text = ui.activeScan.rawText,
                                 mode = ScanMode.SMART,
-                                offerName = ui.activeScan.offerName
-                            ) { route -> navController.navigate(route) }
+                                offerName = ui.activeScan.offerName,
+                                onNavigate = ::navigateFromScan,
+                                onErrorPop = { navController.popBackStack() }
+                            )
                         },
                         onStayPrivate = { navController.popBackStack(Routes.TRUECOST_SCAN, false) }
                     )
@@ -313,9 +356,15 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         consent = ui.pendingConsent,
                         onEditText = vm::updateConsentEditedText,
                         onAllowAndSend = {
-                            vm.approveCloudConsent { route -> navController.navigate(route) }
+                            vm.approveCloudConsent(
+                                onNavigate = ::navigateFromScan,
+                                onErrorPop = { navController.popBackStack() }
+                            )
                         },
-                        onCancel = { navController.popBackStack() }
+                        onCancel = {
+                            vm.cancelCloudConsent()
+                            navController.popBackStack()
+                        }
                     )
                 }
 
@@ -323,7 +372,11 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                 composable(Routes.AUDIT_RESULTS) {
                     AuditResultsScreen(
                         result = ui.auditResult,
-                        onBack = { navController.popBackStack(Routes.TRUECOST_HOME, false) }
+                        onBack = {
+                            if (!navController.popBackStack(Routes.TRUECOST_HOME, false)) {
+                                navController.popBackStack()
+                            }
+                        }
                     )
                 }
 

@@ -410,12 +410,12 @@ fun AddExpenseScreen(
     onParseSentence: (String) -> Unit,
     onConfirmSave: (amountPaise: Long, category: ExpenseCategory, note: String) -> Unit
 ) {
-    var sentence by remember { mutableStateOf(draft.rawInput) }
-    var amountText by remember(draft.amountPaise) {
+    var sentence by remember(draft) { mutableStateOf(draft.rawInput) }
+    var amountText by remember(draft) {
         mutableStateOf(draft.amountPaise?.let { Finance.plain(it / 100.0) } ?: "")
     }
-    var category by remember(draft.suggestedCategory) { mutableStateOf(draft.suggestedCategory) }
-    var note by remember(draft.note) { mutableStateOf(draft.note) }
+    var category by remember(draft) { mutableStateOf(draft.suggestedCategory) }
+    var note by remember(draft) { mutableStateOf(draft.note) }
 
     Column(
         modifier = Modifier

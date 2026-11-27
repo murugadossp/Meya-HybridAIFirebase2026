@@ -87,10 +87,10 @@ fun TrueCostConfirmScreen(
     var gstOnFeeIdx by remember { mutableStateOf(2) }
     var editingAll by remember { mutableStateOf(session.fromScreenshot) }
 
-    var priceInput by remember(terms.advertisedPrice) { mutableStateOf(terms.advertisedPrice?.let(Finance::plain).orEmpty()) }
-    var monthsInput by remember(terms.minimumCommitmentMonths) { mutableStateOf(terms.minimumCommitmentMonths?.toString().orEmpty()) }
-    var taxInput by remember(terms.taxExcludedPercent) { mutableStateOf(terms.taxExcludedPercent?.let(Finance::plain).orEmpty()) }
-    var feeInput by remember(terms.cancellationFee) { mutableStateOf(terms.cancellationFee?.let(Finance::plain).orEmpty()) }
+    var priceInput by remember(session.id) { mutableStateOf(terms.advertisedPrice?.let(Finance::plain).orEmpty()) }
+    var monthsInput by remember(session.id) { mutableStateOf(terms.minimumCommitmentMonths?.toString().orEmpty()) }
+    var taxInput by remember(session.id) { mutableStateOf(terms.taxExcludedPercent?.let(Finance::plain).orEmpty()) }
+    var feeInput by remember(session.id) { mutableStateOf(terms.cancellationFee?.let(Finance::plain).orEmpty()) }
 
     val matchedCount = listOfNotNull(
         terms.advertisedPrice,
@@ -142,8 +142,18 @@ fun TrueCostConfirmScreen(
                 Text("Does it renew automatically?", color = MeyaColors.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                 StatusPill(if (terms.autoRenews == null) "Unclear" else "Confirmed", isPositive = terms.autoRenews != null)
             }
-            Spacer(Modifier.height(10.dp))
-            QuoteBlock(quote = terms.quoteFor(TermField.AUTO_RENEWS).ifBlank { "Plan may be renewed on expiry." })
+            val renewQuote = terms.quoteFor(TermField.AUTO_RENEWS)
+            if (renewQuote.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                QuoteBlock(quote = renewQuote)
+            } else {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "No explicit automatic-renewal wording was matched in the offer.",
+                    color = MeyaColors.Grey,
+                    fontSize = 12.sp
+                )
+            }
             Spacer(Modifier.height(10.dp))
             SegmentedChoice(
                 options = listOf("Yes", "No", "Not stated"),
@@ -168,7 +178,7 @@ fun TrueCostConfirmScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Is GST charged on the cancellation fee?", color = MeyaColors.White, fontWeight = FontWeight.Medium, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                StatusPill("Not found", isPositive = false)
+                StatusPill(if (gstOnFeeIdx == 2) "Not found" else "Confirmed", isPositive = gstOnFeeIdx != 2)
             }
             Spacer(Modifier.height(6.dp))
             Text(
@@ -491,8 +501,8 @@ fun TrueCostNeedsInputScreen(
     onEditAll: () -> Unit
 ) {
     val terms = session.terms
-    var priceText by remember(terms.advertisedPrice) { mutableStateOf(terms.advertisedPrice?.let(Finance::plain).orEmpty()) }
-    var monthsText by remember(terms.minimumCommitmentMonths) { mutableStateOf(terms.minimumCommitmentMonths?.toString().orEmpty()) }
+    var priceText by remember(session.id) { mutableStateOf(terms.advertisedPrice?.let(Finance::plain).orEmpty()) }
+    var monthsText by remember(session.id) { mutableStateOf(terms.minimumCommitmentMonths?.toString().orEmpty()) }
     val cost = remember(terms) { Finance.commitmentCost(terms) }
 
     Column(
