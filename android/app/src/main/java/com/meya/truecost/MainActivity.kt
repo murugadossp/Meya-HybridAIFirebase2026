@@ -1,0 +1,410 @@
+package com.meya.truecost
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.meya.truecost.domain.DayCount
+import com.meya.truecost.domain.ScanMode
+import com.meya.truecost.domain.ScanRecord
+import com.meya.truecost.ui.MeyaViewModel
+import com.meya.truecost.ui.Routes
+import com.meya.truecost.ui.components.MeyaBottomBar
+import com.meya.truecost.ui.components.MeyaTab
+import com.meya.truecost.ui.components.MeyaTopBar
+import com.meya.truecost.ui.screens.ActivityScreen
+import com.meya.truecost.ui.screens.AddExpenseScreen
+import com.meya.truecost.ui.screens.AuditChoosePdfScreen
+import com.meya.truecost.ui.screens.AuditResultsScreen
+import com.meya.truecost.ui.screens.CloudConsentScreen
+import com.meya.truecost.ui.screens.HomeScreen
+import com.meya.truecost.ui.screens.InsightsScreen
+import com.meya.truecost.ui.screens.SettingsScreen
+import com.meya.truecost.ui.screens.SubscriptionDetailScreen
+import com.meya.truecost.ui.screens.SubscriptionsScreen
+import com.meya.truecost.ui.screens.TrueCostConfirmScreen
+import com.meya.truecost.ui.screens.TrueCostEvidenceScreen
+import com.meya.truecost.ui.screens.TrueCostFallbackScreen
+import com.meya.truecost.ui.screens.TrueCostHomeScreen
+import com.meya.truecost.ui.screens.TrueCostNeedsInputScreen
+import com.meya.truecost.ui.screens.TrueCostReadingScreen
+import com.meya.truecost.ui.screens.TrueCostRevealScreen
+import com.meya.truecost.ui.screens.TrueCostScanScreen
+import com.meya.truecost.ui.screens.WelcomeScreen
+import com.meya.truecost.ui.theme.MeyaColors
+import com.meya.truecost.ui.theme.MeyaTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MeyaTheme {
+                MeyaApp()
+            }
+        }
+    }
+}
+
+@Composable
+fun MeyaApp(vm: MeyaViewModel = viewModel()) {
+    val navController = rememberNavController()
+    val persisted by vm.persisted.collectAsState()
+    val ui by vm.ui.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(ui.statusBanner) {
+        val msg = ui.statusBanner
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            vm.clearBanner()
+        }
+    }
+
+    val backStack by navController.currentBackStackEntryAsState()
+    val currentRoute = backStack?.destination?.route ?: Routes.WELCOME
+
+    val showBottomBar = currentRoute != Routes.WELCOME && currentRoute != Routes.CLOUD_CONSENT
+    val showMeyaTopBar = currentRoute in setOf(
+        Routes.HOME,
+        Routes.ACTIVITY,
+        Routes.ADD_EXPENSE,
+        Routes.INSIGHTS,
+        Routes.SETTINGS
+    )
+
+    val activeTab = when {
+        currentRoute.startsWith("activity") -> MeyaTab.ACTIVITY
+        currentRoute.startsWith("subscriptions") -> MeyaTab.SUBSCRIPTIONS
+        currentRoute == Routes.SETTINGS -> MeyaTab.SETTINGS
+        else -> MeyaTab.HOME
+    }
+
+    val hasUpcomingReminder = remember(persisted.commitments) {
+        persisted.commitments.any { c ->
+            val cb = c.schedule?.cancelBy ?: return@any false
+            DayCount.days(cb) in 0..14
+        }
+    }
+
+    val startDestination = if (persisted.onboardingComplete) Routes.HOME else Routes.WELCOME
+
+    Scaffold(
+        containerColor = MeyaColors.Black,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            if (showMeyaTopBar) {
+                MeyaTopBar(
+                    hasUpcomingReminder = hasUpcomingReminder,
+                    onBellClick = {
+                        navController.navigate(Routes.SUBSCRIPTIONS) {
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+        },
+        bottomBar = {
+            if (showBottomBar) {
+                MeyaBottomBar(
+                    activeTab = activeTab,
+                    onSelect = { tab ->
+                        val target = when (tab) {
+                            MeyaTab.HOME -> Routes.HOME
+                            MeyaTab.ACTIVITY -> Routes.ACTIVITY
+                            MeyaTab.SUBSCRIPTIONS -> Routes.SUBSCRIPTIONS
+                            MeyaTab.SETTINGS -> Routes.SETTINGS
+                        }
+                        navController.navigate(target) {
+                            popUpTo(Routes.HOME) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                )
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = startDestination
+            ) {
+                // 01 · Welcome
+                composable(Routes.WELCOME) {
+                    WelcomeScreen(
+                        onGetStarted = {
+                            vm.completeOnboarding()
+                            navController.navigate(Routes.HOME) {
+                                popUpTo(Routes.WELCOME) { inclusive = true }
+                            }
+                        },
+                        onSkip = {
+                            vm.completeOnboarding()
+                            navController.navigate(Routes.HOME) {
+                                popUpTo(Routes.WELCOME) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+
+                // 02 · Home
+                composable(Routes.HOME) {
+                    HomeScreen(
+                        expenses = persisted.expenses,
+                        askAnswer = ui.askMeyaAnswer,
+                        onOpenTrueCost = { navController.navigate(Routes.TRUECOST_HOME) },
+                        onOpenAddExpense = { navController.navigate(Routes.ADD_EXPENSE) },
+                        onOpenSubscriptions = { navController.navigate(Routes.SUBSCRIPTIONS) },
+                        onOpenInsights = { navController.navigate(Routes.INSIGHTS) },
+                        onAskMeya = vm::askMeya,
+                        onDismissAskMeya = vm::dismissAskMeya
+                    )
+                }
+
+                // 03 · TrueCost Home
+                composable(Routes.TRUECOST_HOME) {
+                    TrueCostHomeScreen(
+                        scans = persisted.scans,
+                        onScanOffer = { navController.navigate(Routes.TRUECOST_SCAN) },
+                        onAuditPdf = {
+                            vm.prepareDeepAudit(null)
+                            navController.navigate(Routes.AUDIT_CHOOSE_PDF)
+                        },
+                        onOpenScan = { record ->
+                            val route = vm.openExistingScan(record)
+                            navController.navigate(route)
+                        },
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                // 04 · TrueCost Scan
+                composable(Routes.TRUECOST_SCAN) {
+                    TrueCostScanScreen(
+                        defaultMode = persisted.defaultScanMode,
+                        onBack = { navController.popBackStack() },
+                        onSubmitText = { text, mode, name ->
+                            vm.startOfferScan(text = text, mode = mode, offerName = name) { route ->
+                                navController.navigate(route)
+                            }
+                        },
+                        onImageSelected = { uri, mode ->
+                            vm.scanFromImageUri(uri, mode) { route -> navController.navigate(route) }
+                        },
+                        onCameraBitmap = { bmp, mode ->
+                            vm.scanFromCameraBitmap(bmp, mode) { route -> navController.navigate(route) }
+                        },
+                        onTextFileSelected = { uri, mode ->
+                            vm.scanFromTextUri(uri, mode) { route -> navController.navigate(route) }
+                        },
+                        onOpenAuditPdf = {
+                            vm.prepareDeepAudit(null)
+                            navController.navigate(Routes.AUDIT_CHOOSE_PDF)
+                        }
+                    )
+                }
+
+                // 05 · TrueCost Reading
+                composable(Routes.TRUECOST_READING) {
+                    TrueCostReadingScreen(
+                        session = ui.activeScan,
+                        onClose = { navController.popBackStack() }
+                    )
+                }
+
+                // 06 · TrueCost Confirm details
+                composable(Routes.TRUECOST_CONFIRM) {
+                    TrueCostConfirmScreen(
+                        session = ui.activeScan,
+                        onUpdateTerms = vm::updateActiveTerms,
+                        onContinue = { navController.navigate(vm.routeAfterConfirm()) }
+                    )
+                }
+
+                // 07 · TrueCost Reveal
+                composable(Routes.TRUECOST_REVEAL) {
+                    TrueCostRevealScreen(
+                        session = ui.activeScan,
+                        onOpenEvidence = { navController.navigate(Routes.TRUECOST_EVIDENCE) },
+                        onOpenAuditPdf = {
+                            vm.prepareDeepAudit(ui.linkedAuditOffer)
+                            navController.navigate(Routes.AUDIT_CHOOSE_PDF)
+                        },
+                        onSaveCommitment = { name, date, cat ->
+                            vm.saveActiveScanAsCommitment(name, date, cat)
+                            navController.navigate(Routes.SUBSCRIPTIONS)
+                        }
+                    )
+                }
+
+                // 08 · TrueCost Needs your input
+                composable(Routes.TRUECOST_NEEDS_INPUT) {
+                    TrueCostNeedsInputScreen(
+                        session = ui.activeScan,
+                        onUpdateTerms = vm::updateActiveTerms,
+                        onRevealReady = { navController.navigate(Routes.TRUECOST_REVEAL) },
+                        onEditAll = { navController.navigate(Routes.TRUECOST_CONFIRM) }
+                    )
+                }
+
+                // 09 · TrueCost Evidence
+                composable(Routes.TRUECOST_EVIDENCE) {
+                    TrueCostEvidenceScreen(
+                        session = ui.activeScan,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                // 10 · TrueCost No on-device AI fallback
+                composable(Routes.TRUECOST_FALLBACK) {
+                    TrueCostFallbackScreen(
+                        errorDetail = ui.activeScan.errorMessage,
+                        onContinueSmart = {
+                            vm.startOfferScan(
+                                text = ui.activeScan.rawText,
+                                mode = ScanMode.SMART,
+                                offerName = ui.activeScan.offerName
+                            ) { route -> navController.navigate(route) }
+                        },
+                        onStayPrivate = { navController.popBackStack(Routes.TRUECOST_SCAN, false) }
+                    )
+                }
+
+                // 11 · Deep audit · Choose PDF
+                composable(Routes.AUDIT_CHOOSE_PDF) {
+                    AuditChoosePdfScreen(
+                        selectedPdf = ui.selectedPdf,
+                        linkedOffer = ui.linkedAuditOffer,
+                        onBack = { navController.popBackStack() },
+                        onPickPdf = vm::loadPdfFromUri,
+                        onContinue = {
+                            vm.requestAuditConsent { route -> navController.navigate(route) }
+                        }
+                    )
+                }
+
+                // 12 · Cloud Consent
+                composable(Routes.CLOUD_CONSENT) {
+                    CloudConsentScreen(
+                        consent = ui.pendingConsent,
+                        onEditText = vm::updateConsentEditedText,
+                        onAllowAndSend = {
+                            vm.approveCloudConsent { route -> navController.navigate(route) }
+                        },
+                        onCancel = { navController.popBackStack() }
+                    )
+                }
+
+                // 13 · Cloud Deep Audit Results
+                composable(Routes.AUDIT_RESULTS) {
+                    AuditResultsScreen(
+                        result = ui.auditResult,
+                        onBack = { navController.popBackStack(Routes.TRUECOST_HOME, false) }
+                    )
+                }
+
+                // 14 · Subscriptions
+                composable(Routes.SUBSCRIPTIONS) {
+                    SubscriptionsScreen(
+                        commitments = persisted.commitments,
+                        onScanOffer = { navController.navigate(Routes.TRUECOST_SCAN) },
+                        onOpenDetail = { id -> navController.navigate(Routes.subscriptionDetail(id)) }
+                    )
+                }
+
+                // 15 · Subscription detail
+                composable(
+                    route = Routes.SUBSCRIPTION_DETAIL,
+                    arguments = listOf(navArgument("id") { type = NavType.StringType })
+                ) { entry ->
+                    val id = entry.arguments?.getString("id")
+                    val commitment = persisted.commitments.firstOrNull { it.id == id }
+                    SubscriptionDetailScreen(
+                        commitment = commitment,
+                        onBack = { navController.popBackStack() },
+                        onToggleReminder = vm::toggleCommitmentReminder,
+                        onSeeOriginalTerms = { c ->
+                            vm.openExistingScan(
+                                ScanRecord(
+                                    id = c.id,
+                                    name = c.name,
+                                    category = c.category,
+                                    text = c.text,
+                                    terms = c.terms,
+                                    source = c.source
+                                )
+                            )
+                            navController.navigate(Routes.TRUECOST_EVIDENCE)
+                        }
+                    )
+                }
+
+                // 16 · Add Expense
+                composable(Routes.ADD_EXPENSE) {
+                    AddExpenseScreen(
+                        draft = ui.expenseDraft,
+                        onParseSentence = vm::parseExpenseSentence,
+                        onConfirmSave = { paise, cat, note ->
+                            vm.confirmAndSaveExpense(paise, cat, note)
+                            navController.navigate(Routes.ACTIVITY) {
+                                popUpTo(Routes.ADD_EXPENSE) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+
+                // 17 · Activity
+                composable(Routes.ACTIVITY) {
+                    ActivityScreen(
+                        expenses = persisted.expenses,
+                        onAddExpense = { navController.navigate(Routes.ADD_EXPENSE) },
+                        onOpenInsights = { navController.navigate(Routes.INSIGHTS) },
+                        onDeleteExpense = vm::deleteExpense
+                    )
+                }
+
+                // 18 · Insights
+                composable(Routes.INSIGHTS) {
+                    InsightsScreen(expenses = persisted.expenses)
+                }
+
+                // 19 · Settings
+                composable(Routes.SETTINGS) {
+                    SettingsScreen(
+                        allowCloudAi = persisted.allowCloudAi,
+                        defaultScanMode = persisted.defaultScanMode,
+                        remindersEnabled = persisted.remindersEnabled,
+                        isCloudConfigured = vm.isCloudConfigured,
+                        onToggleCloudAi = vm::setAllowCloudAi,
+                        onSelectDefaultMode = vm::setDefaultScanMode,
+                        onToggleReminders = vm::setRemindersEnabled
+                    )
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,445 @@
+package com.meya.truecost.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.meya.truecost.domain.AskMeyaAnswer
+import com.meya.truecost.domain.Expense
+import com.meya.truecost.domain.ExpenseAnalytics
+import com.meya.truecost.domain.Finance
+import com.meya.truecost.ui.components.GhostOutlineButton
+import com.meya.truecost.ui.components.MeyaCard
+import com.meya.truecost.ui.components.MeyaWordmark
+import com.meya.truecost.ui.components.PrimaryLimeButton
+import com.meya.truecost.ui.components.StatGradientCard
+import com.meya.truecost.ui.theme.InterFamily
+import com.meya.truecost.ui.theme.MeyaColors
+import com.meya.truecost.ui.theme.SpaceGroteskFamily
+import kotlin.math.abs
+
+/**
+ * Screen 01 · Welcome (shown on first launch, no bottom nav).
+ */
+@Composable
+fun WelcomeScreen(
+    onGetStarted: () -> Unit,
+    onSkip: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0xFF2F8A4E), Color(0xFF1F5A33), MeyaColors.Bg),
+                    center = Offset(540f, 480f),
+                    radius = 950f
+                )
+            )
+            .padding(horizontal = 24.dp, vertical = 48.dp)
+    ) {
+        MeyaWordmark(
+            fontSizeSp = 34,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 48.dp)
+        )
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = "Your money.\nMade clearer.",
+                color = MeyaColors.Ink,
+                fontFamily = SpaceGroteskFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 36.sp,
+                lineHeight = 40.sp
+            )
+            Text(
+                text = "Check the real cost of an offer before you pay, and keep track of what you've signed up for. Meya reads on your phone where it can.",
+                color = Color(0xFFD7E8D9),
+                fontFamily = InterFamily,
+                fontSize = 15.sp,
+                lineHeight = 22.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            PrimaryLimeButton(text = "Get started", onClick = onGetStarted)
+            GhostOutlineButton(text = "Skip", onClick = onSkip, outlined = false)
+        }
+    }
+}
+
+/**
+ * Screen 02 · Meya Home (companion shell with 4-week sparkline, 2x2 action tiles, and Ask Meya bar).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    expenses: List<Expense>,
+    askAnswer: AskMeyaAnswer?,
+    onOpenTrueCost: () -> Unit,
+    onOpenAddExpense: () -> Unit,
+    onOpenSubscriptions: () -> Unit,
+    onOpenInsights: () -> Unit,
+    onAskMeya: (String) -> Unit,
+    onDismissAskMeya: () -> Unit
+) {
+    val insights = remember(expenses) { ExpenseAnalytics.buildInsights(expenses) }
+    var query by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "Good morning.",
+                color = MeyaColors.Ink,
+                fontFamily = SpaceGroteskFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 30.sp
+            )
+            Text(
+                text = "Let's make sense of your money.",
+                color = MeyaColors.Muted,
+                fontFamily = InterFamily,
+                fontSize = 14.sp
+            )
+        }
+
+        // 4-week spending stat card with sparkline
+        StatGradientCard(modifier = Modifier.clickable(onClick = onOpenInsights)) {
+            Text(
+                text = "LAST FOUR WEEKS",
+                color = Color(0xFFB7CEB8),
+                fontFamily = InterFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                letterSpacing = 1.2.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = Finance.formatINR(insights.totalLast4WeeksPaise, alwaysShowPaise = false),
+                color = MeyaColors.Ink,
+                fontFamily = SpaceGroteskFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 38.sp
+            )
+            Text(
+                text = "${insights.entryCount} expenses recorded",
+                color = MeyaColors.Muted,
+                fontFamily = InterFamily,
+                fontSize = 13.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            MiniSparkline(
+                values = insights.weekly.map { it.totalPaise.toFloat() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            val delta = insights.deltaPercentVsPrior4Weeks
+            val deltaLabel = when {
+                delta == null -> "Tracked locally in integer paise"
+                delta < 0 -> "↘ ${abs(delta)}% lower than the previous 4 weeks"
+                delta > 0 -> "↗ $delta% higher than the previous 4 weeks"
+                else -> "Unchanged vs previous 4 weeks"
+            }
+            Text(
+                text = deltaLabel,
+                color = Color(0xFF97B49A),
+                fontFamily = InterFamily,
+                fontSize = 12.sp
+            )
+        }
+
+        // 2x2 Action tiles
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ActionTile(
+                    title = "TrueCost",
+                    subtitle = "Check before paying",
+                    icon = Icons.Rounded.DocumentScanner,
+                    isPrimary = true,
+                    onClick = onOpenTrueCost,
+                    modifier = Modifier.weight(1f)
+                )
+                ActionTile(
+                    title = "Add expense",
+                    subtitle = "Type naturally",
+                    icon = Icons.Rounded.AddCircleOutline,
+                    isPrimary = false,
+                    onClick = onOpenAddExpense,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ActionTile(
+                    title = "Subscriptions",
+                    subtitle = "Recurring payments",
+                    icon = Icons.Rounded.Autorenew,
+                    isPrimary = false,
+                    onClick = onOpenSubscriptions,
+                    modifier = Modifier.weight(1f)
+                )
+                ActionTile(
+                    title = "Insights",
+                    subtitle = "Spot a pattern",
+                    icon = Icons.Rounded.BarChart,
+                    isPrimary = false,
+                    onClick = onOpenInsights,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Ask Meya card
+        MeyaCard(
+            fill = Color(0xFF141F16),
+            border = BorderStroke(1.dp, Color(0xFF38513B)),
+            radius = 20.dp,
+            padding = 16.dp
+        ) {
+            Text(
+                text = "✦ Ask Meya",
+                color = MeyaColors.Ink,
+                fontFamily = InterFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = {
+                    Text(
+                        text = "How much did I spend on groceries?",
+                        color = Color(0xFFA9BAA9),
+                        fontSize = 13.sp
+                    )
+                },
+                singleLine = true,
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color(0xFF253228),
+                    unfocusedContainerColor = Color(0xFF253228),
+                    focusedBorderColor = MeyaColors.Lime,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedTextColor = MeyaColors.Ink,
+                    unfocusedTextColor = MeyaColors.Ink
+                ),
+                trailingIcon = {
+                    IconButton(onClick = { onAskMeya(query) }) {
+                        Icon(
+                            imageVector = if (query.isBlank()) Icons.Rounded.Mic else Icons.Rounded.Send,
+                            contentDescription = "Ask Meya",
+                            tint = MeyaColors.Lime
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+
+    if (askAnswer != null) {
+        ModalBottomSheet(
+            onDismissRequest = onDismissAskMeya,
+            containerColor = MeyaColors.Char
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "✦ Ask Meya",
+                    color = MeyaColors.Lime,
+                    fontFamily = InterFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
+                Text(
+                    text = "“${askAnswer.query}”",
+                    color = MeyaColors.White,
+                    fontFamily = SpaceGroteskFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 20.sp
+                )
+                StatGradientCard {
+                    Text(
+                        text = askAnswer.headline,
+                        color = Color(0xFFB7CEB8),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = Finance.formatINR(askAnswer.totalPaise, alwaysShowPaise = false),
+                        color = MeyaColors.Ink,
+                        fontFamily = SpaceGroteskFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 34.sp
+                    )
+                    val shareText = askAnswer.sharePercent?.let { " · $it% of spending" }.orEmpty()
+                    Text(
+                        text = "${askAnswer.matchingCount} confirmed entries$shareText",
+                        color = MeyaColors.Muted,
+                        fontSize = 13.sp
+                    )
+                }
+                Text(
+                    text = askAnswer.explanation,
+                    color = MeyaColors.Grey,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+                PrimaryLimeButton(text = "Done", onClick = onDismissAskMeya)
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    isPrimary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = if (isPrimary) MeyaColors.Lime else MeyaColors.Panel2,
+        shape = RoundedCornerShape(18.dp),
+        border = if (isPrimary) null else BorderStroke(1.dp, Color(0xFF344439)),
+        modifier = modifier
+            .height(112.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isPrimary) Color(0xFF123315) else MeyaColors.Lime,
+                modifier = Modifier.size(24.dp)
+            )
+            Column {
+                Text(
+                    text = title,
+                    color = if (isPrimary) Color(0xFF0A180B) else MeyaColors.Ink,
+                    fontFamily = InterFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Text(
+                    text = subtitle,
+                    color = if (isPrimary) Color(0xFF2C4B2D) else MeyaColors.Muted,
+                    fontFamily = InterFamily,
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniSparkline(values: List<Float>, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        if (values.size < 2) return@Canvas
+        val minVal = values.minOrNull() ?: 0f
+        val maxVal = (values.maxOrNull() ?: 1f).coerceAtLeast(minVal + 1f)
+        val stepX = size.width / (values.size - 1)
+        val pts = values.mapIndexed { idx, v ->
+            val ratio = (v - minVal) / (maxVal - minVal)
+            val y = size.height * (0.85f - ratio * 0.7f)
+            Offset(idx * stepX, y)
+        }
+        val linePath = Path().apply {
+            moveTo(pts.first().x, pts.first().y)
+            pts.drop(1).forEach { lineTo(it.x, it.y) }
+        }
+        val fillPath = Path().apply {
+            addPath(linePath)
+            lineTo(pts.last().x, size.height)
+            lineTo(pts.first().x, size.height)
+            close()
+        }
+        drawPath(fillPath, color = MeyaColors.Lime.copy(alpha = 0.14f))
+        drawPath(
+            linePath,
+            color = MeyaColors.Lime,
+            style = Stroke(width = 7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
