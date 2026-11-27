@@ -91,6 +91,30 @@ enum Finance {
         return total.isFinite && total <= maxSafe ? Int(total) : nil
     }
 
+    /// The sentence under the early-cancellation total, spelling out exactly what was added up.
+    static func earlyCancelText(_ t: OfferTerms, afterMonths months: Int) -> String {
+        let price = "₹\(plain(t.advertisedPrice ?? 0))"
+        let introMonths = t.introPrice != nil ? max(0, min(t.introMonths ?? 0, months)) : 0
+        var sum: String
+        if introMonths > 0, let intro = t.introPrice {
+            sum = "\(introMonths) × ₹\(plain(intro)) intro"
+            if months > introMonths { sum += " + \(months - introMonths) × \(price)" }
+        } else {
+            sum = "\(months) × \(price)"
+        }
+        switch t.taxExcludedPercent {
+        case nil: sum += " (tax not stated)"
+        case let tax? where tax > 0: sum += " + \(plain(tax))% tax"
+        default: break
+        }
+        let hasFee = (t.cancellationFee ?? 0) > 0
+        if hasFee { sum += " + the cancellation fee" }
+        var text = "Illustrative: \(sum)."
+        if !hasFee { text += " The offer says there is no cancellation fee." }
+        text += hasFee ? " Assumes no remaining payments are owed and no tax on the fee." : " Assumes no remaining payments are owed."
+        return text
+    }
+
     /// "₹14,145.84"
     static func formatINR(_ paise: Int) -> String { Money.format(paise) }
 

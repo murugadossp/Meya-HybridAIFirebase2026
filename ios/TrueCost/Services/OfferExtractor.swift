@@ -11,6 +11,8 @@ struct ExtractionResult {
     var terms: OfferTerms
     var source: InferenceSource
     var seconds: Double
+    /// Sentences that were addressed to an AI and removed before reading. Shown to the user, never used.
+    var ignoredSentences: [String] = []
 }
 
 enum ExtractionError: LocalizedError, Equatable {
@@ -22,6 +24,7 @@ enum ExtractionError: LocalizedError, Equatable {
     /// Smart and Cloud scans need the user's approval before anything is sent. `reason` says why the phone couldn't do it alone.
     case cloudConsentNeeded(reason: String?)
     case cloudNotConfigured
+    case onlyInstructions
 
     var errorDescription: String? {
         switch self {
@@ -32,6 +35,7 @@ enum ExtractionError: LocalizedError, Equatable {
         case .failed(let message): message
         case .cloudConsentNeeded: "Cloud AI needs your approval first."
         case .cloudNotConfigured: "Cloud AI isn't set up in this build. Add this app's GoogleService-Info.plist."
+        case .onlyInstructions: "This text only contains instructions addressed to an AI, so there was no offer to read."
         }
     }
 }
@@ -65,6 +69,10 @@ enum OfferPrompt {
         guard let url = Bundle.main.url(forResource: "extraction-prompt", withExtension: "txt"),
               let text = try? String(contentsOf: url, encoding: .utf8) else { return "" }
         return text
+    }
+
+    static func request(for offer: String) -> String {
+        "Offer:\n\"\"\"\(offer)\"\"\""
     }
 
     /// The on-device context is 4,096 tokens, and the instructions use about a quarter of it.

@@ -9,12 +9,21 @@ struct OfferReader {
 
     /// - Parameter approvedCloudText: What the user approved sending. Cloud is never used without it.
     func read(text: String, mode: ScanMode, useDebugAnswers: Bool = false, approvedCloudText: String? = nil) async throws -> ExtractionResult {
+        // Sentences written to steer an AI are removed first. Everything below only ever sees the cleaned text.
+        let filtered = PromptInjectionFilter.clean(approvedCloudText ?? text)
+        if filtered.cleaned.isEmpty && !filtered.removed.isEmpty { throw ExtractionError.onlyInstructions }
+        var result = try await readCleaned(text: filtered.cleaned, mode: mode, useDebugAnswers: useDebugAnswers, approved: approvedCloudText != nil)
+        result.ignoredSentences = filtered.removed
+        return result
+    }
+
+    private func readCleaned(text: String, mode: ScanMode, useDebugAnswers: Bool, approved: Bool) async throws -> ExtractionResult {
         #if DEBUG
         if useDebugAnswers { return try await DebugExtractor().extract(text: text) }
         #endif
 
-        if let approved = approvedCloudText {
-            return try await CloudExtractor().extract(text: approved)
+        if approved {
+            return try await CloudExtractor().extract(text: text)
         }
         if mode == .cloud { throw ExtractionError.cloudConsentNeeded(reason: nil) }
 

@@ -86,6 +86,9 @@ struct OfferTerms: Codable, Equatable {
         evidence = (try? c.decodeIfPresent([TermEvidence].self, forKey: .evidence)) ?? []
     }
 
+    /// False for a scan where nothing was found, such as text that isn't an offer.
+    var hasAnyValue: Bool { TermField.allCases.contains(where: hasValue) }
+
     func hasValue(_ field: TermField) -> Bool {
         switch field {
         case .currency: currency != nil
@@ -115,6 +118,6 @@ struct OfferTerms: Codable, Equatable {
     }
 
     func quote(for field: TermField) -> String {
-        evidence.first { $0.field == field.rawValue }?.quote ?? ""
+        evidence.first { $0.field == field.rawValue }?.quote.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 }

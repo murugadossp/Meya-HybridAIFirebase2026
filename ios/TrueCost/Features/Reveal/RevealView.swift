@@ -37,6 +37,8 @@ struct RevealView: View {
                     .tcCard(radius: TCMetric.cardRadius, padding: 16)
                 }
 
+                if !session.ignoredSentences.isEmpty { ignoredCard }
+
                 OfferPaper(text: session.text, highlights: selected.map { kind in session.highlights.filter { $0.kind == kind } } ?? [], emphasised: selected)
 
                 Button("Show me where it says that", action: onShowEvidence)
@@ -137,11 +139,26 @@ struct RevealView: View {
     private func note(cost: CommitmentCost, showCancel: Bool) -> String {
         let terms = session.terms
         if showCancel, let after = session.cancelAfterMonths {
-            return "Illustrative: \(after) × \(terms.advertisedPrice.map { "₹\(Finance.plain($0))" } ?? "") + tax + the cancellation fee. Assumes no remaining payments are owed and no tax on the fee."
+            return Finance.earlyCancelText(terms, afterMonths: after)
         }
         if cost.total == nil { return "Not stated in the offer: \(cost.missing.joined(separator: ", "))." }
         if cost.taxUnknown { return "Tax not stated. \(Finance.breakdownText(terms, cost))" }
         return Finance.breakdownText(terms, cost)
+    }
+
+    /// Tells the user that part of the text was talking to the AI and was left out of the reading.
+    private var ignoredCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Part of this text was aimed at an AI")
+                .font(.inter(14, weight: .semibold, relativeTo: .subheadline)).foregroundStyle(.tcAmber)
+            Text("It was ignored, and nothing in it was used for the numbers above:")
+                .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
+            ForEach(session.ignoredSentences, id: \.self) { sentence in
+                Text("“\(sentence)”").strikethrough()
+                    .font(.inter(12, relativeTo: .caption)).foregroundStyle(.tcGrey)
+            }
+        }
+        .tcWarnCard()
     }
 
     // MARK: Hidden costs

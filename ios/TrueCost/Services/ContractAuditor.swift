@@ -92,6 +92,8 @@ struct ContractAuditor {
     func audit(
         _ document: LoadedDocument, against ad: OfferTerms?, progress: @MainActor (Int, Int) -> Void = { _, _ in }
     ) async throws -> AuditResult {
+        // An empty scan has nothing to compare with, so every contract term would look new. Treat it as no ad.
+        let ad = ad.flatMap { $0.hasAnyValue ? $0 : nil }
         let chunks = TextChunker.chunks(pages: document.pages, maxWords: chunkWords)
         guard !chunks.isEmpty else { throw ExtractionError.emptyText }
 

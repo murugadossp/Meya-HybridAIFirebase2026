@@ -10,6 +10,8 @@ struct DeepAuditView: View {
     @State private var result: AuditResult?
     @State private var compareID: UUID?
     @State private var progress: (done: Int, total: Int)?
+    /// True while the approved text is with the cloud, so the screen says so instead of showing the on-device state.
+    @State private var runningInCloud = false
     @State private var message: String?
     @State private var isLoading = false
     @State private var photoItem: PhotosPickerItem?
@@ -20,15 +22,16 @@ struct DeepAuditView: View {
 
     enum AuditRoute: Hashable { case results }
 
+    /// The chosen scan, or the latest one that actually found terms. A scan of something that isn't an offer is no use to compare with.
     private var compareRecord: ScanRecord? {
-        model.history.first { $0.id == compareID } ?? model.history.first
+        model.history.first { $0.id == compareID } ?? model.history.first { $0.terms.hasAnyValue }
     }
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    ScreenHeader(title: "Deep audit", subtitle: "For long contracts and terms", titleSize: 24) { SourceBadge(kind: .onDevice) }
+                    ScreenHeader(title: "Deep audit", subtitle: "For long contracts and terms", titleSize: 24) { SourceBadge(kind: runningInCloud ? .cloud : .onDevice) }
 
                     if let document {
                         fileCard(document)
@@ -48,7 +51,9 @@ struct DeepAuditView: View {
                         Text(message).font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcAmber)
                     }
 
-                    MetaNote(systemImage: "lock", text: "Contracts are read on this phone unless you choose the cloud, and you review what is sent first.")
+                    MetaNote(systemImage: "lock", text: runningInCloud
+                        ? "Sent through Firebase AI Logic to Gemini, with your approval."
+                        : "Contracts are read on this phone unless you choose the cloud, and you review what is sent first.")
                         .padding(.top, 8)
                 }
                 .padding(.horizontal, TCMetric.screenPadding)
@@ -59,7 +64,7 @@ struct DeepAuditView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AuditRoute.self) { _ in
                 if let result, let document {
-                    AuditResultsView(result: result, documentName: document.name, adName: compareRecord?.name)
+                    AuditResultsView(result: result, documentName: document.name, adName: compareRecord?.terms.hasAnyValue == true ? compareRecord?.name : nil)
                 }
             }
             .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
@@ -144,6 +149,7 @@ struct DeepAuditView: View {
             Button("Change") {
                 self.document = nil; result = nil; message = nil
             }
+            .disabled(progress != nil)
             .font(.inter(13, weight: .medium, relativeTo: .footnote))
             .foregroundStyle(.tcLime)
         }
@@ -154,7 +160,7 @@ struct DeepAuditView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Compare with").font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
-                Text(compareRecord?.name ?? "No scanned offer").font(.inter(15, weight: .medium))
+                Text(compareRecord?.name ?? "No scanned offer with terms").font(.inter(15, weight: .medium))
             }
             Spacer(minLength: 8)
             if model.history.count > 1 {
@@ -163,8 +169,9 @@ struct DeepAuditView: View {
                         ForEach(model.history) { Text($0.name).tag($0.id) }
                     }
                 } label: {
-                    Image(systemName: "chevron.up.chevron.down").foregroundStyle(.tcGrey).frame(width: 44, height: 44)
+                    Image(systemName: "chevron.right").foregroundStyle(.tcGrey).frame(width: 44, height: 44)
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Choose an offer to compare with")
             }
         }
@@ -176,17 +183,23 @@ struct DeepAuditView: View {
             if let progress {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small).tint(.tcLime)
-                    Text("Reading part \(progress.done) of \(progress.total)…").font(.inter(14, relativeTo: .subheadline))
+                    Text(runningInCloud ? "Sending to the cloud…" : "Reading part \(progress.done) of \(progress.total)…")
+                        .font(.inter(14, relativeTo: .subheadline))
                 }
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .background(Color.tcChar, in: Capsule())
+                .accessibilityElement(children: .combine)
+                Text(runningInCloud
+                     ? "Only the text you approved is sent. Gemini usually answers within 20 seconds."
+                     : "Reading on this phone. Nothing is sent.")
+                    .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
             } else {
                 Button("Audit on this phone") { Task { await run(document) } }
                     .buttonStyle(.tcPrimary)
+                Button("Send to the cloud instead") { showConsent = true }
+                    .buttonStyle(.tcGhost)
+                    .foregroundStyle(.tcGrey)
             }
-            Button("Send to the cloud instead") { showConsent = true }
-                .buttonStyle(.tcGhost)
-                .foregroundStyle(.tcGrey)
         }
     }
 
@@ -207,7 +220,8 @@ struct DeepAuditView: View {
     private func runCloud(_ document: LoadedDocument, approved: String) async {
         message = nil
         progress = (1, 1)
-        defer { progress = nil }
+        runningInCloud = true
+        defer { progress = nil; runningInCloud = false }
         // Pages are kept so findings can still say which page a quote is on. Only approved text is used.
         let approvedDocument = LoadedDocument(name: document.name, pages: [approved])
         let auditor = ContractAuditor(extractor: CloudExtractor(), chunkWords: 20_000)

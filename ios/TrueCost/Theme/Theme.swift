@@ -54,6 +54,17 @@ extension View {
             .background(Color.tcBlack.ignoresSafeArea())
             .foregroundStyle(.tcWhite)
             .font(.inter(16))
+            // Content scrolls under the status bar because the navigation bar is hidden. This keeps the clock readable.
+            .overlay(alignment: .top) {
+                GeometryReader { proxy in
+                    Color.tcBlack
+                        .frame(height: proxy.safeAreaInsets.top)
+                        .ignoresSafeArea(edges: .top)
+                        .allowsHitTesting(false)
+                }
+                .frame(height: 0)
+                .accessibilityHidden(true)
+            }
     }
 
     func tcCard(radius: CGFloat = 28, padding: CGFloat = 20, fill: Color = .tcChar) -> some View {

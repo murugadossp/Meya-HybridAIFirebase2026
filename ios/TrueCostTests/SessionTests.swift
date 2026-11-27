@@ -79,3 +79,10 @@ struct SessionTests {
         #expect(Finance.commitmentCost(fixture.expected).total == fixture.expected_total_paise)
     }
 }
+
+struct QuoteTests {
+    @Test func quotesAreTrimmedForDisplay() {
+        let terms = OfferTerms(taxExcludedPercent: 18, evidence: [TermEvidence(field: "tax_excluded_percent", quote: "  Prices exclusive of 18% GST \n")])
+        #expect(terms.quote(for: .taxExcludedPercent) == "Prices exclusive of 18% GST")
+    }
+}

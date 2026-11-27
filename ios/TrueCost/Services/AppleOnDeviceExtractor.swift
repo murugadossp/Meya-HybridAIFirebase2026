@@ -22,14 +22,10 @@ struct AppleOnDeviceExtractor: OfferExtracting {
 
         let started = ContinuousClock.now
         let session = LanguageModelSession(instructions: OfferPrompt.instructions)
-        let prompt = "Offer:\n\"\"\"\(offer)\"\"\""
         do {
-            let response = try await session.respond(
-                to: prompt,
-                generating: GeneratedTerms.self,
-                options: GenerationOptions(sampling: .greedy)
+            let terms = try await FoundationModelsOfferSession.read(
+                offer, using: session, options: GenerationOptions(sampling: .greedy)
             )
-            let terms = TermsSanitizer.sanitize(response.content.terms, sourceText: offer)
             let elapsed = started.duration(to: .now)
             let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
             return ExtractionResult(terms: terms, source: .onDevice, seconds: seconds)
@@ -50,50 +46,4 @@ struct AppleOnDeviceExtractor: OfferExtracting {
             throw ExtractionError.failed(error.localizedDescription)
         }
     }
-}
-
-/// Mirrors shared/offer.schema.json for guided generation.
-@available(iOS 26.0, *)
-@Generable
-struct GeneratedTerms {
-    @Guide(description: "INR, USD, AUD or OTHER. Null if the offer shows no currency.")
-    var currency: String?
-    var advertisedPrice: Double?
-    @Guide(description: "monthly, yearly or one_time. Null for other periods.")
-    var billingPeriod: String?
-    var minimumCommitmentMonths: Int?
-    @Guide(description: "Introductory price only if the offer states a discounted price for a first period.")
-    var introPrice: Double?
-    var introMonths: Int?
-    @Guide(description: "The tax rate only if the offer says tax is extra. 0 if prices include all taxes. Null if tax is not mentioned.")
-    var taxExcludedPercent: Double?
-    @Guide(description: "0 only if the offer says there is no cancellation fee. Null if it says nothing about one.")
-    var cancellationFee: Double?
-    @Guide(description: "true only if the offer says it renews automatically.")
-    var autoRenews: Bool?
-    @Guide(description: "One item per non-null field, quoting the words that support it exactly as they appear in the offer.")
-    var evidence: [GeneratedEvidence]
-
-    var terms: OfferTerms {
-        OfferTerms(
-            currency: currency.flatMap { Currency(rawValue: $0.uppercased()) },
-            advertisedPrice: advertisedPrice,
-            billingPeriod: billingPeriod.flatMap { BillingPeriod(rawValue: $0.lowercased()) },
-            minimumCommitmentMonths: minimumCommitmentMonths,
-            introPrice: introPrice,
-            introMonths: introMonths,
-            taxExcludedPercent: taxExcludedPercent,
-            cancellationFee: cancellationFee,
-            autoRenews: autoRenews,
-            evidence: evidence.map { TermEvidence(field: $0.field, quote: $0.quote) }
-        )
-    }
-}
-
-@available(iOS 26.0, *)
-@Generable
-struct GeneratedEvidence {
-    @Guide(description: "Exact schema field name, such as advertised_price.")
-    var field: String
-    var quote: String
 }
