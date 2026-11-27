@@ -1,0 +1,27 @@
+package com.meya.truecost.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+import java.time.LocalDate
+
+class CommitmentScheduleTest {
+
+    @Test
+    fun `individual payment amounts sum exactly to Finance commitmentCost total`() {
+        val terms = OfferTerms(
+            currency = Currency.INR,
+            advertisedPrice = 999.0,
+            billingPeriod = BillingPeriod.MONTHLY,
+            minimumCommitmentMonths = 12,
+            taxExcludedPercent = 18.0,
+            autoRenews = true
+        )
+        val schedule = CommitmentSchedule.create(terms, LocalDate.of(2026, 11, 5))
+        assertNotNull(schedule)
+        val cost = Finance.commitmentCost(terms)
+        assertEquals(12, schedule!!.paymentCount)
+        assertEquals(cost.total, schedule.totalPaise)
+        assertEquals(LocalDate.of(2027, 11, 5), schedule.cancelBy)
+    }
+}
