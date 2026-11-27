@@ -275,7 +275,7 @@ export async function auditPdf(file) {
 
   const pdf = await fileToPart(file);
   pdf.inlineData.mimeType = "application/pdf";
-  const prompt = `Audit this terms PDF for additional costs, automatic renewal, cancellation deadlines or fees, payment obligations, and restrictions that were not clear in the offer. Return only concrete findings supported by exact quotes. For every finding include its page number as printed in the PDF (use the PDF page number, starting at 1). Do not guess. If no additional terms are found, return an empty findings array.`;
+  const prompt = `Audit this terms PDF for additional costs, automatic renewal, cancellation deadlines or fees, payment obligations, and restrictions that were not clear in the offer. Only report a clause if it adds a cost, a fee, a penalty, an automatic commitment, or a limit on something the member would reasonably expect to get. Do NOT report ordinary terms that are standard for any membership: opening hours, access with a valid card, routine conduct or staff-instruction rules, guest passes offered at no charge, and plain contact details. Return only concrete findings supported by exact quotes. For every finding include its page number as printed in the PDF (use the PDF page number, starting at 1). Do not guess. If no additional terms are found, return an empty findings array.`;
   const started = performance.now();
   const result = await generateWithFallback("cloud", [prompt, pdf], () => {}, auditSchema);
   const raw = result.response.text().replace(/^```json\s*|\s*```$/g, "");
