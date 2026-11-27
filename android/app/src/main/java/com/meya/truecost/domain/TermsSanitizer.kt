@@ -1,0 +1,234 @@
+package com.meya.truecost.domain
+
+/**
+ * Port of ios/TrueCost/Services/TermsSanitizer.swift & web/src/ai.js.
+ * Every extracted value must be backed by a verified verbatim quote in the source text.
+ */
+object TermsSanitizer {
+
+    fun sanitize(input: OfferTerms, sourceText: String = ""): OfferTerms {
+        var out = input.copy(evidence = input.evidence.filter { it.field.isNotBlank() })
+        val evidence = out.evidence.toMutableList()
+        val hasSource = sourceText.isNotBlank()
+
+        if (hasSource) {
+            for (field in TermField.entries) {
+                if (!out.hasValue(field)) continue
+                if (evidence.any { it.field == field.rawValue }) continue
+                val recovered = recover(field, out, sourceText)
+                if (recovered != null) {
+                    evidence.add(TermEvidence(field.rawValue, recovered))
+                }
+            }
+        }
+        out = out.copy(evidence = evidence)
+
+        // Deterministic guards
+        if (out.autoRenews != true || !rxTest("automatic|auto-?renew", out.quoteFor(TermField.AUTO_RENEWS))) {
+            out = out.copy(autoRenews = null)
+        }
+        val introWording = "intro|introductory|first\\s+(month|\\d+)|discount"
+        if (out.introPrice != null && !rxTest(introWording, out.quoteFor(TermField.INTRO_PRICE))) {
+            out = out.copy(introPrice = null)
+        }
+        if (out.introMonths != null && !rxTest(introWording, out.quoteFor(TermField.INTRO_MONTHS))) {
+            out = out.copy(introMonths = null)
+        }
+
+        out.taxExcludedPercent?.let { percent ->
+            val quote = out.quoteFor(TermField.TAX_EXCLUDED_PERCENT)
+            val number = Regex.escape(Finance.plain(percent))
+            val stated = rxTest("(^|[^0-9.])$number\\s*(%|per ?cent)", quote)
+            val included = rxTest("includ|inclusive", quote)
+            val excluded = rxTest("plus|\\+|exclusive|excluding|excl\\.|extra|additional|not included|on top", quote)
+            val valid = if (percent == 0.0) included else (stated && excluded)
+            if (!valid) out = out.copy(taxExcludedPercent = null)
+        }
+
+        if (out.currency != null && !rxTest("₹|rs\\.?\\s?\\d|rupee|inr|us\\$|usd|a\\$|aud|€|£|eur|gbp", out.quoteFor(TermField.CURRENCY))) {
+            out = out.copy(currency = null)
+        }
+
+        out.billingPeriod?.let { period ->
+            val wording = when (period) {
+                BillingPeriod.MONTHLY -> "month"
+                BillingPeriod.YEARLY -> "year|annual"
+                BillingPeriod.ONE_TIME -> "one[- ]?time|one[- ]off|single payment|lifetime"
+            }
+            if (!rxTest(wording, out.quoteFor(TermField.BILLING_PERIOD))) {
+                out = out.copy(billingPeriod = null)
+            }
+        }
+
+        if (out.minimumCommitmentMonths != null &&
+            !rxTest("commitment|minimum|contract|term|lock", out.quoteFor(TermField.MINIMUM_COMMITMENT_MONTHS))
+        ) {
+            out = out.copy(minimumCommitmentMonths = null)
+        }
+
+        if (out.cancellationFee == 0.0 &&
+            !rxTest("no (early )?(cancellation|termination|exit) fee|no fee", out.quoteFor(TermField.CANCELLATION_FEE))
+        ) {
+            out = out.copy(cancellationFee = null)
+        }
+
+        if (hasSource) {
+            if (out.taxExcludedPercent == null) {
+                val included = rxFirstMatch(
+                    "(prices?|fees?|amount)\\s+(are\\s+|is\\s+)?(include|inclusive of)\\s+(all\\s+)?tax(es)?",
+                    sourceText
+                )
+                if (included != null) {
+                    out = out.copy(taxExcludedPercent = 0.0)
+                    out = replaceEvidence(out, TermField.TAX_EXCLUDED_PERCENT, included)
+                }
+            }
+
+            rxGroups("(\\d+)[- ]months?\\s+(contract|minimum|commitment|term)", sourceText)?.let { groups ->
+                val months = groups[1].toIntOrNull()
+                if (months != null && months != out.minimumCommitmentMonths) {
+                    out = out.copy(minimumCommitmentMonths = months)
+                    out = replaceEvidence(out, TermField.MINIMUM_COMMITMENT_MONTHS, groups[0])
+                }
+            }
+
+            if (!rxTest("₹|rs\\.?\\s?\\d|rupee|us\\$|usd|aud|a\\$|inr|€|£|eur|gbp", sourceText)) {
+                out = out.copy(currency = null)
+            }
+
+            if (out.introPrice == null) {
+                rxGroups(
+                    "₹\\s*([\\d,]+)\\s*(/\\s*month|per month|a month)?\\s*for the first\\s+(\\d+)\\s+months?",
+                    sourceText
+                )?.let { groups ->
+                    val price = groups[1].replace(",", "").toDoubleOrNull()
+                    val months = groups[3].toIntOrNull()
+                    if (price != null && months != null) {
+                        val filtered = out.evidence.filterNot {
+                            it.field == TermField.INTRO_PRICE.rawValue || it.field == TermField.INTRO_MONTHS.rawValue
+                        }.toMutableList()
+                        filtered.add(TermEvidence(TermField.INTRO_PRICE.rawValue, groups[0]))
+                        filtered.add(TermEvidence(TermField.INTRO_MONTHS.rawValue, groups[0]))
+                        out = out.copy(introPrice = price, introMonths = months, evidence = filtered)
+
+                        rxGroups("then\\s*₹\\s*([\\d,]+)", sourceText)?.let { thenGroups ->
+                            val standard = thenGroups[1].replace(",", "").toDoubleOrNull()
+                            if (standard != null) {
+                                out = out.copy(advertisedPrice = standard)
+                                out = replaceEvidence(out, TermField.ADVERTISED_PRICE, thenGroups[0])
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (out.introMonths == null) {
+                rxGroups("for the first\\s+(\\d+)\\s+months?", sourceText)?.let { groups ->
+                    val months = groups[1].toIntOrNull()
+                    if (months != null) {
+                        val updatedEvidence = out.evidence.toMutableList()
+                        if (updatedEvidence.none { it.field == TermField.INTRO_MONTHS.rawValue }) {
+                            updatedEvidence.add(TermEvidence(TermField.INTRO_MONTHS.rawValue, groups[0]))
+                        }
+                        out = out.copy(introMonths = months, evidence = updatedEvidence)
+                    }
+                }
+            }
+
+            // Grounding check: keep only quotes that exist verbatim in sourceText
+            val normalizedSource = Finance.normalise(sourceText)
+            out = out.copy(
+                evidence = out.evidence.filter { item ->
+                    val q = Finance.normalise(item.quote)
+                    q.isNotEmpty() && normalizedSource.contains(q)
+                }
+            )
+        }
+
+        // Clear any field without supporting evidence
+        for (field in TermField.entries) {
+            if (out.hasValue(field) && out.evidence.none { it.field == field.rawValue }) {
+                out = out.clear(field)
+            }
+        }
+        // Drop orphaned evidence rows
+        out = out.copy(
+            evidence = out.evidence.filter { item ->
+                TermField.fromRaw(item.field)?.let { out.hasValue(it) } == true
+            }
+        )
+        return out
+    }
+
+    private fun replaceEvidence(terms: OfferTerms, field: TermField, quote: String): OfferTerms {
+        val next = terms.evidence.filterNot { it.field == field.rawValue } + TermEvidence(field.rawValue, quote)
+        return terms.copy(evidence = next)
+    }
+
+    private fun amountPattern(value: Double): String {
+        val plain = Finance.plain(value)
+        val parts = plain.split(".", limit = 2)
+        val intPart = parts[0]
+        val grouped = buildString {
+            intPart.reversed().forEachIndexed { idx, ch ->
+                if (idx > 0 && idx % 3 == 0) append(',')
+                append(ch)
+            }
+        }.reversed() + if (parts.size > 1) ".${parts[1]}" else ""
+        return "(?<![\\d.])(?:${Regex.escape(plain)}|${Regex.escape(grouped)})(?!\\d)"
+    }
+
+    private fun recover(field: TermField, terms: OfferTerms, source: String): String? = when (field) {
+        TermField.ADVERTISED_PRICE -> terms.advertisedPrice?.let { v ->
+            rxFirstMatch(
+                "(?:₹|US\\$|\\$|Rs\\.?\\s?|INR\\s?)\\s?${amountPattern(v)}(?:\\s*/\\s*(?:month|year|mo)|\\s+(?:per|a)\\s+(?:month|year))?",
+                source
+            )
+        }
+        TermField.INTRO_PRICE -> terms.introPrice?.let { v ->
+            rxFirstMatch("(?:₹|Rs\\.?\\s?)\\s?${amountPattern(v)}[^.\\n]{0,40}first\\s+\\d+\\s+months?", source)
+        }
+        TermField.BILLING_PERIOD -> terms.billingPeriod?.let { v ->
+            val p = when (v) {
+                BillingPeriod.MONTHLY -> "per month|a month|/\\s?month|monthly"
+                BillingPeriod.YEARLY -> "per year|a year|/\\s?year|yearly|annually"
+                BillingPeriod.ONE_TIME -> "one[- ]time"
+            }
+            rxFirstMatch(p, source)
+        }
+        TermField.TAX_EXCLUDED_PERCENT -> terms.taxExcludedPercent?.let { v ->
+            if (v == 0.0) {
+                rxFirstMatch("[^.\\n]{0,40}inclusive of (?:all )?(?:GST|tax(?:es)?)[^.\\n]{0,10}", source)
+            } else {
+                rxFirstMatch(
+                    "[^.\\n]{0,40}(?:plus|excluding|exclusive of|excl\\.|\\+)\\s*${Regex.escape(Finance.plain(v))}\\s?(?:%|per ?cent)[^.\\n]{0,15}",
+                    source
+                )
+            }
+        }
+        TermField.CANCELLATION_FEE -> terms.cancellationFee?.let { v ->
+            if (v == 0.0) {
+                rxFirstMatch("no (?:early )?(?:cancellation|termination|exit) fee|no fee", source)
+            } else {
+                rxFirstMatch("[^.\\n]*(?:cancel|exit|termination)[^.\\n]*?(?:₹|Rs\\.?\\s?)\\s?${amountPattern(v)}", source)
+            }
+        }
+        TermField.MINIMUM_COMMITMENT_MONTHS -> terms.minimumCommitmentMonths?.let { v ->
+            val n = amountPattern(v.toDouble())
+            rxFirstMatch(
+                "(?:commitment|minimum|contract|term)[^.\\n]{0,30}?$n[- ]months?|$n[- ]months?[^.\\n]{0,20}?(?:commitment|minimum|contract|term)",
+                source
+            )
+        }
+        TermField.CURRENCY, TermField.INTRO_MONTHS, TermField.AUTO_RENEWS -> null
+    }
+
+    private fun rxFirstMatch(pattern: String, text: String): String? =
+        Regex(pattern, RegexOption.IGNORE_CASE).find(text)?.value
+
+    private fun rxGroups(pattern: String, text: String): List<String>? =
+        Regex(pattern, RegexOption.IGNORE_CASE).find(text)?.groupValues
+
+    private fun rxTest(pattern: String, text: String): Boolean =
+        Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(text)
+}
