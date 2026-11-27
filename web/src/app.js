@@ -3,6 +3,7 @@ import { auditPdf, extractTerms, prepareDevice } from "./ai.js";
 import { breakdownText, commitmentCost, formatINR, matchEvidence } from "./finance.js";
 import { cloudAllowed, revokeCloud } from "./consent.js";
 import { dateBefore, displayDate, getCommitments, saveCommitments } from "./commitments.js";
+import { initMeya, renderMeya } from "./meya.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -20,37 +21,65 @@ const FIELD_LABELS = {
   auto_renews: "Renews automatically?",
 };
 
-// Session state: the last extraction, so later screens can use it.
-const state = { text: "", imageFile: null, terms: null, source: null, ms: 0, edited: false, cloud: null, commitmentId: null };
+// Which bottom/side tab each view belongs to. Welcome has no tab.
+const NAV_OF = {
+  home: "home", truecostHome: "home", scan: "home", scanning: "home", confirm: "home", needs: "home", reveal: "home",
+  evidence: "home", audit: "home", fallback: "home", deepAudit: "home", deepAuditResults: "home",
+  activity: "activity", addExpense: "activity", insights: "activity", askMeya: "home",
+  commitments: "subs", commitmentDetail: "subs",
+  settings: "settings",
+};
+const NAV_TARGET = { home: "home", activity: "activity", subs: "commitments", settings: "settings" };
+const VIEWS = ["welcome", ...Object.keys(NAV_OF)];
 
-// ---- Views ----------------------------------------------------------------
-function show(name) {
+// Session state: the last extraction, so later screens can use it.
+const state = { text: "", imageFile: null, terms: null, source: null, ms: 0, edited: false, cloud: null, commitmentId: null, deepFile: null };
+
+// ---- Views and routing -----------------------------------------------------
+function show(name, { fromHash = false } = {}) {
+  if (!VIEWS.includes(name)) name = "home";
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.dataset.view === name));
+  document.body.classList.toggle("bare", name === "welcome");
+  const tab = NAV_OF[name];
+  document.querySelectorAll("[data-nav]").forEach((b) => {
+    const on = b.dataset.nav === tab;
+    b.classList.toggle("on", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
+  if (!fromHash && location.hash !== `#${name}`) history.pushState(null, "", `#${name}`);
+  if (name === "commitments") renderCommitments();
+  if (name === "deepAudit") prepareDeepAudit();
+  renderMeya(name);
   window.scrollTo({ top: 0 });
 }
+window.addEventListener("hashchange", () => show(location.hash.slice(1) || "home", { fromHash: true }));
+
 document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => show(b.dataset.go)));
+document.querySelectorAll("[data-nav]").forEach((b) => b.addEventListener("click", () => show(NAV_TARGET[b.dataset.nav])));
 
 function refreshConsent() {
   const on = cloudAllowed();
   $("fallbackState").textContent = on ? "Cloud: on" : "Cloud: off";
   $("fallbackState").className = "pill" + (on ? " on" : "");
+  $("cloudHint").textContent = on ? "on" : "off";
   $("revoke").hidden = !on;
 }
 $("revoke").addEventListener("click", () => {
   revokeCloud();
   refreshConsent();
-  $("status").textContent = "Cloud is off. Scans stay on this device.";
+  renderMeya("settings");
 });
 $("sample").addEventListener("click", () => { $("offer").value = sample.text; });
+$("commitmentBack").addEventListener("click", () => show("commitments"));
 
-// Welcome shows once; after that the app opens on the scan screen.
-show(localStorage.getItem("truecost.welcomed") ? "scan" : "welcome");
-document.querySelector('[data-view="welcome"] [data-go="scan"]').addEventListener("click", () => {
-  localStorage.setItem("truecost.welcomed", "1");
-});
+initMeya({ onConsentChange: refreshConsent });
 refreshConsent();
+document.querySelector('[data-view="welcome"] [data-go="home"]').addEventListener("click", () => {
+  localStorage.setItem("meya.welcomed", "1");
+});
+document.querySelectorAll("[data-nav]").forEach((b) => b.addEventListener("click", () => localStorage.setItem("meya.welcomed", "1")));
 
-// ---- Scan -> scanning -> confirm -------------------------------------------
+// ---- Scan -> reading -> confirm -------------------------------------------
 const mode = () => (cloudAllowed() ? "smart" : "private");
 
 function setStep(id) {
@@ -182,7 +211,25 @@ $("showCost").addEventListener("click", () => {
   state.edited = EXPECTED.some((f) => edited[f] !== state.terms[f]);
   state.terms = edited;
   renderReveal();
-  show("reveal");
+  const c = commitmentCost(state.terms);
+  // Never show a total that guesses: missing inputs go to the Needs your input screen first.
+  if (c.total == null || c.taxUnknown) {
+    renderNeeds(c);
+    show("needs");
+  } else {
+    show("reveal");
+  }
+});
+
+// ---- Needs your input ------------------------------------------------------
+function renderNeeds(c) {
+  const missing = c.total == null ? c.missing : ["tax rate"];
+  $("needsList").innerHTML = missing.map((m) => `<div class="minirow"><span><b>${esc(m)}</b><br><small class="muted">Not stated in the offer</small></span><span class="q">Needs input</span></div>`).join("")
+    || '<p class="muted">Nothing missing.</p>';
+}
+$("needsFix").addEventListener("click", () => {
+  buildFields();
+  show("confirm");
 });
 
 // ---- Reveal ----------------------------------------------------------------
@@ -206,9 +253,31 @@ function renderReveal() {
   $("fee").textContent = c.conditionalFee ? `⚠ Plus ${formatINR(c.conditionalFee)} if you cancel early (not included above).` : "";
   $("edited").textContent = state.edited ? "You changed some details. The cost uses your numbers." : "";
   $("toAudit").hidden = !cloudAllowed();
-  $("toDeepAudit").hidden = false;
+  $("saveStatus").textContent = "";
   renderEvidence();
 }
+
+// Save a scanned offer as a commitment (feeds Subscriptions). Only when the total is known.
+$("saveCommitment").addEventListener("click", () => {
+  const t = state.terms;
+  const c = commitmentCost(t);
+  if (c.total == null || c.taxUnknown) {
+    $("saveStatus").textContent = "Add the missing details before saving this commitment.";
+    return;
+  }
+  const rows = getCommitments();
+  const monthlyPaise = t.billing_period === "monthly" ? Math.round(t.advertised_price * 100) : Math.round(c.total / Math.max(1, c.months ?? 1));
+  const today = new Date().toISOString().slice(0, 10);
+  rows.push({
+    id: `scan-${Date.now()}`, name: `Scanned offer · ${today}`, category: "Scanned", status: "Active",
+    monthlyPaise, nextPayment: null, paymentLabel: t.billing_period === "monthly" ? "Monthly" : "Scanned offer",
+    cancelBy: null, paymentTerms: `${formatINR(Math.round((t.advertised_price ?? 0) * 100))} ${t.billing_period ?? ""}`.trim(),
+    paidPaise: 0, totalPaise: c.total,
+    evidence: (t.evidence ?? []).map((e) => ({ title: FIELD_LABELS[e.field] ?? e.field, quote: e.quote, page: null })),
+  });
+  saveCommitments(rows);
+  $("saveStatus").innerHTML = 'Saved to Subscriptions. <a href="#commitments">View it</a>';
+});
 
 // ---- Evidence --------------------------------------------------------------
 function renderEvidence() {
@@ -265,17 +334,17 @@ function renderDeepAudit(findings, filename, sampleMode = false, ms = null) {
   $("deepAuditResults").innerHTML = findings.length
     ? findings.map((f) => `<article class="evrow"><div><b>${esc(f.title)}</b><q>“${esc(f.quote)}”</q></div><span class="page-tag">Page ${f.page}</span></article>`).join("")
     : '<p class="muted">No additional terms were found in this PDF. Check the original document before relying on that result.</p>';
+  show("deepAuditResults");
 }
 
-$("toDeepAudit").addEventListener("click", () => {
+function prepareDeepAudit() {
   $("deepAuditFile").value = "";
   $("deepAuditStatus").innerHTML = cloudAllowed()
     ? "Choose a PDF terms document to send for cloud analysis."
     : 'Cloud is off. <a href="/terms.html">Review and turn on cloud</a> to enable PDF audits.';
   $("deepAuditResults").innerHTML = "";
-  show("deepAudit");
-});
-$("openDeepAudit").addEventListener("click", () => $("toDeepAudit").click());
+}
+$("toDeepAudit").addEventListener("click", () => show("deepAudit"));
 $("deepAuditSample").addEventListener("click", () => {
   renderDeepAudit(FITZONE_FINDINGS, "FitZone_Terms.pdf", true);
 });
@@ -295,11 +364,9 @@ $("deepAuditRun").addEventListener("click", async () => {
   }
   $("deepAuditRun").disabled = true;
   $("deepAuditStatus").textContent = "Sending the PDF to cloud AI and checking its terms…";
-  $("deepAuditResults").innerHTML = "";
   try {
     const { findings, ms } = await auditPdf(file);
     renderDeepAudit(findings, file.name, false, ms);
-    $("deepAuditStatus").textContent = "Review each quote and page in the original PDF.";
   } catch (e) {
     const message = !navigator.onLine ? "Network unavailable. Reconnect and try the audit again." : e.message;
     $("deepAuditStatus").textContent = `PDF audit failed: ${message}`;
@@ -308,9 +375,10 @@ $("deepAuditRun").addEventListener("click", async () => {
   }
 });
 
-// ---- Sample commitments and in-app reminders -------------------------------
+// ---- Subscriptions and in-app reminders ------------------------------------
 let commitments = getCommitments();
 function renderCommitments() {
+  commitments = getCommitments();
   const monthly = commitments.reduce((sum, row) => sum + (Number(row.monthlyPaise) || 0), 0);
   const ordered = [...commitments].sort((a, b) => (a.nextPayment || "9999").localeCompare(b.nextPayment || "9999"));
   const cancelSoon = ordered.filter((row) => {
@@ -319,7 +387,7 @@ function renderCommitments() {
     return days >= 0 && days <= 14;
   }).length;
   $("commitmentTotals").innerHTML = `<p class="muted">Estimated monthly cost</p><div class="big">${formatINR(monthly)}</div><p class="muted">${formatINR(monthly * 12)} / year · ${commitments.length} active commitments</p><p class="warn">${cancelSoon ? `${cancelSoon} cancel-by date${cancelSoon === 1 ? "" : "s"} within 14 days` : "No cancel-by dates within 14 days"}</p>`;
-  $("commitmentList").innerHTML = ordered.map((row) => `<button class="commitment-card" data-commit-id="${esc(row.id)}"><span><b>${esc(row.name)}</b><small>${esc(row.category)} · ${esc(row.paymentLabel)} · ${displayDate(row.nextPayment)}</small><small class="${row.cancelBy ? "warn" : "muted"}">${row.cancelBy ? `Cancel by ${displayDate(row.cancelBy)}` : "No cancel-by date in sample"}</small></span><strong>${formatINR(row.monthlyPaise)}<small>/ month</small></strong></button>`).join("");
+  $("commitmentList").innerHTML = ordered.map((row) => `<button class="commitment-card" data-commit-id="${esc(row.id)}"><span><b>${esc(row.name)}</b><small>${esc(row.category)} · ${esc(row.paymentLabel)} · ${displayDate(row.nextPayment)}</small><small class="${row.cancelBy ? "warn" : "muted"}">${row.cancelBy ? `Cancel by ${displayDate(row.cancelBy)}` : "No cancel-by date"}</small></span><strong>${formatINR(row.monthlyPaise)}<small>/ month</small></strong></button>`).join("");
 }
 
 function renderCommitmentDetail(id) {
@@ -332,9 +400,9 @@ function renderCommitmentDetail(id) {
   $("commitmentNextMeta").textContent = `${displayDate(row.nextPayment)} · ${row.paymentTerms}`;
   $("commitmentCancel").innerHTML = row.cancelBy
     ? `<b>Cancel by ${displayDate(row.cancelBy)}</b><p class="muted">Use this date to avoid the next renewal. Confirm the deadline in your original terms.</p>`
-    : '<b>No cancel-by date in this sample</b><p class="muted">Check the original agreement for cancellation conditions.</p>';
+    : '<b>No cancel-by date</b><p class="muted">Check the original agreement for cancellation conditions.</p>';
   $("commitmentPaid").textContent = `${formatINR(row.paidPaise)} of ${formatINR(row.totalPaise)}`;
-  $("commitmentEvidence").innerHTML = row.evidence.map((e) => `<article class="evrow"><div><b>${esc(e.title)}</b><q>“${esc(e.quote)}”</q></div><span class="page-tag">Page ${e.page}</span></article>`).join("");
+  $("commitmentEvidence").innerHTML = row.evidence.map((e) => `<article class="evrow"><div><b>${esc(e.title)}</b><q>“${esc(e.quote)}”</q></div>${e.page ? `<span class="page-tag">Page ${e.page}</span>` : ""}</article>`).join("");
   const reminder = row.reminderDate || "";
   const input = $("reminderDate");
   input.value = reminder;
@@ -360,15 +428,10 @@ $("reminderSave").addEventListener("click", () => {
   saveCommitments(commitments);
   $("reminderStatus").textContent = date ? `In-app reminder date saved: ${displayDate(date)}` : "Reminder cleared.";
 });
-$("openCommitments").addEventListener("click", () => {
-  commitments = getCommitments();
-  renderCommitments();
-  show("commitments");
-});
-$("commitmentBack").addEventListener("click", () => {
-  renderCommitments();
-  show("commitments");
-});
-renderCommitments();
 
-// Start on the right screen when the page opens.
+// First launch shows Welcome once. After that the hash picks the screen, default Home.
+// Runs last so every module-level binding above is initialised before the first render.
+const hashView = location.hash.slice(1);
+const welcomed = localStorage.getItem("meya.welcomed") || localStorage.getItem("truecost.welcomed");
+if (hashView && VIEWS.includes(hashView)) show(hashView, { fromHash: true });
+else show(welcomed ? "home" : "welcome", { fromHash: true });

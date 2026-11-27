@@ -3,11 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TrueCost · The real price is in the fine print</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<title>Meya · Your money, made clearer</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@600&family=Fredoka:wght@500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/src/theme.css">
   <style>
-  .flow{max-width:760px;margin:0 auto;padding:40px 0}
   .view{display:none}
   .view.on{display:block}
   .field{display:grid;grid-template-columns:1fr 150px;gap:12px;align-items:center;background:var(--char2);border-radius:18px;padding:12px 16px;margin-top:10px}
@@ -28,7 +27,6 @@
   table.cmp{width:100%;border-collapse:collapse;font-size:14px}
   table.cmp th,table.cmp td{text-align:left;padding:10px;border-bottom:1px solid var(--char2)}
   table.cmp th{color:var(--lime);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
-  .flow{width:min(760px,calc(100% - 36px))}
   .page-tag{align-self:start;white-space:nowrap;border-radius:999px;background:rgba(107,230,91,.12);color:var(--lime);font-size:12px;font-weight:600;padding:6px 10px}
   .commitment-card{display:flex;width:100%;justify-content:space-between;align-items:center;gap:14px;text-align:left;border:1px solid var(--char2);border-radius:18px;background:var(--char2);color:var(--white);padding:16px;margin-top:10px;font:inherit;cursor:pointer}
   .commitment-card:hover,.commitment-card:focus-visible{border-color:var(--lime)}
@@ -40,53 +38,162 @@
   .mode-choice.selected{border-color:var(--lime)}
   .mode-choice small{display:block;color:var(--grey);margin-top:4px}
   .view input[type=date]{max-width:100%;border:0;border-radius:12px;background:var(--char2);color:var(--white);font:inherit;padding:12px}
-  @media(max-width:520px){.flow{padding:24px 0}.card{padding:20px;border-radius:22px}.evrow{grid-template-columns:1fr}.page-tag{justify-self:start}.commitment-card{padding:13px}.big{font-size:42px}}
+  .lbl{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--grey)}
+  .tile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+  .tile{display:block;width:100%;text-align:left;border:0;border-radius:22px;background:var(--char2);color:var(--white);padding:18px;font:inherit;cursor:pointer}
+  .tile.lime{background:var(--lime);color:var(--black)}
+  .tile b{display:block;font-size:16px;margin:8px 0 2px}
+  .tile span{font-size:13px;color:var(--grey)}
+  .tile.lime span{color:#2c4b2d}
+  .spark{display:block;width:100%;height:70px;margin-top:8px}
+  .bar{height:8px;background:var(--char2);border-radius:20px;margin:8px 0 14px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--lime);border-radius:20px}
+  .minirow{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--char2)}
+  .minirow:last-child{border-bottom:0}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .chip{border:1px solid #3b4d3e;background:var(--black);color:var(--white);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}
+  .answer{background:var(--char2);border-radius:22px;padding:20px;margin-top:16px}
+  .answer big{font-family:"Space Grotesk",Inter,sans-serif;font-size:24px;display:block;margin:6px 0}
+  .sample-note{color:var(--amber);font-size:12px}
+  .shell{min-height:100vh}
+  .side{display:none}
+  .tabbar{display:none}
+  .content{width:min(980px,calc(100% - 36px));margin:0 auto;padding:28px 0 60px}
+  body.bare .side,body.bare .tabbar{display:none!important}
+  body.bare .content{width:min(760px,calc(100% - 36px));padding-top:40px}
+  .meya-brand{font-family:Fredoka,Inter,sans-serif;font-size:28px;letter-spacing:-1px;color:var(--white)}
+  .meya-brand i{font-style:normal;color:var(--lime);margin-right:6px}
+  .side nav{display:grid;gap:6px;margin-top:26px}
+  .side nav button,.tabbar button{background:none;border:0;color:var(--grey);text-align:left;font:inherit;font-size:15px;padding:11px 14px;border-radius:14px;cursor:pointer}
+  .side nav button.on{color:var(--black);background:var(--lime);font-weight:700}
+  .side .sidefoot{margin-top:auto;font-size:13px;color:var(--grey);display:grid;gap:8px}
+  @media(min-width:900px){
+    .shell{display:grid;grid-template-columns:230px 1fr}
+    .side{display:flex;flex-direction:column;gap:8px;position:sticky;top:0;height:100vh;padding:26px 18px;background:#0c0d0e;border-right:1px solid var(--char2)}
+    .content{margin:0;width:auto;max-width:980px;padding:36px 40px 60px}
+    body.bare .content{max-width:760px;margin:0 auto;padding:40px 20px}
+    body.bare .shell{display:block}
+  }
+  @media(max-width:899px){
+    .content{padding-bottom:110px}
+    .tabbar{display:flex;justify-content:space-around;position:fixed;left:0;right:0;bottom:0;background:#0c0d0e;border-top:1px solid var(--char2);padding:10px 8px 18px;z-index:5}
+    .tabbar button{display:grid;justify-items:center;gap:4px;font-size:12px;padding:6px 10px}
+    .tabbar button.on{color:var(--white)}
+    .tabbar button.on::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--lime)}
+    .tile-grid{grid-template-columns:1fr 1fr}
+  }
+  @media(max-width:520px){.field{grid-template-columns:1fr}.evrow{grid-template-columns:1fr}.commitment-card{padding:13px}.big{font-size:42px}.page-tag{justify-self:start}}
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap top">
-    <a class="brand" href="/">True<span>Cost</span></a>
-    <nav><button class="linkbtn" id="openDeepAudit" type="button">Deep audit</button><button class="linkbtn" id="openCommitments" type="button">My commitments</button><a href="/terms.html">Terms</a><a href="/settings.html">Privacy</a></nav>
+<div class="shell">
+<aside class="side" aria-label="Meya">
+  <a class="meya-brand" href="#home" style="text-decoration:none"><i>✦</i>meya</a>
+  <nav aria-label="Main">
+    <button type="button" data-nav="home">Home</button>
+    <button type="button" data-nav="activity">Activity</button>
+    <button type="button" data-nav="subs">Subscriptions</button>
+    <button type="button" data-nav="settings">Settings</button>
+  </nav>
+  <div class="sidefoot">
+    <span id="fallbackState" class="pill">Cloud: off</span>
+    <button class="linkbtn" id="revoke" type="button" hidden>Turn off cloud</button>
+    <a href="/terms.html">Terms</a>
   </div>
-</header>
+</aside>
 
-<main class="flow">
+<div class="content-wrap" style="min-width:0">
+<main class="content">
 
-  <!-- 1. Welcome -->
+  <!-- Welcome (first launch only) -->
   <section class="view" data-view="welcome">
-    <p class="eyebrow">Before you pay</p>
-    <h1 style="margin:14px 0 16px">The real price is in the fine print.</h1>
-    <p class="lede">Paste an offer or add a screenshot. TrueCost works out what you commit to, and shows the words each number came from.</p>
+    <p class="eyebrow">✦ Meya · Concept v3</p>
+    <h1 style="margin:14px 0 16px">Your money. Made clearer.</h1>
+    <p class="lede">Check the real price of an offer before you pay, keep track of what you have signed up for, and see where your money goes. Meya reads in Chrome where it can.</p>
     <div class="steps" style="padding:28px 0 0">
-      <div class="card"><b>1 · Paste or photograph</b><p class="muted">The offer text or screenshot.</p></div>
-      <div class="card"><b>2 · Check the terms</b><p class="muted">Confirm the price, commitment, tax, and fees.</p></div>
-      <div class="card"><b>3 · See the real cost</b><p class="muted">Every figure shows the words it came from.</p></div>
+      <div class="card"><b>1 · Check before you pay</b><p class="muted">Paste an offer or add a screenshot. TrueCost works out the commitment.</p></div>
+      <div class="card"><b>2 · Track what renews</b><p class="muted">Saved offers become subscriptions with cancel-by dates.</p></div>
+      <div class="card"><b>3 · Log and understand</b><p class="muted">Add expenses in a sentence. Insights add up your saved entries.</p></div>
     </div>
-    <div class="nav-row"><button class="btn" data-go="scan" style="width:auto;padding:16px 30px">Get started</button></div>
+    <div class="nav-row"><button class="btn" data-go="home" style="width:auto;padding:16px 30px">Get started</button></div>
   </section>
 
-  <!-- 2. Scan -->
+  <!-- Home -->
+  <section class="view" data-view="home">
+    <p class="eyebrow">Good morning</p>
+    <h1 style="margin:10px 0 0;font-size:clamp(32px,4vw,44px)">What do you want to do?</h1>
+    <div class="grid2" style="margin-top:22px;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr)">
+      <div class="card">
+        <div class="lbl">Last four weeks · sample</div>
+        <div class="big" id="homeTotal">₹0.00</div>
+        <p class="muted" id="homeDelta"></p>
+        <svg class="spark" id="homeSpark" viewBox="0 0 300 70" preserveAspectRatio="none" aria-label="Four-week spending trend"></svg>
+        <p class="muted" id="homeCount" style="margin-top:6px"></p>
+      </div>
+      <div class="card">
+        <div class="lbl">Last check · FitZone Gym</div>
+        <div class="big" style="font-size:30px">₹14,145.84</div>
+        <p class="muted"><s>₹999/month</s> · 12 months + 18% GST</p>
+        <p class="warn">⚠ Plus ₹2,000 if you cancel early</p>
+      </div>
+    </div>
+    <div class="tile-grid">
+      <button class="tile lime" data-go="truecostHome" type="button"><div style="font-size:22px">⌗</div><b>TrueCost</b><span>Check before paying</span></button>
+      <button class="tile" data-go="addExpense" type="button"><div style="font-size:22px">◉</div><b>Add expense</b><span>Type or speak</span></button>
+      <button class="tile" data-go="commitments" type="button"><div style="font-size:22px">▦</div><b>Subscriptions</b><span>Recurring payments</span></button>
+      <button class="tile" data-go="insights" type="button"><div style="font-size:22px">▥</div><b>Insights</b><span>Spot a pattern</span></button>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <b>✦ Ask Meya</b>
+      <form id="homeAskForm" class="nav-row" style="margin-top:12px">
+        <input id="homeAsk" aria-label="Ask Meya" placeholder="How much did I spend on groceries?" style="flex:1;min-width:200px;background:var(--black);color:var(--white);border:0;border-radius:999px;padding:14px 18px;font:inherit">
+        <button class="btn" type="submit" style="width:auto">Ask</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- TrueCost home -->
+  <section class="view" data-view="truecostHome">
+    <p class="eyebrow">TrueCost · on device</p>
+    <h1 style="margin:12px 0 10px;font-size:clamp(30px,4vw,42px)">Know the real price before you pay.</h1>
+    <div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+      <div class="card">
+        <div class="lbl">Last reveal · FitZone Gym · sample</div>
+        <div class="big">₹14,145.84</div>
+        <p class="muted">₹999/month · 12-month commitment · 3 conditions</p>
+        <div class="nav-row"><button class="btn" data-go="scan" type="button" style="width:auto">+ Scan offer</button></div>
+        <div class="nav-row"><button class="btn ghost" data-go="deepAudit" type="button" style="width:auto">Audit a contract PDF</button></div>
+      </div>
+      <div class="card">
+        <div class="lbl">Recently scanned · sample</div>
+        <div class="minirow"><span><b>FitZone Gym</b><br><small class="muted">Advertised ₹999/month</small></span><b>₹14,145.84</b></div>
+        <div class="minirow"><span><b>StreamPlus</b><br><small class="muted">Advertised ₹1,499/year</small></span><b>₹1,798.80</b></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. Scan -->
   <section class="view" data-view="scan">
     <div class="card">
-      <h2>Paste the offer</h2>
+      <h2>Scan an offer</h2>
+      <p class="muted" style="margin-top:8px">Paste the offer text, or add a screenshot.</p>
       <label for="offer" class="muted" style="display:block;margin-top:14px">Offer text</label>
       <textarea id="offer" placeholder="Paste the offer text here…"></textarea>
       <input id="img" type="file" accept="image/png,image/jpeg" aria-label="Screenshot (optional)">
-      <p class="hint" style="margin-top:10px"><button class="linkbtn" id="sample">Try a sample gym offer</button></p>
+      <p class="hint" style="margin-top:10px"><button class="linkbtn" id="sample" type="button">Try a sample gym offer</button></p>
       <div class="status">
-        <span id="fallbackState" class="pill">Cloud: off</span>
+        <span class="muted">Cloud: <span id="cloudHint">off</span></span>
         <a href="/terms.html">Review terms</a>
       </div>
       <div class="nav-row">
-        <button class="btn" id="run">Read the fine print</button>
-        <button class="btn ghost" id="prep" style="width:auto">Prepare model</button>
+        <button class="btn" id="run" type="button">Read the fine print</button>
+        <button class="btn ghost" id="prep" type="button" style="width:auto">Prepare model</button>
       </div>
       <p class="hint" id="status" role="status" style="margin-top:12px"></p>
     </div>
   </section>
 
-  <!-- 3. Scanning -->
+  <!-- 2. Reading -->
   <section class="view" data-view="scanning">
     <div class="card">
       <h2>Reading the fine print…</h2>
@@ -100,20 +207,33 @@
     </div>
   </section>
 
-  <!-- 4. Confirm details -->
+  <!-- 3. Confirm details -->
   <section class="view" data-view="confirm">
     <div class="card">
       <h2>Check the details</h2>
       <p class="muted" style="margin-top:8px">We found these terms. Correct anything that's wrong before we work out the real cost. Blank means not stated.</p>
       <div id="fields"></div>
       <div class="nav-row">
-        <button class="btn" id="showCost">Show the real cost</button>
-        <button class="btn ghost" data-go="scan" style="width:auto">Back</button>
+        <button class="btn" id="showCost" type="button">Show the real cost</button>
+        <button class="btn ghost" data-go="scan" type="button" style="width:auto">Back</button>
       </div>
     </div>
   </section>
 
-  <!-- 5. Reveal -->
+  <!-- 4. Needs your input -->
+  <section class="view" data-view="needs">
+    <div class="card">
+      <div class="between"><h2>Needs your input</h2><span class="chip">No total yet</span></div>
+      <p class="muted" style="margin-top:10px">Meya won't guess. These terms are not stated in the offer, so the real cost stays unknown until you fill them in.</p>
+      <div id="needsList" style="margin-top:14px"></div>
+      <div class="nav-row">
+        <button class="btn" id="needsFix" type="button" style="width:auto">Add the missing details</button>
+        <button class="btn ghost" data-go="evidence" type="button" style="width:auto">See the evidence</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Real cost -->
   <section class="view" data-view="reveal">
     <div class="card">
       <div class="between">
@@ -126,11 +246,13 @@
       <p class="warn" id="fee"></p>
       <p class="muted" id="edited" style="margin-top:10px"></p>
       <div class="nav-row">
-        <button class="btn ghost" data-go="evidence" style="width:auto">See the evidence</button>
-        <button class="btn ghost" id="toDeepAudit" style="width:auto" hidden>Deep audit · PDF</button>
-        <button class="btn ghost" id="toAudit" style="width:auto" hidden>Check again in cloud</button>
-        <button class="btn ghost" data-go="scan" style="width:auto">Scan another</button>
+        <button class="btn ghost" data-go="evidence" type="button" style="width:auto">See the evidence</button>
+        <button class="btn ghost" id="toDeepAudit" type="button" style="width:auto">Deep audit · PDF</button>
+        <button class="btn ghost" id="toAudit" type="button" style="width:auto" hidden>Check again in cloud</button>
+        <button class="btn" id="saveCommitment" type="button" style="width:auto">Save as commitment</button>
+        <button class="btn ghost" data-go="scan" type="button" style="width:auto">Scan another</button>
       </div>
+      <p class="muted" id="saveStatus" role="status" style="margin-top:10px"></p>
     </div>
   </section>
 
@@ -141,21 +263,21 @@
       <p class="muted" style="margin-top:8px">Each figure, and the words it came from.</p>
       <div id="evidence"></div>
       <details><summary>Raw extraction (JSON)</summary><pre id="raw" style="background:var(--black);border-radius:16px;padding:14px;overflow:auto;font-size:13px"></pre></details>
-      <div class="nav-row"><button class="btn ghost" data-go="reveal" style="width:auto">Back to the cost</button></div>
+      <div class="nav-row"><button class="btn ghost" data-go="reveal" type="button" style="width:auto">Back to the cost</button></div>
     </div>
   </section>
 
-  <!-- 7. Audit results (cloud check) -->
+  <!-- 7. Cloud check -->
   <section class="view" data-view="audit">
     <div class="card">
       <h2>Cloud check</h2>
       <p class="muted" style="margin-top:8px" id="auditIntro">Running the same offer through cloud AI.</p>
       <div id="auditBody" style="margin-top:16px"></div>
-      <div class="nav-row"><button class="btn ghost" data-go="reveal" style="width:auto">Back to the cost</button></div>
+      <div class="nav-row"><button class="btn ghost" data-go="reveal" type="button" style="width:auto">Back to the cost</button></div>
     </div>
   </section>
 
-  <!-- 8. No on-device AI (fallback) -->
+  <!-- 8. No on-device AI -->
   <section class="view" data-view="fallback">
     <div class="card">
       <h2 id="fallbackTitle">Choose a scan mode</h2>
@@ -163,41 +285,48 @@
       <button class="mode-choice" id="fallbackSmart" type="button"><b>Smart scan</b><small>On-device first, with cloud fallback when consent is on.</small></button>
       <button class="mode-choice" id="fallbackPrivate" type="button"><b>Private scan only</b><small>Nothing leaves this device; requires a supported model.</small></button>
       <p class="muted" id="fallbackMessage" role="status" style="margin-top:14px"></p>
-      <div class="nav-row"><button class="btn" id="fallbackContinue" style="width:auto">Continue</button><button class="btn ghost" data-go="scan" style="width:auto">Back</button></div>
+      <div class="nav-row"><button class="btn" id="fallbackContinue" type="button" style="width:auto">Continue</button><button class="btn ghost" data-go="scan" type="button" style="width:auto">Back</button></div>
     </div>
   </section>
 
-  <!-- 9. Deep audit -->
+  <!-- 9. Deep audit · choose PDF -->
   <section class="view" data-view="deepAudit">
     <div class="card">
       <div class="between"><h2>Deep audit</h2><span class="badge in_cloud">☁ Cloud</span></div>
-      <p class="muted" style="margin-top:10px">Choose a terms PDF to find renewal conditions, added fees, deadlines, and restrictions. The PDF is sent to cloud AI under your existing cloud consent.</p>
+      <p class="muted" style="margin-top:10px">Check the full contract for terms the ad left out. The PDF is sent to cloud AI under your existing cloud consent. Nothing is read until you press Send.</p>
       <label for="deepAuditFile" class="muted" style="display:block;margin-top:18px">Terms PDF</label>
       <input id="deepAuditFile" type="file" accept="application/pdf,.pdf" aria-label="Terms PDF">
       <p class="hint" style="margin-top:8px">PDF only · up to 14 MB · Network connection required.</p>
-      <div class="nav-row"><button class="btn" id="deepAuditRun" style="width:auto">Send PDF for audit</button><button class="btn ghost" id="deepAuditSample" style="width:auto">View FitZone sample</button><button class="btn ghost" data-go="reveal" style="width:auto">Back</button></div>
+      <div class="nav-row"><button class="btn" id="deepAuditRun" type="button" style="width:auto">Send PDF for audit</button><button class="btn ghost" id="deepAuditSample" type="button" style="width:auto">View FitZone sample</button><button class="btn ghost" data-go="truecostHome" type="button" style="width:auto">Back</button></div>
       <p class="muted" id="deepAuditStatus" role="status" style="margin-top:14px"></p>
-      <p class="muted" id="deepAuditIntro" style="margin-top:14px"></p>
-      <div id="deepAuditResults" style="margin-top:8px"></div>
-      <p class="hint" style="margin-top:16px">AI findings can miss terms. Check each quote and page in the original agreement.</p>
     </div>
   </section>
 
-  <!-- 10. My commitments -->
+  <!-- 10. Deep audit · results -->
+  <section class="view" data-view="deepAuditResults">
+    <div class="card">
+      <div class="between"><h2 id="auditHeading">Deep audit results</h2><span class="badge in_cloud">☁ Cloud</span></div>
+      <p class="muted" id="deepAuditIntro" style="margin-top:10px"></p>
+      <div id="deepAuditResults" style="margin-top:8px"></div>
+      <p class="hint" style="margin-top:16px">AI findings can miss terms. Check each quote and page in the original agreement.</p>
+      <div class="nav-row"><button class="btn ghost" data-go="deepAudit" type="button" style="width:auto">Audit another PDF</button><button class="btn ghost" data-go="commitments" type="button" style="width:auto">Subscriptions</button></div>
+    </div>
+  </section>
+
+  <!-- 11. Subscriptions -->
   <section class="view" data-view="commitments">
     <div class="card">
-      <div class="between"><div><h2>My commitments</h2><p class="muted" style="margin-top:4px">Sample commitments stored in this browser</p></div><button class="btn ghost" data-go="scan" style="width:auto;padding:10px 16px">Scan</button></div>
+      <div class="between"><div><h2>Know what renews, and when.</h2><p class="muted" style="margin-top:4px">Saved commitments · stored in this browser</p></div><button class="btn ghost" data-go="scan" type="button" style="width:auto;padding:10px 16px">Scan</button></div>
       <div id="commitmentTotals" style="margin-top:22px"></div>
       <div class="between" style="margin-top:24px"><h2 style="font-size:18px">Upcoming payments</h2><span class="muted">Select a commitment for details</span></div>
       <div id="commitmentList" style="margin-top:8px"></div>
-      <div class="nav-row"><button class="btn ghost" data-go="scan" style="width:auto">Back to scan</button></div>
     </div>
   </section>
 
-  <!-- 11. Commitment detail -->
+  <!-- 12. Subscription detail -->
   <section class="view" data-view="commitmentDetail">
     <div class="card">
-      <div class="between"><button class="btn ghost" id="commitmentBack" type="button" style="width:auto;padding:10px 16px">← Commitments</button><span class="pill on">Active · sample</span></div>
+      <div class="between"><button class="btn ghost" id="commitmentBack" type="button" style="width:auto;padding:10px 16px">← Subscriptions</button><span class="pill on">Active</span></div>
       <div style="text-align:center;margin:24px 0"><h2 id="commitmentDetailName"></h2><p class="muted" id="commitmentDetailMeta" style="margin-top:6px"></p></div>
       <div class="card" style="text-align:center;background:var(--char2)"><p class="muted">Next payment</p><div class="big" id="commitmentNextAmount"></div><p class="muted" id="commitmentNextMeta"></p></div>
       <div class="card" id="commitmentCancel" style="margin-top:12px;background:rgba(242,184,75,.08)"></div>
@@ -208,21 +337,111 @@
         <h2 style="font-size:18px">In-app reminder</h2>
         <p class="muted" style="margin:6px 0 12px">Choose a date to show when you open this commitment. No notification is sent.</p>
         <label for="reminderDate" class="muted">Reminder date</label><br><input id="reminderDate" type="date">
-        <div class="nav-row"><button class="btn" id="reminderSave" style="width:auto">Save reminder</button></div>
+        <div class="nav-row"><button class="btn" id="reminderSave" type="button" style="width:auto">Save reminder</button></div>
         <p class="muted" id="reminderStatus" role="status" style="margin-top:10px"></p>
       </div>
-      <div class="nav-row"><button class="btn ghost" data-go="commitments" style="width:auto">Back to commitments</button></div>
+    </div>
+  </section>
+
+  <!-- 13. Add expense -->
+  <section class="view" data-view="addExpense">
+    <div class="card">
+      <h2>Add an expense</h2>
+      <p class="muted" style="margin-top:8px">Type it naturally. Review before saving.</p>
+      <label for="expenseText" class="lbl" style="display:block;margin-top:16px">Type it naturally</label>
+      <textarea id="expenseText" rows="2" placeholder="Spent ₹350 on vegetables today"></textarea>
+      <div class="nav-row"><button class="btn" id="expenseRead" type="button" style="width:auto">Read it</button><button class="btn ghost" data-go="activity" type="button" style="width:auto">Back</button></div>
+      <p class="hint" id="expenseStatus" role="status" style="margin-top:10px"></p>
+      <div id="expenseForm" hidden style="margin-top:16px">
+        <div class="grid2" style="grid-template-columns:1fr 1fr">
+          <div class="field" style="grid-template-columns:1fr"><label for="expAmount">Amount (₹)</label><input id="expAmount" type="number" min="0" step="0.01"></div>
+          <div class="field" style="grid-template-columns:1fr"><label for="expCategory">Category · suggested</label><select id="expCategory"></select></div>
+          <div class="field" style="grid-template-columns:1fr"><span class="lbl">Date · set by app</span><strong id="expDate"></strong></div>
+          <div class="field" style="grid-template-columns:1fr"><label for="expNote">Note</label><input id="expNote" type="text" maxlength="120"></div>
+        </div>
+        <p class="muted" id="expSource" style="margin-top:10px"></p>
+        <div class="nav-row"><button class="btn" id="expenseSave" type="button" style="width:auto">Confirm expense</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 14. Activity -->
+  <section class="view" data-view="activity">
+    <div class="card">
+      <div class="between"><div><div class="lbl">This week · sample</div><div class="big" id="weekTotal">₹0.00</div><p class="muted" id="weekCount"></p></div><button class="btn" data-go="addExpense" type="button" style="width:auto">+ Add expense</button></div>
+      <div id="activityList" style="margin-top:16px"></div>
+      <div class="nav-row"><button class="btn ghost" data-go="insights" type="button" style="width:auto">See insights</button><button class="btn ghost" data-go="askMeya" type="button" style="width:auto">Ask Meya</button></div>
+    </div>
+  </section>
+
+  <!-- 15. Insights -->
+  <section class="view" data-view="insights">
+    <div class="card">
+      <div class="lbl">Last four weeks · sample</div>
+      <div class="big" id="insTotal">₹0.00</div>
+      <p class="muted" id="insDelta"></p>
+      <svg class="spark" id="insChart" viewBox="0 0 320 110" preserveAspectRatio="none" aria-label="Weekly spending"></svg>
+      <div class="axis" style="display:flex;justify-content:space-between" id="insAxis"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2 style="font-size:18px">Where it went</h2>
+      <div id="insCategories" style="margin-top:10px"></div>
+      <p class="muted" style="margin-top:10px">Category totals are added up by app code from confirmed entries.</p>
+    </div>
+  </section>
+
+  <!-- 16. Ask Meya -->
+  <section class="view" data-view="askMeya">
+    <div class="card">
+      <h2>Ask Meya</h2>
+      <p class="muted" style="margin-top:8px">Answers come from a query over your saved entries.</p>
+      <form id="askForm" class="nav-row" style="margin-top:14px">
+        <input id="askInput" aria-label="Question" placeholder="How much did I spend on groceries?" style="flex:1;min-width:200px;background:var(--black);color:var(--white);border:0;border-radius:999px;padding:14px 18px;font:inherit">
+        <button class="btn" type="submit" style="width:auto">Ask</button>
+      </form>
+      <div class="chips">
+        <button class="chip" type="button" data-q="How much did I spend on groceries?">Groceries</button>
+        <button class="chip" type="button" data-q="How much did I spend this week?">This week</button>
+        <button class="chip" type="button" data-q="How much did I spend on transport?">Transport</button>
+      </div>
+      <div class="answer" id="askAnswer" hidden>
+        <div class="lbl">You asked</div>
+        <p id="askQ"></p>
+        <big id="askA"></big>
+        <div class="lbl" style="margin-top:14px">How this was worked out</div>
+        <p class="muted" id="askHow"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 17. Settings -->
+  <section class="view" data-view="settings">
+    <div class="card">
+      <h2>Settings</h2>
+      <div class="field" style="grid-template-columns:1fr auto;margin-top:16px">
+        <div><b>Cloud AI</b><p class="muted" id="cloudText" style="margin-top:4px"></p></div>
+        <span id="cloudPill" class="pill">Off</span>
+      </div>
+      <div class="nav-row"><a class="btn" href="/terms.html" id="cloudOn" style="width:auto">Review terms</a><button class="btn ghost" id="cloudOff" type="button" style="width:auto" hidden>Turn off cloud</button></div>
+      <p class="muted" style="margin-top:12px">Accepted terms version: <span id="ver">—</span> · <span id="when"></span></p>
+      <div class="field" style="grid-template-columns:1fr auto;margin-top:16px">
+        <div><b>On-device model</b><p class="muted" id="modelText" style="margin-top:4px">Checking whether this browser can run the model privately.</p></div>
+        <span id="modelPill" class="pill">Checking</span>
+      </div>
+      <div class="field" style="grid-template-columns:1fr;margin-top:16px"><b>What stays on this device</b><p class="muted" style="margin-top:4px">Offer text, expenses and screenshots stay in this browser in Private mode. Nothing is saved to an account.</p></div>
     </div>
   </section>
 
 </main>
+</div>
+</div>
 
-<footer>
-  <div class="wrap">
-    <span>TrueCost · #BuildHybridAI 2026</span>
-    <span><a href="/settings.html">Privacy</a> · <a href="/terms.html">Terms</a> · <a href="/testrun.html">Test run</a> · <a href="/test.html">Test page</a> · <button class="linkbtn" id="revoke" style="color:var(--grey)">Turn off cloud</button></span>
-  </div>
-</footer>
+<nav class="tabbar" aria-label="Main">
+  <button type="button" data-nav="home">⌂<span>Home</span></button>
+  <button type="button" data-nav="activity">◷<span>Activity</span></button>
+  <button type="button" data-nav="subs">↻<span>Subscriptions</span></button>
+  <button type="button" data-nav="settings">⚙<span>Settings</span></button>
+</nav>
 
 <script type="module" src="/src/app.js"></script>
 </body>

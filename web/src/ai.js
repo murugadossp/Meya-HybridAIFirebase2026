@@ -286,6 +286,33 @@ export async function auditPdf(file) {
   return { findings, ms: Math.round(performance.now() - started) };
 }
 
+const expenseSchema = {
+  type: "object",
+  properties: {
+    amount: { type: "number", minimum: 0 },
+    category: { type: "string", enum: ["Groceries", "Dining", "Transport", "Utilities", "Shopping", "Health", "Other"] },
+    note: { type: "string" },
+  },
+  required: ["amount", "category", "note"],
+};
+
+// Add expense: the model reads the amount and note on this device. Category is only a suggestion.
+// The date is set by the app, not the model. Callers fall back to rule-based parsing when this throws.
+export async function extractExpense(text) {
+  const prompt = `Read this one spending sentence. Return the amount in rupees as a number (no currency symbol), a category from the allowed list, and a short note. If no amount is stated, return 0. Sentence: """${text}"""`;
+  const result = await generateWithFallback("private", [prompt], () => {}, expenseSchema);
+  const raw = result.response.text().replace(/^```json\s*|\s*```$/g, "");
+  const parsed = JSON.parse(raw);
+  const rupees = Number(parsed.amount);
+  if (!Number.isFinite(rupees) || rupees <= 0) throw new Error("No amount found");
+  return {
+    amountPaise: Math.round(rupees * 100),
+    category: expenseSchema.properties.category.enum.includes(parsed.category) ? parsed.category : "Other",
+    note: String(parsed.note ?? "").slice(0, 120),
+    source: result.response.inferenceSource ?? "unknown",
+  };
+}
+
 async function fileToPart(file) {
   const data = await new Promise((resolve, reject) => {
     const r = new FileReader();
