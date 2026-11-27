@@ -38,6 +38,8 @@ The cloud path is built and stays off until this app's `GoogleService-Info.plist
 
 Cloud models and fallback match the web app (`CloudConfig.cloudModels`). Nothing is sent until the user approves a masked preview.
 
+Builds made with Xcode 27 use Firebase AI Logic's `GeminiLanguageModel` adapter on iOS 27 and later. The cloud path uses Apple's `LanguageModelSession` and the same structured offer result as the on-device path. Older iOS versions and builds made with Xcode 26 use Firebase AI Logic's `GenerativeModel` cloud API. TrueCost chooses the route and asks for approval before a cloud request.
+
 ## Not built yet
 
 - Cloud calls have not been run against the live project (needs the steps above).

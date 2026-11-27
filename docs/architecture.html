@@ -1,0 +1,894 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>TrueCost Architecture</title>
+  <style>
+    :root {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #f7f8f7;
+      background: #0b0c0c;
+      --muted: #b8bfbb;
+      --line: #363c38;
+      --device: #6be65b;
+      --cloud: #f2b84b;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    h1, h2, h3, p, ul { margin: 0; }
+    a, button { color: inherit; font: inherit; }
+    a:focus-visible, button:focus-visible { outline: 2px solid var(--device); outline-offset: 4px; }
+
+    .deck {
+      min-height: 100dvh;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 14px;
+      padding: 16px;
+    }
+
+    .slide {
+      width: min(100vw - 32px, (100dvh - 84px) * 16 / 9);
+      aspect-ratio: 16 / 9;
+      container-type: inline-size;
+      background: #101112;
+      background-image: radial-gradient(ellipse at 9% 0%, #1b2920, transparent 49%);
+      box-shadow: 0 0 0 1px var(--line), 0 24px 70px #0008;
+    }
+
+    .canvas {
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 2.35cqw;
+      padding: 3.15cqw 3.5cqw 2.65cqw;
+      font-size: 1.22cqw;
+      line-height: 1.4;
+    }
+
+    .masthead { display: flex; justify-content: space-between; align-items: flex-start; gap: 2cqw; }
+    .eyebrow, .stack, .lane {
+      font: 650 0.94cqw / 1.3 ui-monospace, "SF Mono", Consolas, monospace;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .eyebrow { color: var(--device); }
+    .stack { color: var(--muted); padding-top: 0.2cqw; text-align: right; }
+    h1 { margin: 0.52cqw 0 0.54cqw; font-size: 4.65cqw; line-height: 1; letter-spacing: -0.055em; }
+    .summary { color: var(--muted); font-size: 1.45cqw; }
+
+    .arrow::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      top: 0;
+      width: 0.34cqw;
+      height: 0.34cqw;
+      border: solid currentColor;
+      border-width: 1px 1px 0 0;
+      transform: translate(-1px, -55%) rotate(45deg);
+    }
+    .footer {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2cqw;
+      border-top: 1px solid var(--line);
+      padding-top: 1.08cqw;
+    }
+    .footer h2 { font-size: 1.25cqw; }
+    .footer p { font-size: 1.11cqw; }
+
+    .trace-slide {
+      background: radial-gradient(ellipse at 19% 50%, #1e3022, transparent 47%), #101112;
+    }
+    .trace-canvas { grid-template-rows: auto minmax(0, 1fr); gap: 1.75cqw; }
+    .trace-layout { display: grid; grid-template-columns: 28fr 72fr; gap: 2.5cqw; min-height: 0; }
+    .trace-intake {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      margin: 0;
+      padding-right: 1.9cqw;
+      border-right: 1px solid var(--line);
+      min-width: 0;
+    }
+    .trace-artwork { display: grid; place-items: center; min-height: 0; }
+    .trace-artwork img { display: block; width: 114%; height: 100%; min-height: 0; object-fit: contain; }
+    .trace-intake figcaption { padding: 0.9cqw 0 0.7cqw; }
+
+    .trace-system {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: 0.85cqw;
+      min-height: 0;
+    }
+    .trace-intake h2, .trace-system h2 {
+      font-size: 1.7cqw;
+      line-height: 1.1;
+      letter-spacing: -0.034em;
+    }
+    .trace-intake p, .trace-system p { margin-top: 0.34cqw; color: var(--muted); }
+    .trace-flow-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1cqw; }
+    .trace-picker { display: flex; flex-wrap: wrap; justify-content: flex-end; flex: 0 0 auto; gap: 0.34cqw; }
+    .trace-picker button {
+      padding: 0.53cqw 0.85cqw;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #171a18;
+      color: var(--muted);
+      font-size: 0.99cqw;
+      cursor: pointer;
+    }
+    .trace-picker [data-show-route="offline"] { --button-accent: var(--device); }
+    .trace-picker [data-show-route="online"] { --button-accent: var(--cloud); }
+    .trace-picker [aria-pressed="true"] { border-color: var(--button-accent); color: var(--button-accent); }
+    .trace-picker button:hover { background: #252a26; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+    .trace-prepare {
+      max-width: 68%;
+      border-radius: 0.4cqw;
+    }
+    .trace-prepare h2 { font-size: 1.51cqw; }
+    .trace-prepare p { font-size: 1.07cqw; }
+    .trace-circuit {
+      --rail: 1.35cqw;
+      --rail-inset: 0.65cqw;
+      --lane-gap: 0.69cqw;
+      --first-lane: calc(25% + (2 * var(--rail-inset) - var(--lane-gap)) / 4);
+      --second-lane: calc(100% - var(--first-lane));
+      position: relative;
+      display: grid;
+      grid-template-rows: 1fr 1fr;
+      gap: var(--lane-gap);
+      padding: var(--rail-inset) var(--rail);
+      min-height: 0;
+      isolation: isolate;
+    }
+    .trace-circuit::before, .trace-circuit::after {
+      position: absolute;
+      content: "";
+      width: 50%;
+      height: var(--second-lane);
+      border: solid #59695e;
+      border-width: 0;
+      pointer-events: none;
+      z-index: -1;
+    }
+    .trace-circuit::before { top: 0; left: 0; border-top-width: 1px; border-left-width: 1px; border-top-left-radius: 0.38cqw; }
+    .trace-circuit::after { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; border-bottom-right-radius: 0.38cqw; }
+    .trace-path {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 0.75cqw;
+      border: 1px solid var(--line);
+      border-radius: 0.6cqw;
+      background: #171a18;
+      --wire: #59695e;
+    }
+    .trace-path::before, .trace-path::after {
+      position: absolute;
+      top: 50%;
+      content: "";
+      width: calc(var(--rail) + 1px);
+      border-top: 1px solid var(--wire);
+    }
+    .trace-path::before { right: 100%; }
+    .trace-path::after { left: 100%; }
+    .trace-local { --accent: var(--device); --tint: #18251c; }
+    .trace-remote { --accent: var(--cloud); --tint: #262016; }
+    .trace-slide[data-route="offline"] { --trace: var(--device); --result-step: 5; }
+    .trace-slide[data-route="online"] { --trace: var(--cloud); --result-step: 7; }
+    #web[data-route="offline"] { --result-step: 7; }
+    .trace-slide[data-route="offline"] .trace-circuit { --selected-lane: var(--first-lane); }
+    .trace-slide[data-route="online"] .trace-circuit { --selected-lane: var(--second-lane); }
+    .trace-slide[data-route="offline"] .trace-local,
+    .trace-slide[data-route="online"] .trace-remote {
+      background: var(--tint);
+      border-color: var(--accent);
+      --wire: var(--accent);
+    }
+    .trace-lane-heading { display: flex; justify-content: space-between; gap: 0.5cqw; padding: 0 0.18cqw; }
+    .trace-system .path-name { color: var(--accent); margin: 0 0 0.43cqw; font-size: 0.94cqw; line-height: 1.3; letter-spacing: 0.09em; }
+    .trace-system .path-location { margin: 0; color: var(--muted); font-size: 0.84cqw; text-align: right; }
+    .trace-steps {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 1.5cqw minmax(0, 1.7fr);
+      align-items: center;
+      gap: 0.42cqw;
+    }
+    .trace-steps-three { grid-template-columns: minmax(0, 0.95fr) 1.5cqw minmax(0, 1.15fr) 1.5cqw minmax(0, 0.9fr); }
+    .trace-component {
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+      padding: 0.57cqw 0.72cqw;
+      border: 1px solid #455047;
+      border-radius: 0.36cqw;
+      background: #101512;
+    }
+    .trace-component h3 { font-size: 1.23cqw; line-height: 1.12; }
+    .trace-component p { font-size: 0.98cqw; line-height: 1.23; }
+    .trace-component.firebase { border-color: #c79242; background: #3b2b13; color: #ffcd76; }
+    .trace-component.firebase p { color: #f1dab6; }
+    .trace-local .trace-component.firebase { border-color: #47734f; background: #1d3122; color: #a4ed94; }
+    .trace-local .trace-component.firebase p { color: #c0d9c1; }
+    .trace-step-arrow { border-top: 1px solid var(--wire); color: var(--wire); position: relative; }
+    .trace-step-arrow.boundary { border-top-style: dashed; }
+    .trace-results { border-top: 1px solid var(--line); border-radius: 0.4cqw; padding-top: 0.57cqw; }
+    .trace-results > h2 { text-align: center; margin-bottom: 0.62cqw; }
+    .trace-results-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.95cqw; }
+    .trace-results-grid section + section { border-left: 1px solid var(--line); padding-left: 0.9cqw; }
+    .trace-results h3 { font-size: 1.22cqw; line-height: 1.15; }
+    .trace-results p { font-size: 1.04cqw; line-height: 1.3; }
+
+    .trace-packet { display: none; }
+
+    @media screen and (prefers-reduced-motion: no-preference) {
+      .trace-slide.is-playing :is(.trace-prepare, .trace-results),
+      .trace-slide[data-route="offline"].is-playing .trace-local .trace-component,
+      .trace-slide[data-route="online"].is-playing .trace-remote .trace-component {
+        animation: trace-node 690ms ease-out calc(var(--step, 0) * 450ms) both;
+      }
+      .trace-slide.is-playing .trace-results { --step: var(--result-step); }
+      .trace-slide[data-route="offline"].is-playing .trace-local .trace-step-arrow::before,
+      .trace-slide[data-route="online"].is-playing .trace-remote .trace-step-arrow::before,
+      .trace-slide.is-playing .trace-packet {
+        position: absolute;
+        width: clamp(6px, 0.58cqw, 10px);
+        aspect-ratio: 1;
+        top: 0;
+        border-radius: 50%;
+        background: #f7f8f7;
+        box-shadow: 0 0 0 2px var(--trace), 0 0 0.7cqw var(--trace);
+        pointer-events: none;
+        transform: translate(-50%, -50%);
+        opacity: 0;
+      }
+      .trace-slide[data-route="offline"].is-playing .trace-local .trace-step-arrow::before,
+      .trace-slide[data-route="online"].is-playing .trace-remote .trace-step-arrow::before {
+        content: "";
+        animation: var(--packet-animation, trace-packet) 410ms linear calc(var(--step) * 450ms) both;
+      }
+    }
+
+    @media screen and (min-width: 881px) and (min-height: 521px) and (prefers-reduced-motion: no-preference) {
+      .trace-slide.is-playing .trace-packet { display: block; z-index: 1; }
+      .trace-slide.is-playing .trace-packet.inbound { animation: trace-in 540ms linear 110ms both; }
+      .trace-slide.is-playing .trace-packet.outbound {
+        animation: trace-out 540ms linear calc((var(--result-step) - 1) * 450ms) both;
+      }
+    }
+
+    @keyframes trace-node {
+      0%, 100% { box-shadow: 0 0 0 1px transparent; }
+      36% { box-shadow: 0 0 0 1px var(--trace), 0 0 0.9cqw color-mix(in srgb, var(--trace) 35%, transparent); }
+    }
+    @keyframes trace-packet {
+      0% { opacity: 0; left: 0; }
+      16%, 84% { opacity: 1; }
+      100% { opacity: 0; left: 100%; }
+    }
+    @keyframes trace-in {
+      0% { opacity: 0; left: 50%; top: 0; }
+      10%, 94% { opacity: 1; }
+      70% { left: 0; top: 0; }
+      96% { left: 0; top: var(--selected-lane); }
+      100% { opacity: 0; left: var(--rail); top: var(--selected-lane); }
+    }
+    @keyframes trace-out {
+      0% { opacity: 0; left: calc(100% - var(--rail)); top: var(--selected-lane); }
+      8%, 93% { opacity: 1; }
+      5% { left: 100%; top: var(--selected-lane); }
+      32% { left: 100%; top: 100%; }
+      100% { opacity: 0; left: 50%; top: 100%; }
+    }
+
+    .stack-canvas { grid-template-rows: auto minmax(0, 1fr) auto; gap: 1.7cqw; }
+    .stack-routes { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 1.6cqw; min-height: 0; }
+    .stack-route {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      padding: 1.25cqw 1.5cqw;
+      border-top: 2px solid var(--path-color);
+      border-radius: 0 0 0.58cqw 0.58cqw;
+      background: var(--path-bg);
+    }
+    .stack-offline { --path-color: var(--device); --path-bg: #17241b; }
+    .stack-cloud { --path-color: var(--cloud); --path-bg: #261f15; }
+    .stack-route .lane { color: var(--path-color); }
+    .stack-route h2 { margin-top: 0.3cqw; font-size: 2cqw; line-height: 1.12; letter-spacing: -0.033em; }
+    .stack-constraint { margin-top: 0.3cqw; color: var(--muted); }
+    .stack-route code, .stack-facts code {
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 0.91em;
+      overflow-wrap: anywhere;
+    }
+    .stack-steps, .stack-cloud-chain { margin-top: 0.95cqw; }
+    .stack-steps {
+      display: grid;
+      flex: 1;
+      align-content: space-evenly;
+      padding: 0;
+      list-style: none;
+      border-left: 1px solid var(--path-color);
+    }
+    .stack-steps li { position: relative; padding-left: 0.87cqw; }
+    .stack-steps li + li { margin-top: 0.83cqw; }
+    .stack-steps li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.55em;
+      width: 0.42em;
+      height: 0.42em;
+      border-radius: 50%;
+      background: var(--path-color);
+      transform: translateX(-50%);
+    }
+    .stack-route h3 { font-size: 1.2cqw; line-height: 1.2; }
+    .stack-steps p, .stack-choice p { color: var(--muted); margin-top: 0.2cqw; }
+    .stack-cloud-chain { display: grid; flex: 1; align-content: center; grid-template-rows: auto auto; }
+    .stack-approval { margin-bottom: 0.53cqw; font-weight: 650; }
+    .stack-options { display: grid; grid-template-columns: 1fr 1fr; gap: 0.65cqw; }
+    .stack-choice { padding: 0.62cqw 0.73cqw; border: 1px solid #665034; border-radius: 0.4cqw; background: #1c1811; }
+    .stack-choice h3 { color: #ffcd76; }
+    .stack-route-note { margin-top: auto; padding-top: 0.75cqw; color: var(--muted); font-size: 1.05cqw; }
+    .stack-facts { grid-template-columns: 1fr 1.27fr 1fr; gap: 1.75cqw; }
+    .stack-facts a { color: #ffcd76; text-underline-offset: 0.17em; }
+    .stack-facts a:hover { color: #fff1d3; }
+
+    .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+    .controls a, .controls button {
+      min-height: 36px;
+      padding: 7px 13px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: var(--muted);
+      background: transparent;
+      font-size: 14px;
+      line-height: 20px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .controls [aria-current="page"] { color: var(--device); border-color: var(--line); background: #17231b; }
+    .controls :is(a, button):hover { background: #202522; color: #f7f8f7; }
+
+    @media screen and (max-width: 880px), screen and (max-height: 520px) {
+      .deck { place-content: start center; padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+      .slide { width: min(100vw - 32px, 760px); aspect-ratio: auto; }
+      .canvas { height: auto; gap: 24px; padding: clamp(18px, 4cqw, 32px); font-size: 16px; }
+      .masthead { display: block; }
+      .stack { margin-top: 8px; text-align: left; }
+      .eyebrow, .stack, .lane { font-size: 12px; }
+      h1 { margin: 8px 0; font-size: clamp(36px, 8cqw, 60px); }
+      .summary { font-size: 17px; }
+      .footer p { margin-top: 6px; }
+      .footer { grid-template-columns: 1fr; gap: 16px; padding-top: 16px; }
+      .footer h2 { font-size: 18px; }
+      .footer p { font-size: 15px; }
+      .trace-layout { grid-template-columns: 1fr; gap: 22px; }
+      .trace-intake { grid-template-rows: auto auto; padding: 0 0 18px; border-right: 0; border-bottom: 1px solid var(--line); }
+      .trace-artwork img { width: min(100%, 310px); height: clamp(180px, 62cqw, 285px); }
+      .trace-intake figcaption { padding: 4px 0 0; }
+      .trace-intake h2, .trace-system h2 { font-size: 22px; }
+      .trace-intake p, .trace-system p { margin-top: 6px; }
+      .trace-system { grid-template-rows: auto auto auto; gap: 14px; }
+      .trace-flow-header { display: grid; gap: 12px; }
+      .trace-prepare { max-width: none; }
+      .trace-prepare p { font-size: 15px; }
+      .trace-picker { justify-content: flex-start; gap: 6px; }
+      .trace-picker button { padding: 8px 12px; font-size: 14px; min-height: 44px; }
+      .trace-circuit { padding: 0; gap: 12px; grid-template-rows: auto auto; }
+      .trace-circuit::before, .trace-circuit::after, .trace-path::before, .trace-path::after { display: none; }
+      .trace-path { padding: 12px; border-radius: 8px; }
+      .trace-system .path-name { margin-bottom: 8px; font-size: 12px; }
+      .trace-system .path-location { font-size: 10px; }
+      .trace-steps { grid-template-columns: minmax(0, 1fr) 15px minmax(0, 1.2fr); gap: 4px; }
+      .trace-steps-three { grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr) 12px minmax(0, 1fr); }
+      .trace-component { padding: 8px; border-radius: 6px; }
+      .trace-component h3 { font-size: 14px; }
+      .trace-component p { font-size: 12px; }
+      .trace-step-arrow::after { width: 5px; height: 5px; }
+      .trace-results { padding-top: 12px; }
+      .trace-results > h2 { text-align: left; margin-bottom: 14px; }
+      .trace-results-grid { grid-template-columns: 1fr; gap: 12px; }
+      .trace-results-grid section + section { border-left: 0; border-top: 1px solid var(--line); padding: 12px 0 0; }
+      .trace-results h3 { font-size: 17px; }
+      .trace-results p { font-size: 15px; }
+      .stack-routes { grid-template-columns: 1fr; gap: 14px; }
+      .stack-route { padding: 16px; border-radius: 0 0 8px 8px; }
+      .stack-route h2 { margin-top: 5px; font-size: 24px; }
+      .stack-route h3 { font-size: 16px; }
+      .stack-constraint { margin-top: 5px; }
+      .stack-steps, .stack-cloud-chain { margin-top: 15px; }
+      .stack-steps li { padding-left: 12px; }
+      .stack-steps li + li { margin-top: 12px; }
+      .stack-steps p, .stack-choice p { margin-top: 4px; }
+      .stack-approval { margin-bottom: 8px; }
+      .stack-options { gap: 8px; }
+      .stack-choice { padding: 9px; border-radius: 6px; }
+      .stack-route-note { padding-top: 11px; font-size: 15px; }
+      .controls {
+        position: fixed;
+        z-index: 1;
+        inset: auto 0 0;
+        border-top: 1px solid var(--line);
+        padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+        background: #0b0c0cf5;
+      }
+      .controls a, .controls button { font-size: 13px; padding-inline: 8px; }
+    }
+
+    @media screen and (max-width: 480px) {
+      .deck { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+      .stack-options { grid-template-columns: 1fr; }
+      .trace-steps-three { grid-template-columns: 1fr; gap: 5px; }
+      .trace-steps-three .trace-step-arrow {
+        justify-self: center;
+        height: 12px;
+        border-top: 0;
+        border-left: 1px solid var(--wire);
+        --packet-animation: trace-packet-down;
+      }
+      .trace-steps-three .trace-step-arrow.boundary { border-left-style: dashed; }
+      .trace-steps-three .trace-step-arrow::after { top: auto; bottom: 0; left: 0; transform: translate(-50%, 0) rotate(135deg); }
+    }
+    @keyframes trace-packet-down {
+      0% { opacity: 0; top: 0; }
+      16%, 84% { opacity: 1; }
+      100% { opacity: 0; top: 100%; }
+    }
+
+    @page { size: 13.3333in 7.5in; margin: 0; }
+    @media print {
+      :root { print-color-adjust: exact; }
+      .deck { display: block; padding: 0; min-height: 0; }
+      .slide, .slide[hidden] { display: block; width: 13.3333in; height: 7.5in; box-shadow: none; break-inside: avoid; }
+      .slide + .slide { break-before: page; }
+      .controls, .trace-picker { display: none; }
+      .trace-slide .trace-path { background: var(--tint); border-color: var(--accent); --wire: var(--accent); }
+    }
+  </style>
+</head>
+<body>
+  <main class="deck" aria-label="TrueCost architecture slides">
+    <section class="slide trace-slide" id="web" aria-labelledby="web-title" data-route="offline">
+      <div class="canvas trace-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">System architecture</p>
+            <h1 id="web-title">TrueCost Web</h1>
+            <p class="summary">Offer scans and PDF audits in your browser</p>
+          </div>
+          <p class="stack">Vite / JavaScript</p>
+        </header>
+
+        <div class="trace-layout">
+          <figure class="trace-intake">
+            <div class="trace-artwork"><img src="architecture-assets/web-intake.png" alt="Illustration of a laptop displaying a highlighted clause beside a paper contract"></div>
+            <figcaption>
+              <h2>Offer or contract</h2>
+              <p>Paste text, upload a PNG or JPEG screenshot, or add a PDF for Deep audit.</p>
+            </figcaption>
+          </figure>
+
+          <div class="trace-system" role="region" aria-label="Web data flow">
+            <div class="trace-flow-header">
+              <section class="trace-prepare">
+                <h2>Choose an inference mode</h2>
+                <p>Private stays local. Smart starts text scans locally and can fall back to cloud with saved consent.</p>
+              </section>
+              <div class="trace-picker" role="group" aria-label="Animate a Web inference path">
+                <button type="button" data-show-route="offline" data-announcement="Offline selected. Firebase AI Logic calls Chrome’s Gemini Nano on this device." aria-pressed="true">Offline</button>
+                <button type="button" data-show-route="online" data-announcement="Online selected. With saved permission, Firebase AI Logic sends the request to Gemini in Google Cloud." aria-pressed="false">Online</button>
+                <button type="button" data-replay aria-label="Replay the selected path">Replay</button>
+              </div>
+            </div>
+            <p class="sr-only" data-route-status role="status"></p>
+
+            <div class="trace-circuit">
+              <span class="trace-packet inbound" aria-hidden="true"></span>
+              <span class="trace-packet outbound" aria-hidden="true"></span>
+              <section class="trace-path trace-local" aria-labelledby="web-offline-label">
+                <div class="trace-lane-heading">
+                  <h2 class="lane path-name" id="web-offline-label">Offline inference</h2>
+                  <p class="lane path-location">Stays in desktop Chrome</p>
+                </div>
+                <div class="trace-steps trace-steps-three">
+                  <div class="trace-component firebase" style="--step: 1">
+                    <h3>Firebase AI Logic</h3>
+                    <p>Private scan or Smart text scan</p>
+                  </div>
+                  <span class="trace-step-arrow arrow" style="--step: 2" aria-hidden="true"></span>
+                  <div class="trace-component" style="--step: 3">
+                    <h3>Chrome Prompt API</h3>
+                    <p>Runs the browser’s local model</p>
+                  </div>
+                  <span class="trace-step-arrow arrow" style="--step: 4" aria-hidden="true"></span>
+                  <div class="trace-component" style="--step: 5">
+                    <h3>Gemini Nano</h3>
+                    <p>Extracts terms and source quotes</p>
+                  </div>
+                </div>
+              </section>
+
+              <section class="trace-path trace-remote" aria-labelledby="web-online-label">
+                <div class="trace-lane-heading">
+                  <h2 class="lane path-name" id="web-online-label">Online inference</h2>
+                  <p class="lane path-location">Smart fallback, cloud checks and PDF audit</p>
+                </div>
+                <div class="trace-steps trace-steps-three">
+                  <div class="trace-component" style="--step: 1">
+                    <h3>Saved cloud consent</h3>
+                    <p>Allows sending text, screenshots or full PDFs</p>
+                  </div>
+                  <span class="trace-step-arrow arrow boundary" style="--step: 2" aria-hidden="true"></span>
+                  <div class="trace-component firebase" style="--step: 3">
+                    <h3>Firebase AI Logic</h3>
+                    <p>App Check with reCAPTCHA Enterprise</p>
+                  </div>
+                  <span class="trace-step-arrow arrow" style="--step: 4" aria-hidden="true"></span>
+                  <div class="trace-component" style="--step: 5">
+                    <h3>Cloud Gemini</h3>
+                    <p>Vertex AI on Google Cloud</p>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <section class="trace-results">
+              <h2>Results in the browser</h2>
+              <div class="trace-results-grid">
+                <section><h3>Offer cost</h3><p>Check pasted source quotes, confirm scan details and calculate the cost in paise.</p></section>
+                <section><h3>PDF audit</h3><p>Show findings with quotes and page numbers for review in the original PDF.</p></section>
+                <section><h3>Browser storage</h3><p>Keep consent, sample commitments and in-app reminder dates in localStorage.</p></section>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide trace-slide" id="ios" aria-labelledby="ios-title" data-route="offline" hidden>
+      <div class="canvas trace-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">System architecture</p>
+            <h1 id="ios-title">TrueCost iOS</h1>
+            <p class="summary">Offer scans and contract audits on iPhone</p>
+          </div>
+          <p class="stack">Swift / SwiftUI</p>
+        </header>
+
+        <div class="trace-layout">
+          <figure class="trace-intake">
+            <div class="trace-artwork"><img src="architecture-assets/ios-intake.png" alt="Illustration of an iPhone beside a paper contract, with matching highlighted clauses"></div>
+            <figcaption>
+              <h2>Offer or contract</h2>
+              <p>Paste text, use the camera, or import a photo, PDF or text file.</p>
+            </figcaption>
+          </figure>
+
+          <div class="trace-system" role="region" aria-label="iOS data flow">
+            <div class="trace-flow-header">
+              <section class="trace-prepare">
+                <h2>Prepare text on iPhone</h2>
+                <p>Vision OCR and PDFKit read files locally. The offer scanner filters instructions aimed at AI.</p>
+              </section>
+              <div class="trace-picker" role="group" aria-label="Animate an iOS inference path">
+                <button type="button" data-show-route="offline" data-announcement="Offline selected. Apple Foundation Models processes the text on iPhone." aria-pressed="true">Offline</button>
+                <button type="button" data-show-route="online" data-announcement="Online selected. Approved text goes through Firebase AI Logic to Gemini. Results return to iPhone." aria-pressed="false">Online</button>
+                <button type="button" data-replay aria-label="Replay the selected path">Replay</button>
+              </div>
+            </div>
+            <p class="sr-only" data-route-status role="status"></p>
+
+            <div class="trace-circuit">
+              <span class="trace-packet inbound" aria-hidden="true"></span>
+              <span class="trace-packet outbound" aria-hidden="true"></span>
+              <section class="trace-path trace-local" aria-labelledby="ios-offline-label">
+                <div class="trace-lane-heading">
+                  <h2 class="lane path-name" id="ios-offline-label">Offline inference</h2>
+                  <p class="lane path-location">Stays on iPhone</p>
+                </div>
+                <div class="trace-steps">
+                  <div class="trace-component" style="--step: 1">
+                    <h3>Local inference router</h3>
+                    <p>Private stays local. Smart tries here first.</p>
+                  </div>
+                  <span class="trace-step-arrow arrow" style="--step: 2" aria-hidden="true"></span>
+                  <div class="trace-component" style="--step: 3">
+                    <h3>Apple Foundation Models</h3>
+                    <p>iOS 26 + Apple Intelligence. Audits read contracts in chunks.</p>
+                  </div>
+                </div>
+              </section>
+              <section class="trace-path trace-remote" aria-labelledby="ios-online-label">
+                <div class="trace-lane-heading">
+                  <h2 class="lane path-name" id="ios-online-label">Online inference</h2>
+                  <p class="lane path-location">Cloud mode, Smart fallback or cloud audit</p>
+                </div>
+                <div class="trace-steps trace-steps-three">
+                  <div class="trace-component" style="--step: 1">
+                    <h3>Approve masked text</h3>
+                    <p>Review on iPhone. Send approved text only.</p>
+                  </div>
+                  <span class="trace-step-arrow arrow boundary" style="--step: 2" aria-hidden="true"></span>
+                  <div class="trace-component firebase" style="--step: 3">
+                    <h3>Firebase AI Logic</h3>
+                    <p>App Check with Apple App Attest in release</p>
+                  </div>
+                  <span class="trace-step-arrow arrow" style="--step: 4" aria-hidden="true"></span>
+                  <div class="trace-component" style="--step: 5">
+                    <h3>Gemini</h3>
+                    <p>Vertex AI on Google Cloud</p>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <section class="trace-results">
+              <h2>Results on iPhone</h2>
+              <div class="trace-results-grid">
+                <section><h3>Offer cost</h3><p>Check structured terms against quotes, confirm gaps and calculate commitment and early exit totals in paise.</p></section>
+                <section><h3>Contract comparison</h3><p>Trace findings to pages and flag terms that differ from the ad or conflict within the contract.</p></section>
+                <section><h3>Local storage</h3><p>Keep scans and commitments in protected JSON. Schedule payment and cancellation reminders on iPhone.</p></section>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" id="ios-stack" aria-labelledby="ios-stack-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">TrueCost architecture</p>
+            <h1 id="ios-stack-title">iOS inference stack</h1>
+            <p class="summary">Swift chooses the model. Offer terms and source quotes are checked on iPhone.</p>
+          </div>
+          <p class="stack">SwiftUI / iOS 18 minimum</p>
+        </header>
+
+        <div class="stack-routes">
+          <section class="stack-route stack-offline" aria-labelledby="stack-offline-title">
+            <p class="lane">Offline on iPhone</p>
+            <h2 id="stack-offline-title">Apple Foundation Models</h2>
+            <p class="stack-constraint">iOS 26 or later with Apple Intelligence</p>
+            <ol class="stack-steps" role="list">
+              <li>
+                <h3>Prepare text locally</h3>
+                <p>Vision OCR reads images. PDFKit reads PDF text.</p>
+              </li>
+              <li>
+                <h3><code>LanguageModelSession</code></h3>
+                <p>Apple’s system model extracts structured terms and quotes.</p>
+              </li>
+              <li>
+                <h3>Verify and calculate in Swift</h3>
+                <p>Match quotes to the offer and calculate the cost.</p>
+              </li>
+            </ol>
+            <p class="stack-route-note">Private stays on the device. Smart tries this path first.</p>
+          </section>
+
+          <section class="stack-route stack-cloud" aria-labelledby="stack-cloud-title">
+            <p class="lane">Cloud with approval</p>
+            <h2 id="stack-cloud-title">Firebase AI Logic</h2>
+            <p class="stack-constraint">Firebase Apple SDK 13.2.0 with App Check</p>
+            <div class="stack-cloud-chain">
+              <p class="stack-approval">The user reviews and approves masked text on iPhone</p>
+              <div class="stack-options">
+                <section class="stack-choice">
+                  <h3>iOS 27+ with Xcode 27</h3>
+                  <p>Apple’s <code>LanguageModelSession</code> with Firebase’s <code>GeminiLanguageModel</code> adapter in public preview.</p>
+                </section>
+                <section class="stack-choice">
+                  <h3>Compatibility path</h3>
+                  <p>Firebase <code>GenerativeModel</code> for iOS 18–26 or any build made with Xcode 26.</p>
+                </section>
+              </div>
+            </div>
+            <p class="stack-route-note">Both cloud paths call Gemini on Vertex AI. Terms return to iPhone for the same source checks and cost calculations.</p>
+          </section>
+        </div>
+
+        <footer class="footer stack-facts">
+          <section>
+            <h2>Why two cloud APIs?</h2>
+            <p>The adapter shares Apple’s structured extraction API. The direct Firebase API keeps cloud scans working on older iOS versions. <a href="https://firebase.google.com/docs/ai-logic/apple-foundation-models-framework/get-started#prerequisites">Adapter requirements</a></p>
+          </section>
+          <section>
+            <h2>What changed in Firebase?</h2>
+            <p>Firebase SDK 12.13–12.19 had a hybrid preview. SDK 13.0 removed <code>HybridModel</code> when Apple added third-party model support. TrueCost chooses the route in Swift. Firebase PR <a href="https://github.com/firebase/firebase-ios-sdk/pull/16693">#16693</a></p>
+          </section>
+          <section>
+            <h2>Verification status</h2>
+            <p>The existing local path ran on iOS 27.2.1. The Xcode 26 compatibility build passed. The adapter awaits an Xcode 27 build and a live cloud scan.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <section class="slide" id="web-stack" aria-labelledby="web-stack-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">TrueCost architecture</p>
+            <h1 id="web-stack-title">Web inference stack</h1>
+            <p class="summary">The Firebase JavaScript SDK routes both local and cloud inference.</p>
+          </div>
+          <p class="stack">Vite / JavaScript</p>
+        </header>
+
+        <div class="stack-routes">
+          <section class="stack-route stack-offline" aria-labelledby="web-stack-offline-title">
+            <p class="lane">Offline in the browser</p>
+            <h2 id="web-stack-offline-title">Gemini Nano in Chrome</h2>
+            <p class="stack-constraint">Desktop Chrome 139 or later with the local model ready</p>
+            <ol class="stack-steps" role="list">
+              <li>
+                <h3>Private or Smart scan</h3>
+                <p><code>ONLY_ON_DEVICE</code> keeps text and screenshot scans local. Smart tries text locally first.</p>
+              </li>
+              <li>
+                <h3>Chrome Prompt API</h3>
+                <p>Firebase calls Gemini Nano with a <code>responseConstraint</code> for structured terms and quotes.</p>
+              </li>
+              <li>
+                <h3>Check and calculate in JavaScript</h3>
+                <p>Match quotes to pasted text, confirm missing or image terms, and calculate cost in paise.</p>
+              </li>
+            </ol>
+            <p class="stack-route-note">Chrome downloads the local model before offline inference can work.</p>
+          </section>
+
+          <section class="stack-route stack-cloud" aria-labelledby="web-stack-cloud-title">
+            <p class="lane">Cloud with approval</p>
+            <h2 id="web-stack-cloud-title">Firebase AI Logic</h2>
+            <p class="stack-constraint">Gemini on Vertex AI with reCAPTCHA Enterprise App Check</p>
+            <div class="stack-cloud-chain">
+              <p class="stack-approval">Cloud access depends on consent saved in this browser</p>
+              <div class="stack-options">
+                <section class="stack-choice">
+                  <h3>Smart text fallback</h3>
+                  <p><code>PREFER_ON_DEVICE</code> lets the SDK fall back to cloud Gemini when Chrome can’t run the local request.</p>
+                </section>
+                <section class="stack-choice">
+                  <h3>Direct cloud calls</h3>
+                  <p><code>ONLY_IN_CLOUD</code> handles Smart screenshots, explicit cloud checks, and full PDF audits.</p>
+                </section>
+              </div>
+            </div>
+            <p class="stack-route-note">Cloud requests use <code>responseJsonSchema</code>. PDF audits return findings with quotes and page numbers.</p>
+          </section>
+        </div>
+
+        <footer class="footer stack-facts">
+          <section>
+            <h2>Why two inference paths?</h2>
+            <p>Plain text can stay private and work offline. Cloud handles fallback, Smart screenshots, and contract PDFs.</p>
+          </section>
+          <section>
+            <h2>Firebase SDK support</h2>
+            <p>TrueCost uses Firebase JS SDK 13.4.0. Web hybrid inference is supported from 12.5.0. Enable Chrome’s multimodal Prompt API flag for local scans. <a href="https://firebase.google.com/docs/ai-logic/hybrid/web/get-started#step-1-set-up-chrome-and-the-prompt-api-for-on-device-inference">Chrome setup</a></p>
+          </section>
+          <section>
+            <h2>How the route is shown</h2>
+            <p>The SDK reports <code>inferenceSource</code>. TrueCost uses it to label a scan On-device or Cloud when the source is known. <a href="https://firebase.google.com/docs/ai-logic/hybrid/web/configuration-options#set-inference-mode">Inference modes</a></p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Slide navigation">
+      <a href="#web" aria-current="page">Web</a>
+      <a href="#ios">iOS</a>
+      <a href="#ios-stack">iOS Stack</a>
+      <a href="#web-stack">Web Stack</a>
+      <button type="button" id="fullscreen">Full screen</button>
+      <button type="button" id="print">Print slides</button>
+    </nav>
+  </main>
+
+  <script>
+    const slides = [...document.querySelectorAll('.slide')];
+    const navigation = [...document.querySelectorAll('.controls a')];
+    const fullscreen = document.querySelector('#fullscreen');
+    const traceSlides = slides.filter(slide => slide.hasAttribute('data-route'));
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    function tracePath(slide, route, announce = true) {
+      slide.dataset.route = route;
+      for (const button of slide.querySelectorAll('[data-show-route]')) {
+        const selected = button.dataset.showRoute === route;
+        button.setAttribute('aria-pressed', String(selected));
+        if (selected && announce) {
+          slide.querySelector('[data-route-status]').textContent = button.dataset.announcement;
+        }
+      }
+
+      slide.classList.remove('is-playing');
+      if (!reducedMotion.matches) {
+        // Read layout so reselecting the same path restarts its CSS animations.
+        void slide.offsetWidth;
+        slide.classList.add('is-playing');
+      }
+    }
+
+    for (const slide of traceSlides) {
+      for (const button of slide.querySelectorAll('[data-show-route]')) {
+        button.addEventListener('click', () => tracePath(slide, button.dataset.showRoute));
+      }
+      slide.querySelector('[data-replay]').addEventListener('click', () => tracePath(slide, slide.dataset.route));
+      slide.querySelector('.trace-results').addEventListener('animationend', event => {
+        if (event.animationName === 'trace-node') slide.classList.remove('is-playing');
+      });
+    }
+    reducedMotion.addEventListener('change', event => {
+      if (event.matches) {
+        for (const slide of traceSlides) slide.classList.remove('is-playing');
+      }
+    });
+
+    function selectedSlide() {
+      return slides.find(slide => `#${slide.id}` === location.hash) ?? slides[0];
+    }
+
+    function syncSlide() {
+      const current = selectedSlide();
+      for (const slide of slides) slide.hidden = slide !== current;
+      for (const link of navigation) {
+        if (link.hash === `#${current.id}`) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+      document.title = `${current.querySelector('h1').textContent} | Architecture`;
+      window.scrollTo(0, 0);
+      for (const slide of traceSlides) {
+        if (slide === current) tracePath(slide, slide.dataset.route, false);
+        else slide.classList.remove('is-playing');
+      }
+    }
+
+    window.addEventListener('hashchange', syncSlide);
+    document.addEventListener('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.target.closest?.('.trace-picker')) return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        const offset = event.key === 'ArrowLeft' ? -1 : 1;
+        const next = slides[slides.indexOf(selectedSlide()) + offset];
+        if (next) location.hash = next.id;
+      }
+    });
+
+    if (document.fullscreenEnabled) {
+      fullscreen.addEventListener('click', async () => {
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else await document.documentElement.requestFullscreen();
+        } catch {
+          fullscreen.textContent = 'Full screen unavailable';
+        }
+      });
+      document.addEventListener('fullscreenchange', () => {
+        fullscreen.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+      });
+    } else {
+      fullscreen.hidden = true;
+    }
+
+    document.querySelector('#print').addEventListener('click', () => window.print());
+    syncSlide();
+  </script>
+</body>
+</html>
