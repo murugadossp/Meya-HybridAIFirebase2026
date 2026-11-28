@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
 import com.meya.truecost.data.LiveVoiceState
 import com.meya.truecost.data.LiveVoiceStatus
+import com.meya.truecost.data.PendingLiveOffer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +74,7 @@ import com.meya.truecost.ui.components.MeyaCard
 import com.meya.truecost.ui.components.MeyaWordmark
 import com.meya.truecost.ui.components.PrimaryLimeButton
 import com.meya.truecost.ui.components.StatGradientCard
+import com.meya.truecost.ui.components.StatusPill
 import com.meya.truecost.ui.theme.InterFamily
 import com.meya.truecost.ui.theme.MeyaColors
 import com.meya.truecost.ui.theme.SpaceGroteskFamily
@@ -136,7 +140,7 @@ fun WelcomeScreen(
 /**
  * Screen 02 · Meya Home (companion shell with 4-week sparkline, 2x2 action tiles, and Ask Meya bar).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     expenses: List<Expense>,
@@ -154,6 +158,8 @@ fun HomeScreen(
     onStartLiveVoice: () -> Unit,
     onStopLiveVoice: () -> Unit,
     onDismissLiveVoiceError: () -> Unit,
+    onConfirmSaveLiveOffer: () -> Unit,
+    onOpenLiveOfferReveal: () -> Unit,
     onMicPermissionDenied: () -> Unit
 ) {
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -452,6 +458,7 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -538,6 +545,14 @@ fun HomeScreen(
                     }
                 }
 
+                liveVoiceState.pendingLiveOffer?.let { pending ->
+                    LivePendingOfferCard(
+                        pending = pending,
+                        onConfirmSave = onConfirmSaveLiveOffer,
+                        onOpenFullReveal = onOpenLiveOfferReveal
+                    )
+                }
+
                 if (liveVoiceState.userTranscript.isNotBlank()) {
                     MeyaCard(radius = 16.dp, padding = 12.dp) {
                         Text("YOU", color = MeyaColors.Muted, fontSize = 10.sp, letterSpacing = 1.sp)
@@ -570,6 +585,122 @@ fun HomeScreen(
                 Spacer(Modifier.height(14.dp))
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LivePendingOfferCard(
+    pending: PendingLiveOffer,
+    onConfirmSave: () -> Unit,
+    onOpenFullReveal: () -> Unit
+) {
+    val breakdown = remember(pending.terms, pending.cost) {
+        Finance.breakdownText(pending.terms, pending.cost)
+    }
+    MeyaCard(
+        fill = Color(0xFF141F16),
+        border = BorderStroke(1.dp, MeyaColors.Lime.copy(alpha = 0.45f)),
+        radius = 18.dp,
+        padding = 14.dp
+    ) {
+        Text(
+            text = "LIVE OFFER CHECK",
+            color = MeyaColors.Lime,
+            fontFamily = InterFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            letterSpacing = 1.1.sp
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = pending.offerName,
+            color = MeyaColors.White,
+            fontFamily = SpaceGroteskFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 17.sp
+        )
+        Spacer(Modifier.height(4.dp))
+        val costText = pending.cost.total?.let { Finance.formatINR(it) } ?: "Needs your input"
+        Text(
+            text = costText,
+            color = if (pending.cost.total != null) MeyaColors.Ink else MeyaColors.Amber,
+            fontFamily = SpaceGroteskFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 26.sp
+        )
+        if (breakdown.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = breakdown,
+                color = MeyaColors.Muted,
+                fontFamily = InterFamily,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
+        } else if (pending.cost.missing.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Missing: ${pending.cost.missing.joinToString(", ")}",
+                color = MeyaColors.Amber,
+                fontFamily = InterFamily,
+                fontSize = 12.sp
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            when {
+                pending.cost.taxUnknown -> StatusPill(text = "Tax not stated", isPositive = false)
+                (pending.terms.taxExcludedPercent ?: 0.0) > 0.0 -> StatusPill(
+                    text = "+${Finance.plain(pending.terms.taxExcludedPercent!!)}% GST",
+                    isPositive = false
+                )
+                else -> StatusPill(text = "Tax included", isPositive = true)
+            }
+            val fee = pending.terms.cancellationFee
+            if (fee != null && fee > 0.0) {
+                StatusPill(text = "Cancel fee ₹${Finance.plain(fee)}", isPositive = false)
+            } else if (fee == 0.0) {
+                StatusPill(text = "No cancel fee", isPositive = true)
+            }
+            if (pending.terms.autoRenews == true) {
+                StatusPill(text = "Auto-renews", isPositive = false)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        if (pending.saved) {
+            Surface(
+                color = MeyaColors.Lime.copy(alpha = 0.16f),
+                shape = CircleShape,
+                border = BorderStroke(1.dp, MeyaColors.Lime.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Saved to Subscriptions ✓",
+                    color = MeyaColors.Lime,
+                    fontFamily = InterFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            }
+        } else if (pending.cost.total != null) {
+            PrimaryLimeButton(
+                text = "Confirm & Save to Subscriptions",
+                onClick = onConfirmSave
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+        GhostOutlineButton(
+            text = "Open full Reveal",
+            onClick = onOpenFullReveal
+        )
     }
 }
 

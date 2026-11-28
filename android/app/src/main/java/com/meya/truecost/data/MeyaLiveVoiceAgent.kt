@@ -23,15 +23,20 @@ import com.google.firebase.ai.type.Voice
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.liveGenerationConfig
 import com.meya.truecost.domain.BillingPeriod
+import com.meya.truecost.domain.CommitmentCost
 import com.meya.truecost.domain.Currency
 import com.meya.truecost.domain.Expense
 import com.meya.truecost.domain.ExpenseAnalytics
+import com.meya.truecost.domain.ExpenseCategory
 import com.meya.truecost.domain.Finance
 import com.meya.truecost.domain.MeyaLanguage
 import com.meya.truecost.domain.MeyaVoice
 import com.meya.truecost.domain.OfferTerms
+import com.meya.truecost.domain.PromptInjectionFilter
 import com.meya.truecost.domain.ScanMode
 import com.meya.truecost.domain.ScanRecord
+import com.meya.truecost.domain.TermEvidence
+import com.meya.truecost.domain.TermsSanitizer
 import com.meya.truecost.domain.TrackedCommitment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,9 +48,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -53,6 +61,8 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.time.LocalDate
+import kotlin.math.roundToLong
 
 enum class LiveVoiceStatus {
     IDLE,
@@ -60,6 +70,16 @@ enum class LiveVoiceStatus {
     ACTIVE,
     ERROR
 }
+
+data class PendingLiveOffer(
+    val offerName: String,
+    val rawText: String,
+    val terms: OfferTerms,
+    val cost: CommitmentCost,
+    val category: String = "Subscriptions",
+    val startDateIso: String? = null,
+    val saved: Boolean = false
+)
 
 data class LiveVoiceState(
     val status: LiveVoiceStatus = LiveVoiceStatus.IDLE,
@@ -69,6 +89,7 @@ data class LiveVoiceState(
     val userTranscript: String = "",
     val meyaTranscript: String = "",
     val lastToolUsed: String? = null,
+    val pendingLiveOffer: PendingLiveOffer? = null,
     val errorMessage: String? = null
 )
 
@@ -80,6 +101,9 @@ data class LiveVoiceState(
  * - `get_active_subscriptions` -> [TrackedCommitment.schedule]
  * - `get_recent_offer_scans` -> non-private [ScanRecord]s with [Finance.commitmentCost]
  * - `calculate_offer_cost` -> [Finance.commitmentCost] in integer paise
+ * - `analyze_spoken_offer` -> local extraction + [TermsSanitizer.sanitize] + [Finance.commitmentCost]
+ * - `confirm_save_subscription` -> confirmed [TrackedCommitment] persistence + reminders
+ * - `log_spoken_expense` -> confirmed [Expense] persistence in integer paise
  *
  * Private scans (`ScanMode.PRIVATE`) are never exposed to the cloud Live session.
  * Sessions automatically end after 3 minutes to keep cloud audio billing predictable.
@@ -87,7 +111,8 @@ data class LiveVoiceState(
 @OptIn(PublicPreviewAPI::class)
 class MeyaLiveVoiceAgent(
     private val context: Context,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val extractor: HybridOfferExtractor = HybridOfferExtractor(context)
 ) {
     companion object {
         private const val TAG = "MeyaLiveVoiceAgent"
@@ -117,7 +142,9 @@ class MeyaLiveVoiceAgent(
         language: MeyaLanguage,
         allowCloudAi: Boolean,
         allowCloudVoice: Boolean,
-        dataProvider: () -> PersistedAppData
+        dataProvider: () -> PersistedAppData,
+        onSaveLiveCommitment: (name: String, startDate: LocalDate, category: String, pending: PendingLiveOffer) -> Unit = { _, _, _, _ -> },
+        onSaveLiveExpense: (amountPaise: Long, category: ExpenseCategory, note: String) -> Unit = { _, _, _ -> }
     ) {
         stop()
         if (!allowCloudAi || !allowCloudVoice) {
@@ -175,7 +202,13 @@ class MeyaLiveVoiceAgent(
                         "Speak naturally in ${language.displayName} (${language.bcp47}) unless the user switches languages. " +
                         "Keep replies concise (2-3 sentences). " +
                         "NEVER invent or estimate rupee totals, taxes, or renewal dates: ALWAYS call the provided Kotlin tools " +
-                        "(get_spending_summary, get_active_subscriptions, get_recent_offer_scans, calculate_offer_cost) and read back the exact numbers they return."
+                        "(get_spending_summary, get_active_subscriptions, get_recent_offer_scans, calculate_offer_cost, " +
+                        "analyze_spoken_offer, confirm_save_subscription, log_spoken_expense) and read back the exact numbers they return. " +
+                        "When a user describes an offer, call analyze_spoken_offer with the offer name and full spoken offer text, " +
+                        "read the exact Kotlin-calculated real cost, breakdown, tax/fee/auto-renew status aloud, and ask if they want to confirm and save it. " +
+                        "If the user says they bought it or are subscribing, confirm the subscription name, category, and start date " +
+                        "(call confirm_save_subscription with user_confirmed=false first if details need confirmation) and ONLY after explicit user confirmation call confirm_save_subscription with user_confirmed=true. " +
+                        "When the user wants to log an expense, call log_spoken_expense with user_confirmed=false first to read it back, and ONLY after explicit user confirmation call log_spoken_expense with user_confirmed=true."
                 )
             }
 
@@ -208,7 +241,12 @@ class MeyaLiveVoiceAgent(
 
                     session.startAudioConversation(
                         functionCallHandler = { call ->
-                            handleToolCall(call, dataProvider())
+                            handleToolCall(
+                                call = call,
+                                data = dataProvider(),
+                                onSaveLiveCommitment = onSaveLiveCommitment,
+                                onSaveLiveExpense = onSaveLiveExpense
+                            )
                         },
                         transcriptHandler = { userTx, modelTx ->
                             val uText = userTx?.text?.trim().orEmpty()
@@ -263,6 +301,12 @@ class MeyaLiveVoiceAgent(
         _state.update { it.copy(status = LiveVoiceStatus.IDLE, errorMessage = null) }
     }
 
+    fun markPendingOfferSaved() {
+        _state.update { cur ->
+            cur.copy(pendingLiveOffer = cur.pendingLiveOffer?.copy(saved = true))
+        }
+    }
+
     private fun buildToolDeclarations(): List<FunctionDeclaration> = listOf(
         FunctionDeclaration(
             name = "get_spending_summary",
@@ -292,10 +336,44 @@ class MeyaLiveVoiceAgent(
                 "cancellation_fee" to Schema.double("Early cancellation fee in rupees, if stated.")
             ),
             optionalParameters = listOf("tax_percent", "cancellation_fee")
+        ),
+        FunctionDeclaration(
+            name = "analyze_spoken_offer",
+            description = "Locally extract and sanitize offer terms from a user's spoken offer description and compute exact integer-paise real cost in Kotlin without a second cloud call.",
+            parameters = mapOf(
+                "offer_name" to Schema.string("Short name of the offer or service, e.g. 'FitZone Gym'."),
+                "offer_text" to Schema.string("Spoken offer details including price, billing period, minimum commitment, GST/tax, cancellation fee, and auto-renewal.")
+            )
+        ),
+        FunctionDeclaration(
+            name = "confirm_save_subscription",
+            description = "Save the pending analyzed offer to Subscriptions and schedule reminders. Always call with user_confirmed=false first to confirm details, then user_confirmed=true only after the user explicitly confirms.",
+            parameters = mapOf(
+                "name" to Schema.string("Subscription name to save."),
+                "category" to Schema.string("Optional category such as Fitness, Streaming, Software, Telecom, or Subscriptions."),
+                "start_date_iso" to Schema.string("Optional start date in YYYY-MM-DD format; defaults to today."),
+                "user_confirmed" to Schema.boolean("Set to false until the user explicitly confirms saving; set to true only after confirmation.")
+            ),
+            optionalParameters = listOf("category", "start_date_iso")
+        ),
+        FunctionDeclaration(
+            name = "log_spoken_expense",
+            description = "Log a spoken expense in integer paise. Always call with user_confirmed=false first so the user can confirm, then user_confirmed=true only after explicit confirmation.",
+            parameters = mapOf(
+                "amount_rupees" to Schema.double("Expense amount in rupees, positive and at most 1,000,000,000."),
+                "category" to Schema.string("Expense category: Groceries, Transport, Eating out, or Other."),
+                "note" to Schema.string("Short note describing the expense."),
+                "user_confirmed" to Schema.boolean("Set to false until the user explicitly confirms; set to true only after confirmation.")
+            )
         )
     )
 
-    private fun handleToolCall(call: FunctionCallPart, data: PersistedAppData): FunctionResponsePart {
+    private fun handleToolCall(
+        call: FunctionCallPart,
+        data: PersistedAppData,
+        onSaveLiveCommitment: (name: String, startDate: LocalDate, category: String, pending: PendingLiveOffer) -> Unit,
+        onSaveLiveExpense: (amountPaise: Long, category: ExpenseCategory, note: String) -> Unit
+    ): FunctionResponsePart {
         Log.i(TAG, "Executing Kotlin tool: ${call.name}(${call.args})")
         _state.update { it.copy(lastToolUsed = call.name) }
 
@@ -304,6 +382,9 @@ class MeyaLiveVoiceAgent(
             "get_active_subscriptions" -> buildSubscriptionsJson(data.commitments)
             "get_recent_offer_scans" -> buildScansJson(data.scans)
             "calculate_offer_cost" -> buildCalculatedOfferJson(call)
+            "analyze_spoken_offer" -> buildAnalyzeSpokenOfferJson(call)
+            "confirm_save_subscription" -> buildConfirmSaveSubscriptionJson(call, onSaveLiveCommitment)
+            "log_spoken_expense" -> buildLogSpokenExpenseJson(call, onSaveLiveExpense)
             else -> buildJsonObject { put("error", "Unknown tool: ${call.name}") }
         }
         return FunctionResponsePart(name = call.name, response = responseJson, id = call.id)
@@ -398,5 +479,339 @@ class MeyaLiveVoiceAgent(
             if (cost.tax > 0L) put("tax_inr", Finance.formatINR(cost.tax))
             Finance.earlyCancelCost(terms, months)?.let { put("early_cancel_total_inr", Finance.formatINR(it)) }
         }
+    }
+
+    private fun buildAnalyzeSpokenOfferJson(call: FunctionCallPart): JsonObject {
+        val offerName = call.args["offer_name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            .ifBlank { "Spoken offer" }
+        val offerText = call.args["offer_text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        if (offerText.isBlank()) {
+            return buildJsonObject { put("error", "Need offer_text describing the offer price and terms.") }
+        }
+
+        val cleanText = PromptInjectionFilter.clean(offerText).cleaned.ifBlank { offerText }
+        // Run strictly local extraction (on-device Gemini Nano if available, else local deterministic regex)
+        // so spoken private text never triggers a second cloud call.
+        val onDeviceOutcome = runBlocking {
+            withTimeoutOrNull(4_000L) {
+                runCatching {
+                    extractor.extractOffer(
+                        rawText = cleanText,
+                        mode = ScanMode.PRIVATE,
+                        cloudApproved = false,
+                        allowCloudSetting = false
+                    )
+                }.getOrNull()
+            }
+        }
+        val terms = onDeviceOutcome?.terms ?: TermsSanitizer.sanitize(extractSpokenOfferLocally(cleanText), cleanText)
+        val cost = Finance.commitmentCost(terms)
+
+        val pending = PendingLiveOffer(
+            offerName = offerName,
+            rawText = offerText,
+            terms = terms,
+            cost = cost,
+            saved = false
+        )
+        _state.update { it.copy(pendingLiveOffer = pending) }
+
+        val breakdown = Finance.breakdownText(terms, cost)
+        return buildJsonObject {
+            put("offer_name", offerName)
+            put("real_cost_inr", cost.total?.let { Finance.formatINR(it) } ?: "Needs user input")
+            put("breakdown", breakdown)
+            put("tax_unknown", cost.taxUnknown)
+            put(
+                "cancellation_fee_inr",
+                cost.conditionalFee?.let { Finance.formatINR(it, alwaysShowPaise = false) }
+                    ?: terms.cancellationFee?.let { "₹${Finance.plain(it)}" }
+                    ?: "not stated"
+            )
+            put("auto_renews", terms.autoRenews?.toString() ?: "not stated")
+            put(
+                "missing_fields",
+                buildJsonArray {
+                    cost.missing.forEach { add(JsonPrimitive(it)) }
+                }
+            )
+            put("prompt_for_user", "Read this back and ask if the user wants to confirm and save to Subscriptions.")
+        }
+    }
+
+    private fun buildConfirmSaveSubscriptionJson(
+        call: FunctionCallPart,
+        onSaveLiveCommitment: (name: String, startDate: LocalDate, category: String, pending: PendingLiveOffer) -> Unit
+    ): JsonObject {
+        val pending = _state.value.pendingLiveOffer
+            ?: return buildJsonObject {
+                put("status", "error")
+                put("message", "No analyzed offer is pending. Call analyze_spoken_offer first.")
+            }
+
+        val nameArg = call.args["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val categoryArg = call.args["category"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val startDateRaw = call.args["start_date_iso"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val userConfirmed = call.args["user_confirmed"]?.jsonPrimitive?.booleanOrNull ?: false
+
+        val effectiveName = nameArg.ifBlank { pending.offerName }
+        val effectiveCategory = categoryArg.ifBlank { pending.category }
+        val startDate = startDateRaw.takeIf { it.isNotBlank() }
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: pending.startDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: LocalDate.now()
+
+        val cost = Finance.commitmentCost(pending.terms)
+        if (!userConfirmed) {
+            _state.update { cur ->
+                cur.copy(
+                    pendingLiveOffer = cur.pendingLiveOffer?.copy(
+                        offerName = effectiveName,
+                        category = effectiveCategory,
+                        startDateIso = startDate.toString()
+                    )
+                )
+            }
+            return buildJsonObject {
+                put("status", "awaiting_confirmation")
+                put("name", effectiveName)
+                put("category", effectiveCategory)
+                put("start_date", startDate.toString())
+                put("real_cost_inr", cost.total?.let { Finance.formatINR(it) } ?: "Needs user input")
+                put("message", "Ask the user to confirm saving this subscription before setting user_confirmed=true.")
+            }
+        }
+
+        if (cost.total == null) {
+            return buildJsonObject {
+                put("status", "incomplete")
+                put(
+                    "missing_fields",
+                    buildJsonArray { cost.missing.forEach { add(JsonPrimitive(it)) } }
+                )
+                put("message", "Cannot save yet because required cost fields are missing. Ask the user to tap Open full Reveal.")
+            }
+        }
+
+        if (pending.saved) {
+            return buildJsonObject {
+                put("status", "saved")
+                put("name", effectiveName)
+                put("start_date", startDate.toString())
+                put("note", "Already saved to Subscriptions.")
+            }
+        }
+
+        val updatedPending = pending.copy(
+            offerName = effectiveName,
+            category = effectiveCategory,
+            startDateIso = startDate.toString(),
+            saved = true
+        )
+        _state.update { it.copy(pendingLiveOffer = updatedPending) }
+        onSaveLiveCommitment(effectiveName, startDate, effectiveCategory, updatedPending)
+
+        return buildJsonObject {
+            put("status", "saved")
+            put("name", effectiveName)
+            put("category", effectiveCategory)
+            put("start_date", startDate.toString())
+            put("real_cost_inr", Finance.formatINR(cost.total))
+        }
+    }
+
+    private fun buildLogSpokenExpenseJson(
+        call: FunctionCallPart,
+        onSaveLiveExpense: (amountPaise: Long, category: ExpenseCategory, note: String) -> Unit
+    ): JsonObject {
+        val amountRupees = call.args["amount_rupees"]?.jsonPrimitive?.doubleOrNull
+        val categoryRaw = call.args["category"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val noteRaw = call.args["note"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val userConfirmed = call.args["user_confirmed"]?.jsonPrimitive?.booleanOrNull ?: false
+
+        if (amountRupees == null || !amountRupees.isFinite() || amountRupees <= 0.0 || amountRupees > 1_000_000_000.0) {
+            return buildJsonObject {
+                put("status", "error")
+                put("message", "Need a valid positive amount_rupees up to 1,000,000,000.")
+            }
+        }
+
+        val amountPaise = Finance.roundHalfUp(amountRupees * 100.0).roundToLong()
+        val expenseCategory = ExpenseCategory.fromString(categoryRaw.ifBlank { noteRaw })
+        val effectiveNote = noteRaw.ifBlank { expenseCategory.label }
+        val formattedAmount = Finance.formatINR(amountPaise, alwaysShowPaise = false)
+
+        if (!userConfirmed) {
+            return buildJsonObject {
+                put("status", "awaiting_confirmation")
+                put("amount_inr", formattedAmount)
+                put("category", expenseCategory.label)
+                put("note", effectiveNote)
+                put("message", "Read this expense back and ask the user to confirm before setting user_confirmed=true.")
+            }
+        }
+
+        onSaveLiveExpense(amountPaise, expenseCategory, effectiveNote)
+        return buildJsonObject {
+            put("status", "saved")
+            put("amount_inr", formattedAmount)
+            put("category", expenseCategory.label)
+            put("note", effectiveNote)
+        }
+    }
+
+    /**
+     * Deterministic local offer extractor for spoken/written offers when on-device Gemini Nano
+     * isn't available. Every extracted field carries a verbatim substring quote from [cleanText]
+     * so [TermsSanitizer.sanitize] grounds and verifies all fields identically to normal scans.
+     */
+    private fun extractSpokenOfferLocally(cleanText: String): OfferTerms {
+        val evidence = mutableListOf<TermEvidence>()
+        val currency = when {
+            Regex("₹|rs\\.?\\s?\\d|rupees?|inr", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> Currency.INR
+            Regex("us\\$|usd", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> Currency.USD
+            Regex("a\\$|aud", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> Currency.AUD
+            else -> null
+        }
+        if (currency != null) {
+            val curEvidence = Regex(
+                "(?:₹|rs\\.?|inr|us\\$|usd|a\\$|aud)\\s?[\\d,]+(?:\\.\\d+)?(?:/\\w+|\\s+per\\s+\\w+)?|[\\d,]+(?:\\.\\d+)?\\s*rupees?",
+                RegexOption.IGNORE_CASE
+            ).find(cleanText)?.value
+                ?: Regex("₹|rs\\.?\\s?\\d|rupees?|inr|us\\$|usd|a\\$|aud", RegexOption.IGNORE_CASE).find(cleanText)?.value
+            curEvidence?.let { evidence.add(TermEvidence("currency", it)) }
+        }
+
+        val firstMonthIntro = Regex(
+            "(?:first\\s+month\\s*(?:₹|rs\\.?\\s?)?([\\d,]+(?:\\.\\d+)?)(?:\\s*rupees?)?|(?:₹|rs\\.?\\s?)?([\\d,]+(?:\\.\\d+)?)\\s*(?:rupees?\\s*)?(?:/\\s*month|per month)?\\s*for\\s+the\\s+first\\s+(\\d+)\\s+months?)",
+            RegexOption.IGNORE_CASE
+        ).find(cleanText)
+        val thenPriceMatch = Regex(
+            "then\\s*(?:₹|rs\\.?\\s?)?\\s*([\\d,]+(?:\\.\\d+)?)(?:\\s*rupees?)?(?:\\s*/\\s*(?:month|year)|\\s+(?:per|a)\\s+(?:month|year))?",
+            RegexOption.IGNORE_CASE
+        ).find(cleanText)
+        val isFirstMonthOnly = Regex("first\\s+month", RegexOption.IGNORE_CASE).containsMatchIn(cleanText)
+
+        var introPrice: Double? = null
+        var introMonths: Int? = null
+        if (firstMonthIntro != null) {
+            val amountStr = firstMonthIntro.groupValues[1].ifEmpty { firstMonthIntro.groupValues[2] }
+            introPrice = amountStr.replace(",", "").toDoubleOrNull()
+            introMonths = firstMonthIntro.groupValues[3].toIntOrNull() ?: 1
+            if (introPrice != null) {
+                evidence.add(TermEvidence("intro_price", firstMonthIntro.value))
+                evidence.add(TermEvidence("intro_months", firstMonthIntro.value))
+            }
+        }
+
+        val priceSearchText = (if (firstMonthIntro != null && thenPriceMatch == null) {
+            cleanText.removeRange(firstMonthIntro.range)
+        } else {
+            cleanText
+        }).replace(
+            Regex("[^.\\n]*(?:cancel(?:lation)?|termination|exit|penalty|joining|registration|maintenance|deposit)\\s+(?:fee|charge|penalty|cost)[^.\\n]*", RegexOption.IGNORE_CASE),
+            " "
+        )
+
+        val periodBoundPriceMatch = Regex(
+            "(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)\\s*(?:/\\s*(month|year|mo|yr)|(?:per|a)\\s+(month|year)|\\b(monthly|yearly|annually)\\b)",
+            RegexOption.IGNORE_CASE
+        ).find(priceSearchText) ?: Regex(
+            "([\\d,]+(?:\\.\\d+)?)\\s*(?:rupees?|inr)\\s*(?:/\\s*(?:month|year|mo|yr)|(?:per|a)\\s+(?:month|year)|\\b(?:monthly|yearly|annually)\\b)",
+            RegexOption.IGNORE_CASE
+        ).find(priceSearchText)
+        val labelledPriceMatch = Regex(
+            "(?:price|cost|plan|membership|subscription|billed|billing|pay|total)\\s+(?:is\\s+|of\\s+|at\\s+)?(?:₹|rs\\.?\\s?|inr\\s?)?\\s*([\\d,]+(?:\\.\\d+)?)(?:\\s*rupees?)?",
+            RegexOption.IGNORE_CASE
+        ).find(priceSearchText)
+        val priceMatch = thenPriceMatch ?: periodBoundPriceMatch ?: labelledPriceMatch
+        val priceVal = priceMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
+        val advertisedPrice = if (isFirstMonthOnly && thenPriceMatch == null) null else priceVal
+        if (advertisedPrice != null && priceMatch != null) {
+            evidence.add(TermEvidence("advertised_price", priceMatch.value))
+        }
+
+        val periodSource = priceMatch?.value ?: cleanText
+        val billingPeriod = when {
+            Regex("/\\s*(?:month|mo)|per month|a month|monthly", RegexOption.IGNORE_CASE).containsMatchIn(periodSource) -> BillingPeriod.MONTHLY
+            Regex("/\\s*(?:year|yr)|per year|a year|yearly|annually", RegexOption.IGNORE_CASE).containsMatchIn(periodSource) -> BillingPeriod.YEARLY
+            Regex("one[- ]time|single payment", RegexOption.IGNORE_CASE).containsMatchIn(periodSource) -> BillingPeriod.ONE_TIME
+            Regex("/\\s*(?:month|mo)|per month|a month|monthly", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> BillingPeriod.MONTHLY
+            Regex("/\\s*(?:year|yr)|per year|a year|yearly|annually", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> BillingPeriod.YEARLY
+            Regex("one[- ]time|single payment", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> BillingPeriod.ONE_TIME
+            else -> null
+        }
+        if (billingPeriod != null) {
+            val periodEvidence = Regex("/\\s*(?:month|mo|year|yr)|per (?:month|year)|a (?:month|year)|monthly|yearly|annually|one[- ]time", RegexOption.IGNORE_CASE)
+                .find(periodSource)?.value
+                ?: Regex("/\\s*(?:month|mo|year|yr)|per (?:month|year)|a (?:month|year)|monthly|yearly|annually|one[- ]time", RegexOption.IGNORE_CASE)
+                    .find(cleanText)?.value
+            periodEvidence?.let { evidence.add(TermEvidence("billing_period", it)) }
+        }
+
+        val commitClauseRegex = Regex(
+            "[^.\\n]*(?:(?:minimum\\s+commitment\\s+of\\s+|minimum\\s+term\\s+of\\s+|lock[- ]?in\\s+of\\s+)(\\d+)\\s+months?|(\\d+)[- ]months?\\s+(?:minimum|commitment|contract|term|lock[- ]?in))[^.\\n]*",
+            RegexOption.IGNORE_CASE
+        )
+        val negatedCommitRegex = Regex("\\b(?:no|not|without|zero|none|waived|free\\s+of)\\b", RegexOption.IGNORE_CASE)
+        val commitMatch = commitClauseRegex.findAll(cleanText).firstOrNull { !negatedCommitRegex.containsMatchIn(it.value) }
+        val months = commitMatch?.let { (it.groupValues[1].ifEmpty { it.groupValues[2] }).toIntOrNull() }
+        if (months != null) {
+            evidence.add(TermEvidence("minimum_commitment_months", commitMatch.value.trim()))
+        }
+
+        val taxMatch = Regex(
+            "(?:exclusive of|excluding|plus|\\+|excl\\.)\\s*(\\d+(?:\\.\\d+)?)\\s*(?:%|per ?cent)\\s*(?:GST|taxes?|vat)",
+            RegexOption.IGNORE_CASE
+        ).find(cleanText)
+        val tax = taxMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+        if (tax != null) {
+            evidence.add(TermEvidence("tax_excluded_percent", taxMatch.value))
+        }
+
+        val feeMatch = Regex(
+            "[^.\\n]*(?:cancel(?:lation)?|termination|exit)[^.\\n]*?(?:fee|charge|penalty)[^.\\n]*?(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*",
+            RegexOption.IGNORE_CASE
+        ).find(cleanText) ?: Regex(
+            "[^.\\n]*(?:cancel(?:lation)?|termination|exit)[^.\\n]*?(?:fee|charge|penalty)[^.\\n]*?([\\d,]+)\\s*rupees?[^.\\n]*",
+            RegexOption.IGNORE_CASE
+        ).find(cleanText) ?: Regex(
+            "[^.\\n]*(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*?(?:cancel(?:lation)?|termination|exit)[^.\\n]*?(?:fee|charge|penalty)[^.\\n]*",
+            RegexOption.IGNORE_CASE
+        ).find(cleanText)
+        val fee = feeMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
+        feeMatch?.let { match ->
+            if (fee != null) {
+                evidence.add(TermEvidence("cancellation_fee", match.value.trim()))
+            }
+        }
+
+        val autoRenewMatch = Regex("[^.\\n]*(?:renews?\\s+automatically|automatically\\s+renews?|auto[- ]?renew)[^.\\n]*", RegexOption.IGNORE_CASE)
+            .find(cleanText)
+        val isNegatedAutoRenew = autoRenewMatch?.value?.let {
+            Regex("\\b(?:does not|doesn't|do not|don't|will not|won't|never|no|not|non[- ]?|without|disable[ds]?|turn(?:ed)?\\s+off|may|might|could|can|optional(?:ly)?|if\\s+you\\s+(?:choose|opt\\s+in|enable)|if\\s+enabled|upon\\s+request)\\b", RegexOption.IGNORE_CASE)
+                .containsMatchIn(it) ||
+                Regex("(?:auto[- ]?renew(?:al|s|ing)?|automatic(?:ally)?\\s+renew(?:al|s|ing)?)\\b[^.\\n]{0,35}\\b(?:disabled|off|inactive|not\\s+enabled|not\\s+active|not\\s+applicable|unavailable|excluded)", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(it)
+        } == true
+        val autoRenews = if (autoRenewMatch != null && !isNegatedAutoRenew) true else null
+        autoRenewMatch?.let { match ->
+            if (autoRenews == true) {
+                evidence.add(TermEvidence("auto_renews", match.value.trim()))
+            }
+        }
+
+        return OfferTerms(
+            currency = currency,
+            advertisedPrice = advertisedPrice,
+            billingPeriod = billingPeriod,
+            minimumCommitmentMonths = months,
+            introPrice = introPrice,
+            introMonths = introMonths,
+            taxExcludedPercent = tax,
+            cancellationFee = fee,
+            autoRenews = autoRenews,
+            evidence = evidence
+        )
     }
 }

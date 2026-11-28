@@ -234,6 +234,13 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         onStartLiveVoice = vm::startLiveVoice,
                         onStopLiveVoice = vm::stopLiveVoice,
                         onDismissLiveVoiceError = vm::dismissLiveVoiceError,
+                        onConfirmSaveLiveOffer = vm::confirmSavePendingLiveOffer,
+                        onOpenLiveOfferReveal = {
+                            val route = vm.openPendingLiveOfferInReveal()
+                            if (route != null) {
+                                navController.navigate(route)
+                            }
+                        },
                         onMicPermissionDenied = {
                             vm.showBanner("Microphone permission is needed for Talk to Meya (Live).")
                         }

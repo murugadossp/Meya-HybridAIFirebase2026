@@ -18,6 +18,7 @@ import com.meya.truecost.data.LocalStore
 import com.meya.truecost.data.LiveVoiceState
 import com.meya.truecost.data.MeyaLiveVoiceAgent
 import com.meya.truecost.data.MeyaSpeechPlayer
+import com.meya.truecost.data.PendingLiveOffer
 import com.meya.truecost.data.PersistedAppData
 import com.meya.truecost.data.ReminderScheduler
 import com.meya.truecost.data.SampleData
@@ -135,7 +136,7 @@ class MeyaViewModel(
     private val extractor = HybridOfferExtractor(application)
     private val scanner = DocumentScanner(application)
     private val speechPlayer = MeyaSpeechPlayer(application, viewModelScope)
-    private val liveVoiceAgent = MeyaLiveVoiceAgent(application, viewModelScope)
+    private val liveVoiceAgent = MeyaLiveVoiceAgent(application, viewModelScope, extractor)
     private var activeWorkJob: Job? = null
     private var intakeImportJob: Job? = null
     private var pdfLoadJob: Job? = null
@@ -230,7 +231,13 @@ class MeyaViewModel(
             language = currentData.selectedLanguage,
             allowCloudAi = currentData.allowCloudAi,
             allowCloudVoice = currentData.allowCloudVoice,
-            dataProvider = { currentData }
+            dataProvider = { currentData },
+            onSaveLiveCommitment = { name, startDate, category, pending ->
+                saveLiveOfferAsCommitment(name, startDate, category, pending)
+            },
+            onSaveLiveExpense = { amountPaise, category, note ->
+                confirmAndSaveExpense(amountPaise, category, note)
+            }
         )
     }
 
@@ -240,6 +247,75 @@ class MeyaViewModel(
 
     fun dismissLiveVoiceError() {
         liveVoiceAgent.dismissError()
+    }
+
+    fun saveLiveOfferAsCommitment(
+        name: String,
+        startDate: LocalDate,
+        category: String,
+        pending: PendingLiveOffer
+    ) {
+        if (Finance.commitmentCost(pending.terms).total == null) return
+        val canRemind = currentData.remindersEnabled && hasNotificationPermission()
+        val commitment = TrackedCommitment(
+            id = "sub-${UUID.randomUUID().toString().take(8)}",
+            name = name.ifBlank { pending.offerName },
+            category = category.ifBlank { "Subscriptions" },
+            text = pending.rawText,
+            terms = pending.terms,
+            source = InferenceSourceKind.ON_DEVICE,
+            startDateIso = startDate.toString(),
+            remindersOn = canRemind
+        )
+        viewModelScope.launch {
+            store.updateCommitments { listOf(commitment) + it }
+            if (canRemind) scheduleForCommitment(commitment)
+            _ui.update { it.copy(statusBanner = "Saved ${commitment.name} to Subscriptions.") }
+        }
+    }
+
+    fun confirmSavePendingLiveOffer() {
+        val pending = liveVoiceAgent.state.value.pendingLiveOffer ?: return
+        if (pending.saved) return
+        if (Finance.commitmentCost(pending.terms).total == null) return
+        val startDate = pending.startDateIso
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: LocalDate.now()
+        liveVoiceAgent.markPendingOfferSaved()
+        saveLiveOfferAsCommitment(
+            name = pending.offerName,
+            startDate = startDate,
+            category = pending.category,
+            pending = pending
+        )
+    }
+
+    fun openPendingLiveOfferInReveal(): String? {
+        val pending = liveVoiceAgent.state.value.pendingLiveOffer ?: return null
+        liveVoiceAgent.stop()
+        speechPlayer.stop()
+        val scanId = "scan-${UUID.randomUUID().toString().take(8)}"
+        val record = ScanRecord(
+            id = scanId,
+            name = pending.offerName,
+            category = pending.category,
+            text = pending.rawText,
+            terms = pending.terms,
+            source = InferenceSourceKind.ON_DEVICE,
+            mode = ScanMode.PRIVATE
+        )
+        savedStateHandle[KEY_ACTIVE_SCAN_ID] = scanId
+        _ui.update {
+            it.copy(
+                activeScan = sessionFromScan(record),
+                linkedAuditOffer = record
+            )
+        }
+        viewModelScope.launch {
+            store.updateScans { listOf(record) + it }
+        }
+        val cost = Finance.commitmentCost(pending.terms)
+        return if (cost.total == null) Routes.truecostNeedsInput(scanId) else Routes.truecostReveal(scanId)
     }
 
     fun hasNotificationPermission(): Boolean {
