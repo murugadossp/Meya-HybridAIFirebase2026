@@ -592,6 +592,38 @@
     }
     .controls [aria-current="page"] { color: var(--device); border-color: var(--line); background: #17231b; }
     .controls :is(a, button):hover { background: #202522; color: #f7f8f7; }
+    .controls { align-items: center; }
+    .controls .nav-divider { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+    .controls .nav-group-label {
+      font: 650 11px / 1 ui-monospace, "SF Mono", Consolas, monospace;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--cloud);
+      padding: 0 4px;
+    }
+    .controls a.backup-link {
+      border-style: dashed;
+      border-color: color-mix(in srgb, var(--cloud) 40%, var(--line));
+    }
+    .controls a.backup-link[aria-current="page"] {
+      color: var(--cloud);
+      border-style: solid;
+      border-color: var(--cloud);
+      background: #2b2112;
+    }
+    .backup-badge {
+      display: inline-block;
+      margin-left: 0.5cqw;
+      padding: 0.12cqw 0.48cqw;
+      border: 1px solid color-mix(in srgb, var(--cloud) 55%, transparent);
+      border-radius: 999px;
+      color: var(--cloud);
+      background: color-mix(in srgb, var(--cloud) 12%, transparent);
+      font: 650 0.78cqw / 1.2 ui-monospace, "SF Mono", Consolas, monospace;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      vertical-align: middle;
+    }
 
     @media screen and (max-width: 880px), screen and (max-height: 520px) {
       .deck { place-content: start center; padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
@@ -766,7 +798,7 @@
         <div class="pillars-grid">
           <section class="pillar-card stack-offline" aria-labelledby="pillar-1-title">
             <div>
-              <p class="lane">Pillar 01 · Slide 3</p>
+              <p class="lane">Pillar 01 · Backup B1</p>
               <h2 id="pillar-1-title">Hybrid Inference</h2>
               <p class="stack-route-note">Runs on-device Gemini Nano first, escalating to Cloud Gemini only with user consent.</p>
               <div class="chip-row">
@@ -775,12 +807,12 @@
                 <span class="chip">Gemini 4 / 3.8 Fallback</span>
               </div>
             </div>
-            <p class="stack-constraint"><a href="#pillar-hybrid">Explore Pillar 01 →</a></p>
+            <p class="stack-constraint"><a href="#pillar-hybrid">Open Backup B1 →</a></p>
           </section>
 
           <section class="pillar-card stack-cloud" aria-labelledby="pillar-2-title">
             <div>
-              <p class="lane">Pillar 02 · Slide 4</p>
+              <p class="lane">Pillar 02 · Backup B2</p>
               <h2 id="pillar-2-title">Security &amp; App Check</h2>
               <p class="stack-route-note">Replay-protected attestation, prompt-injection defense, and pre-cloud PII redaction.</p>
               <div class="chip-row">
@@ -789,12 +821,12 @@
                 <span class="chip">Zero Raw Bitmaps</span>
               </div>
             </div>
-            <p class="stack-constraint"><a href="#pillar-security">Explore Pillar 02 →</a></p>
+            <p class="stack-constraint"><a href="#pillar-security">Open Backup B2 →</a></p>
           </section>
 
           <section class="pillar-card stack-cloud" aria-labelledby="pillar-3-title">
             <div>
-              <p class="lane">Pillar 03 · Slide 5</p>
+              <p class="lane">Pillar 03 · Backup B3</p>
               <h2 id="pillar-3-title">Streaming Gemini TTS</h2>
               <p class="stack-route-note">Low-latency 24 kHz PCM spoken summaries across 5 voices and 5 Indian languages.</p>
               <div class="chip-row">
@@ -803,12 +835,12 @@
                 <span class="chip">AudioTrack</span>
               </div>
             </div>
-            <p class="stack-constraint"><a href="#meya-voice">Explore Pillar 03 →</a></p>
+            <p class="stack-constraint"><a href="#meya-voice">Open Backup B3 →</a></p>
           </section>
 
           <section class="pillar-card stack-offline" aria-labelledby="pillar-4-title">
             <div>
-              <p class="lane">Pillar 04 · Slide 6</p>
+              <p class="lane">Pillar 04 · Backup B4</p>
               <h2 id="pillar-4-title">Talk to Meya (Live)</h2>
               <p class="stack-route-note">Bidirectional voice conversation backed by 7 deterministic Kotlin Function Calling tools.</p>
               <div class="chip-row">
@@ -817,7 +849,7 @@
                 <span class="chip">3-Min Auto-Stop</span>
               </div>
             </div>
-            <p class="stack-constraint"><a href="#live-agent">Explore Pillar 04 →</a></p>
+            <p class="stack-constraint"><a href="#live-agent">Open Backup B4 →</a></p>
           </section>
         </div>
 
@@ -843,7 +875,7 @@
       <div class="canvas stack-canvas">
         <header class="masthead">
           <div>
-            <p class="eyebrow">Pillar 01 · HybridOfferExtractor</p>
+            <p class="eyebrow">Pillar 01 · HybridOfferExtractor <span class="backup-badge">Backup B1</span></p>
             <h1 id="pillar-hybrid-title">Hybrid Inference Pipeline</h1>
             <p class="summary">On-device Gemini Nano by default, escalating through masked consent to Agent Platform Cloud Gemini.</p>
           </div>
@@ -914,7 +946,7 @@
       <div class="canvas stack-canvas">
         <header class="masthead">
           <div>
-            <p class="eyebrow">Pillar 02 · CloudConfig &amp; Privacy Guards</p>
+            <p class="eyebrow">Pillar 02 · CloudConfig &amp; Privacy Guards <span class="backup-badge">Backup B2</span></p>
             <h1 id="pillar-security-title">Security, Privacy &amp; App Check</h1>
             <p class="summary">Defense-in-depth from on-device PII redaction to replay-protected Firebase App Check attestation.</p>
           </div>
@@ -985,7 +1017,7 @@
       <div class="canvas stack-canvas">
         <header class="masthead">
           <div>
-            <p class="eyebrow">Streaming voice · MeyaSpeechPlayer</p>
+            <p class="eyebrow">Streaming voice · MeyaSpeechPlayer <span class="backup-badge">Backup B3</span></p>
             <h1 id="meya-voice-title">Meya Voice (Gemini TTS)</h1>
             <p class="summary">Low-latency 24 kHz PCM streaming across 5 personas and 5 Indian languages with strict on-device privacy fallback.</p>
           </div>
@@ -1064,7 +1096,7 @@
       <div class="canvas stack-canvas">
         <header class="masthead">
           <div>
-            <p class="eyebrow">Gemini Live API · MeyaLiveVoiceAgent</p>
+            <p class="eyebrow">Gemini Live API · MeyaLiveVoiceAgent <span class="backup-badge">Backup B4</span></p>
             <h1 id="live-agent-title">Talk to Meya (Live) &amp; Kotlin Tools</h1>
             <p class="summary">Bidirectional WebSocket audio loop grounded by 7 deterministic Kotlin Function Calling tools — AI reads, Kotlin calculates, user confirms.</p>
           </div>
@@ -1173,7 +1205,7 @@
       <div class="canvas stack-canvas">
         <header class="masthead">
           <div>
-            <p class="eyebrow">Jetpack Compose UI · Material 3</p>
+            <p class="eyebrow">Jetpack Compose UI · Material 3 <span class="backup-badge">Backup B5</span></p>
             <h1 id="screens-title">All 19 Native Screens</h1>
             <p class="summary">Full <code>product_v2</code> parity with direct Save to Subscriptions on both Offer Reveal and Deep Audit Results.</p>
           </div>
@@ -1323,20 +1355,25 @@
     <nav class="controls" aria-label="Slide navigation">
       <a href="#android" aria-current="page">1 · Data Flow</a>
       <a href="#firebase-ai">2 · 4 Pillars</a>
-      <a href="#pillar-hybrid">3 · Hybrid AI</a>
-      <a href="#pillar-security">4 · App Check</a>
-      <a href="#meya-voice">5 · Meya Voice</a>
-      <a href="#live-agent">6 · Live &amp; Tools</a>
-      <a href="#screens">7 · 19 Screens</a>
-      <a href="#trust-core">8 · Trust Core</a>
+      <a href="#trust-core">3 · Trust Core</a>
+      <span class="nav-divider" aria-hidden="true"></span>
+      <span class="nav-group-label">Backup</span>
+      <a href="#pillar-hybrid" class="backup-link">B1 · Hybrid AI</a>
+      <a href="#pillar-security" class="backup-link">B2 · App Check</a>
+      <a href="#meya-voice" class="backup-link">B3 · Meya Voice</a>
+      <a href="#live-agent" class="backup-link">B4 · Live &amp; Tools</a>
+      <a href="#screens" class="backup-link">B5 · 19 Screens</a>
+      <span class="nav-divider" aria-hidden="true"></span>
       <button type="button" id="fullscreen">Full screen</button>
       <button type="button" id="print">Print slides</button>
     </nav>
   </main>
 
   <script>
-    const slides = [...document.querySelectorAll('.slide')];
     const navigation = [...document.querySelectorAll('.controls a')];
+    const slides = navigation
+      .map(link => document.querySelector(link.hash))
+      .filter(Boolean);
     const fullscreen = document.querySelector('#fullscreen');
     const traceSlides = slides.filter(slide => slide.hasAttribute('data-route'));
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
