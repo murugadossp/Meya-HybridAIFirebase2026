@@ -432,7 +432,7 @@ fun AuditResultsScreen(
                 fontSize = 13.sp
             )
             val isStandalone = result?.linkedOfferSummary == null
-            val headlineCount = if (isStandalone) (result?.findings?.size ?: 0) else (result?.newCount ?: 0)
+            val headlineCount = if (isStandalone) (result?.findings?.size ?: 0) else result.newCount
             Text(
                 text = if (isStandalone) {
                     "$headlineCount contract term${if (headlineCount == 1) "" else "s"} found"

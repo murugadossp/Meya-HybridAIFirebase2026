@@ -708,7 +708,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                 val extractedNoticeDays = noticeMatch?.let {
                     (it.groupValues[1].ifEmpty { it.groupValues[2] }).toIntOrNull()
                 }
-                if (extractedNoticeDays != null && noticeMatch != null) {
+                if (extractedNoticeDays != null) {
                     val quote = noticeMatch.value.trim()
                     findings.add(
                         AuditFinding(
