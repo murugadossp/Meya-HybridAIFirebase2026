@@ -603,6 +603,24 @@
     .ocr-table tr:last-child td { border-bottom: 0; }
     .ocr-table tr.is-android td { background: rgba(107, 230, 91, 0.06); }
     .ocr-table tr.is-android td:first-child strong { color: var(--device); }
+    #ocr-accuracy .stack-route { padding: 1.35cqw 1.55cqw; }
+    #ocr-accuracy .stack-route > div { height: 100%; display: flex; flex-direction: column; }
+    #ocr-accuracy .stack-steps {
+      flex: 1;
+      display: grid;
+      grid-template-rows: repeat(3, 1fr);
+      align-items: center;
+      gap: 1.05cqw;
+      margin-top: 1.1cqw;
+    }
+    #ocr-accuracy .stack-steps li {
+      padding: 0.72cqw 0.95cqw;
+      border-radius: 0.55cqw;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    #ocr-accuracy .stack-steps h3 { font-size: 1.18cqw; margin-bottom: 0.25cqw; }
+    #ocr-accuracy .stack-steps p { font-size: 1.02cqw; line-height: 1.36; }
 
     /* Controls */
     .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
@@ -1366,15 +1384,15 @@
               <ol class="stack-steps">
                 <li>
                   <h3>1 · Full-Resolution Camera Capture</h3>
-                  <p>Uses <code>TakePicture</code> + <code>FileProvider</code> (instead of low-res thumbnails) so small tax, lock-in, and cancellation-fee print stays crisp for ML Kit OCR.</p>
+                  <p><code>TakePicture</code> + <code>FileProvider</code> keeps small tax &amp; fee print crisp for ML Kit OCR.</p>
                 </li>
                 <li>
                   <h3>2 · Auto-Expanded Confirm Screen</h3>
-                  <p>Whenever <code>fromScreenshot == true</code>, Screen 06 automatically expands every extracted field so users immediately spot and fix any OCR slip before calculating.</p>
+                  <p>When <code>fromScreenshot == true</code>, Screen 06 opens all fields so users catch any OCR slip fast.</p>
                 </li>
                 <li>
-                  <h3>3 · Future Stylized-Poster Escape Hatch</h3>
-                  <p>An optional editable OCR text preview lets users fix a single misread digit locally without ever uploading raw photos to cloud.</p>
+                  <h3>3 · Stylized-Poster Escape Hatch</h3>
+                  <p>Optional editable OCR preview fixes a misread digit locally — zero raw photo uploads.</p>
                 </li>
               </ol>
             </div>
@@ -1387,15 +1405,15 @@
               <ol class="stack-steps">
                 <li>
                   <h3>1 · Pre-Cloud Strikethrough Redaction</h3>
-                  <p><code>PersonalInfoRedactor</code> masks names, phones, emails, PAN &amp; Aadhaar on OCR text before the Cloud Consent screen.</p>
+                  <p><code>PersonalInfoRedactor</code> masks names, phones, emails, PAN &amp; Aadhaar before Cloud Consent.</p>
                 </li>
                 <li>
                   <h3>2 · Prompt-Injection Defense</h3>
-                  <p><code>PromptInjectionFilter</code> strips adversarial instructions embedded inside offer screenshots before any model runs.</p>
+                  <p><code>PromptInjectionFilter</code> strips adversarial instructions inside screenshots before any model runs.</p>
                 </li>
                 <li>
                   <h3>3 · Verbatim Grounding &amp; Offline Private Mode</h3>
-                  <p><code>TermsSanitizer</code> verifies every digit against verbatim quotes, and Private mode runs 100% offline on Gemini Nano.</p>
+                  <p><code>TermsSanitizer</code> verifies every digit against verbatim quotes; Private mode runs 100% offline.</p>
                 </li>
               </ol>
             </div>
