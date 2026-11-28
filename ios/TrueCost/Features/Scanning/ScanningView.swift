@@ -10,6 +10,7 @@ struct ScanningView: View {
 
     /// 1 = text captured, 2 = reading, 3 = done.
     @State private var stage = 1
+    @State private var readingInCloud = false
     @State private var attempt = 0
     @State private var failure: ExtractionError?
     @State private var consent: ConsentRequest?
@@ -26,7 +27,11 @@ struct ScanningView: View {
             HStack {
                 RoundIconButton(systemImage: "xmark", label: "Close", size: 44, action: onClose)
                 Spacer()
-                SourceBadge(kind: model.mode == .private ? .onDeviceOffline : .cloud)
+                if readingInCloud {
+                    SourceBadge(kind: .cloud)
+                } else if model.mode != .cloud {
+                    SourceBadge(kind: .onDeviceOffline)
+                }
             }
 
             viewfinder
@@ -67,11 +72,16 @@ struct ScanningView: View {
     private func read(approved: String? = nil) async {
         failure = nil
         stage = 1
+        readingInCloud = approved != nil
+        if readingInCloud && !model.cloudAllowed {
+            failure = .failed("Cloud AI is turned off in Settings.")
+            return
+        }
         try? await Task.sleep(for: .seconds(0.4))
         guard !Task.isCancelled else { return }
         withAnimation(.smooth) { stage = 2 }
         do {
-            let result = try await OfferReader().read(text: text, mode: model.mode, useDebugAnswers: model.useDebugAnswers, approvedCloudText: approved)
+            let result = try await OfferReader().read(text: text, mode: model.cloudAllowed ? model.mode : .private, useDebugAnswers: model.useDebugAnswers, approvedCloudText: approved)
             guard !Task.isCancelled else { return }
             withAnimation(.smooth) { stage = 3 }
             try? await Task.sleep(for: .seconds(0.5))

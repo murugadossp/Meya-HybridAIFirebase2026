@@ -24,7 +24,7 @@ enum ReminderScheduler {
         if let cancelBy = schedule.cancelBy, let when = reminderDate(for: cancelBy, daysBefore: 3, calendar: calendar) {
             let content = UNMutableNotificationContent()
             content.title = "Cancel \(commitment.name) soon?"
-            content.body = "It renews automatically on \(cancelBy.formatted(.dateTime.day().month(.wide))). Cancel before then to avoid another term."
+            content.body = "Give cancellation notice by \(cancelBy.formatted(.dateTime.day().month(.wide))) to avoid another term."
             content.sound = .default
             try? await center.add(request("\(prefix)\(commitment.id).cancel", content, when, calendar))
         }

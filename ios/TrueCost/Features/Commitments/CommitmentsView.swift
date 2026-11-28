@@ -2,117 +2,176 @@ import SwiftUI
 
 struct CommitmentsView: View {
     @Environment(AppModel.self) private var model
-    @State private var path: [UUID] = []
+    @State private var category: CommitmentCategory?
 
-    private var active: [(item: TrackedCommitment, schedule: CommitmentSchedule)] {
+    private var entries: [Entry] {
         model.commitments.compactMap { item in
-            guard let schedule = item.schedule, !schedule.isFinished else { return nil }
-            return (item, schedule)
+            item.schedule.map { Entry(item: item, schedule: $0) }
         }
-        .sorted { ($0.schedule.nextPayment()?.date ?? .distantFuture) < ($1.schedule.nextPayment()?.date ?? .distantFuture) }
+        .sorted { $0.nextDate < $1.nextDate }
     }
 
-    private var monthlyPaise: Int { active.compactMap { $0.schedule.monthlyPaise }.reduce(0, +) }
-    private var anyTaxUnknown: Bool { active.contains { $0.item.terms.taxExcludedPercent == nil } }
-    private var cancelSoon: Int {
-        active.filter { entry in
-            guard let by = entry.schedule.cancelBy else { return false }
-            return (0...30).contains(DayCount.days(to: by))
-        }.count
+    private var active: [Entry] { entries.filter { $0.schedule.nextPayment() != nil || $0.upcomingNotice != nil } }
+    private var monthlyPaise: Int {
+        active.filter { $0.schedule.nextPayment() != nil }.compactMap { $0.schedule.monthlyPaise }.reduce(0, +)
     }
+    private var anyTaxUnknown: Bool { active.contains { $0.item.terms.taxExcludedPercent == nil } }
+    private var cancelSoon: Int { active.count { $0.urgent } }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
             ScrollView {
-                VStack(spacing: 12) {
-                    ScreenHeader(title: "My commitments", subtitle: "Everything you've signed up for", titleSize: 24) { EmptyView() }
-
-                    HeroCard(trend: cancelSoon > 0 ? "\(cancelSoon) cancel-by soon" : nil, trendIsAmber: true) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Real monthly cost").font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
-                            AmountText(Money.format(monthlyPaise, wholeRupees: true), size: 40).padding(.top, 2)
-                            Text("\(Money.format(monthlyPaise * 12, wholeRupees: true)) / year · \(active.count) active\(anyTaxUnknown ? " · tax not always stated" : " · incl. tax")")
-                                .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
-                            Button("+ Scan an offer") {
-                                model.pendingScan = true
-                                model.selectedTab = .home
-                            }
-                            .buttonStyle(.tcPrimary)
-                            .padding(.top, 16)
+                VStack(spacing: 14) {
+                    ScreenHeader(title: "Subscriptions", subtitle: "Everything you’ve signed up for", titleSize: 30) {
+                        NavigationLink {
+                            RemindersView()
+                        } label: {
+                            Image(systemName: "bell")
+                                .frame(width: 44, height: 44)
+                                .background(Color.tcChar2, in: .circle)
+                                .accessibilityLabel("Reminders")
                         }
+                        .buttonStyle(.plain)
                     }
-                    .padding(.top, 6)
 
-                    if active.isEmpty {
+                    overview
+
+                    if entries.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             IconCircle(systemImage: "calendar.badge.clock")
-                            Text("Nothing tracked yet").font(.display(20, relativeTo: .title3)).tracking(-0.4)
-                            Text("After you scan an offer, tap “Track this commitment” on the reveal screen. TrueCost then shows each payment and when to cancel.")
-                                .font(.inter(14, relativeTo: .subheadline)).lineSpacing(4).foregroundStyle(.tcGrey)
+                            Text("Nothing tracked yet").font(.headline)
+                            Text("Scan an offer and choose “Save as commitment” on the reveal to track payments and cancellation dates.")
+                                .font(.subheadline).foregroundStyle(.tcGrey)
                         }
                         .tcCard()
                     } else {
-                        HStack {
-                            Text("Coming up").font(.inter(15, relativeTo: .subheadline))
-                            Spacer()
-                        }
-                        VStack(spacing: 8) {
-                            ForEach(active, id: \.item.id) { entry in
-                                Button { path.append(entry.item.id) } label: { CommitmentRow(item: entry.item, schedule: entry.schedule) }
-                                    .buttonStyle(.plain)
-                            }
+                        filters
+                        let visible = entries.filter { category == nil || $0.item.category == category }
+                        let upcoming = visible.filter { $0.schedule.nextPayment() != nil || $0.upcomingNotice != nil }
+                        let completed = visible.filter { $0.schedule.nextPayment() == nil && $0.upcomingNotice == nil }
+                        if !upcoming.isEmpty { section("Coming up", entries: upcoming) }
+                        if !completed.isEmpty { section("Previous commitments", entries: completed) }
+                        if visible.isEmpty {
+                            Text("No commitments in this category.").foregroundStyle(.tcGrey)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }
-                .padding(.horizontal, TCMetric.screenPadding)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+                .meyaPage()
             }
             .tcScreen()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: UUID.self) { id in CommitmentDetailView(id: id) }
-            .task { await refreshReminders() }
+            .task {
+                for item in model.commitments where item.remindersOn { await ReminderScheduler.schedule(item) }
+            }
         }
     }
 
-    /// Payment dates move on, so reminders are refreshed whenever this tab opens.
-    private func refreshReminders() async {
-        for item in model.commitments where item.remindersOn { await ReminderScheduler.schedule(item) }
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if cancelSoon > 0 {
+                StatusLabel(text: "\(cancelSoon) cancel-by soon", kind: .question)
+            }
+            Text("Monthly cost from saved scans").font(.subheadline).foregroundStyle(.tcGrey)
+            AmountText(Money.format(monthlyPaise), size: 38)
+            if !active.isEmpty {
+                Text("\(Money.format(monthlyPaise * 12, trimmed: true)) annualised · \(active.count) active")
+                    .font(.subheadline).foregroundStyle(.tcGrey)
+                Text(anyTaxUnknown ? "Tax isn’t stated for every plan." : "Includes stated taxes. Yearly prices are spread over 12 months.")
+                    .font(.caption).foregroundStyle(.tcGrey)
+            }
+
+            Button("Scan an offer", systemImage: "plus") {
+                model.selectedTab = .home
+                model.pendingScan = true
+            }
+            .buttonStyle(.tcPrimary)
+            .padding(.top, 10)
+        }
+        .tcCard(radius: 28, padding: 20)
+    }
+
+    private var filters: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                filter("All", count: entries.count, value: nil)
+                ForEach(CommitmentCategory.allCases) { item in
+                    let count = entries.count { $0.item.category == item }
+                    if count > 0 { filter(item.rawValue, count: count, value: item) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func filter(_ title: String, count: Int, value: CommitmentCategory?) -> some View {
+        Button { category = value } label: {
+            Text("\(title) (\(count))")
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 13)
+                .frame(minHeight: 44)
+                .foregroundStyle(category == value ? Color.tcBlack : Color.tcWhite)
+                .background(category == value ? Color.tcLime : Color.tcChar, in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(category == value ? .isSelected : [])
+    }
+
+    private func section(_ title: String, entries: [Entry]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(entries) { entry in
+                NavigationLink(value: entry.item.id) {
+                    CommitmentRow(entry: entry)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct Entry: Identifiable {
+    let item: TrackedCommitment
+    let schedule: CommitmentSchedule
+    var id: UUID { item.id }
+    var upcomingNotice: Date? { schedule.cancelBy.flatMap { DayCount.days(to: $0) >= 0 ? $0 : nil } }
+    var urgent: Bool { upcomingNotice.map { DayCount.days(to: $0) <= 30 } ?? false }
+    var nextDate: Date {
+        min(schedule.nextPayment()?.date ?? .distantFuture, upcomingNotice ?? .distantFuture)
     }
 }
 
 private struct CommitmentRow: View {
-    let item: TrackedCommitment
-    let schedule: CommitmentSchedule
+    let entry: Entry
 
     var body: some View {
-        let next = schedule.nextPayment()
-        let urgent = schedule.cancelBy.map { (0...30).contains(DayCount.days(to: $0)) } ?? false
-        HStack(spacing: 14) {
-            IconCircle(systemImage: item.symbol)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).font(.inter(15, relativeTo: .subheadline)).lineLimit(1)
-                Text(note(next: next, urgent: urgent))
-                    .font(.inter(11, relativeTo: .caption2))
-                    .foregroundStyle(urgent ? Color.tcAmber : Color.tcGrey)
-                    .multilineTextAlignment(.leading)
+        let next = entry.schedule.nextPayment()
+        HStack(spacing: 12) {
+            IconCircle(systemImage: entry.item.symbol)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.item.name).font(.subheadline.weight(.semibold))
+                Text(note(next: next))
+                    .font(.caption)
+                    .foregroundStyle(entry.urgent ? Color.tcAmber : Color.tcGrey)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: 4)
             if let next {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(Money.format(next.paise, trimmed: true)).font(.inter(15, relativeTo: .subheadline)).monospacedDigit()
-                    Text(DayCount.phrase(to: next.date)).font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(Money.format(next.paise, trimmed: true)).font(.subheadline.monospacedDigit())
+                    Text(DayCount.phrase(to: next.date)).font(.caption).foregroundStyle(.tcGrey)
                 }
             }
         }
-        .tcSubRow(borderColor: urgent ? Color.tcAmber.opacity(0.5) : Color(hex: 0x262728))
+        .tcSubRow(borderColor: entry.urgent ? Color.tcAmber.opacity(0.5) : Color(hex: 0x262728))
         .accessibilityElement(children: .combine)
     }
 
-    private func note(next: CommitmentSchedule.Payment?, urgent: Bool) -> String {
-        if urgent, let by = schedule.cancelBy { return "Cancel by \(by.formatted(.dateTime.day().month(.abbreviated))) to avoid renewal" }
-        guard let next else { return "Finished" }
+    private func note(next: CommitmentSchedule.Payment?) -> String {
+        if entry.urgent, let by = entry.upcomingNotice { return "Cancel by \(by.formatted(.dateTime.day().month(.abbreviated)))" }
+        guard let next else { return "Payments complete" }
         let day = next.date.formatted(.dateTime.day().month(.abbreviated))
-        return schedule.paymentCount > 1 ? "\(day) · payment \(next.number) of \(schedule.paymentCount)" : day
+        return entry.schedule.paymentCount > 1 ? "\(day) · payment \(next.number) of \(entry.schedule.paymentCount)" : day
     }
 }

@@ -4,95 +4,153 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = true
     @State private var confirmDelete = false
+    @State private var deleteError = false
 
     var body: some View {
         @Bindable var model = model
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                ScreenHeader(title: "Settings", subtitle: "Choose where your offers are read", titleSize: 24) { EmptyView() }
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ScreenHeader(title: "Settings", subtitle: "Privacy and how Meya reads your offers", titleSize: 34) { EmptyView() }
 
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Scan mode").font(.inter(16, weight: .medium))
-                    ModeSelector(selection: $model.mode)
-                    Text(model.mode.summary)
-                        .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
-                }
-                .tcCard()
-
-                HStack(spacing: 12) {
-                    IconCircle(systemImage: CloudConfig.isConfigured ? "checkmark.icloud" : "icloud.slash")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Cloud AI").font(.inter(14, weight: .medium, relativeTo: .subheadline))
-                        Text(CloudConfig.isConfigured ? "Connected to the TrueCost Firebase project." : "Not set up in this build. Smart and Cloud scans need it.")
-                            .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
-                    }
-                    Spacer(minLength: 8)
-                    StatusLabel(text: CloudConfig.isConfigured ? "Ready" : "Off", kind: CloudConfig.isConfigured ? .matched : .question)
-                }
-                .tcCard(radius: TCMetric.rowRadius, padding: 16)
-                .accessibilityElement(children: .combine)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle(isOn: $model.simulateUnsupportedDevice) {
-                        Text("Preview a phone without on-device AI").font(.inter(14, relativeTo: .subheadline))
-                    }
-                    .tint(.tcLime)
-                    Text("Shows the fallback screen when you start a Private scan.")
-                        .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
-                }
-                .tcCard(padding: 16)
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Your data").font(.inter(16, weight: .medium))
-                    Text("\(model.history.count) saved scan\(model.history.count == 1 ? "" : "s") · \(model.commitments.count) tracked commitment\(model.commitments.count == 1 ? "" : "s")")
-                        .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
-                    Text("Everything is stored only on this phone. TrueCost has no account and uploads nothing.")
-                        .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
-                    Button("Delete everything on this phone", role: .destructive) { confirmDelete = true }
-                        .font(.inter(14, weight: .medium, relativeTo: .subheadline))
-                        .foregroundStyle(.tcAmber)
-                        .padding(.top, 4)
-                        .confirmationDialog("Delete all saved scans and commitments?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                            Button("Delete everything", role: .destructive) { Task { await model.deleteAllData() } }
-                        } message: {
-                            Text("This can't be undone.")
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle("Allow cloud AI", isOn: $model.cloudAllowed)
+                            .font(.headline)
+                        Text("You review the masked text and approve each cloud send. With this off, Meya reads only on this phone.")
+                            .font(.subheadline).foregroundStyle(MeyaDesign.muted)
+                        if !CloudConfig.isConfigured {
+                            Text("Cloud AI isn’t configured in this build.").font(.caption).foregroundStyle(.tcAmber)
                         }
-                }
-                .tcCard(padding: 16)
-
-                #if DEBUG
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle(isOn: $model.useDebugAnswers) {
-                        Text("Developer: skip the AI").font(.inter(14, relativeTo: .subheadline))
                     }
-                    .tint(.tcLime)
-                    Text("Debug builds only. Answers from built-in examples so the screens can be tried where Apple Intelligence isn't available.")
-                        .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
-                }
-                .tcCard(padding: 16)
-                #endif
+                    .meyaPanel()
 
-                Button("Show the welcome screens again") { hasSeenWelcome = false }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Picker("Default scan", selection: $model.defaultMode) {
+                            ForEach(model.availableModes) { Text($0.rawValue).tag($0) }
+                        }
+                        .font(.headline)
+                        .pickerStyle(.menu)
+                        .disabled(!model.cloudAllowed)
+                        Text(model.defaultMode.summary).font(.subheadline).foregroundStyle(MeyaDesign.muted)
+                    }
+                    .meyaPanel()
+
+                    NavigationLink {
+                        RemindersView()
+                    } label: {
+                        settingRow("Reminders", subtitle: "Payments and cancel-by dates", icon: "bell")
+                    }
+                    .buttonStyle(.plain)
+
+                    NavigationLink {
+                        TermsOfUseView()
+                    } label: {
+                        settingRow("Terms of use", subtitle: nil, icon: "doc.text")
+                    }
+                    .buttonStyle(.plain)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Your data").font(.headline)
+                        Text("\(model.expenses.count) \(model.expenses.count == 1 ? "expense" : "expenses") · \(model.history.count) \(model.history.count == 1 ? "saved scan" : "saved scans") · \(model.commitments.count) \(model.commitments.count == 1 ? "commitment" : "commitments")")
+                            .font(.subheadline).foregroundStyle(MeyaDesign.muted)
+                        Text("Meya has no account. Your saved records are stored on this phone.")
+                            .font(.subheadline).foregroundStyle(MeyaDesign.muted)
+                        Button("Delete everything on this phone", role: .destructive) { confirmDelete = true }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.tcAmber)
+                            .padding(.vertical, 6)
+                            .confirmationDialog("Delete all saved scans, expenses and commitments?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                                Button("Delete everything", role: .destructive) {
+                                    Task {
+                                        do { try await model.deleteAllData() } catch { deleteError = true }
+                                    }
+                                }
+                            } message: {
+                                Text("This also removes their reminders. This can’t be undone.")
+                            }
+                    }
+                    .meyaPanel()
+
+                    #if DEBUG
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle("Developer: skip the AI", isOn: $model.useDebugAnswers)
+                        Text("Use built-in offer answers to try screens in the simulator.")
+                            .font(.caption).foregroundStyle(MeyaDesign.muted)
+                        Toggle("Preview a phone without on-device AI", isOn: $model.simulateUnsupportedDevice)
+                    }
+                    .meyaPanel()
+                    #endif
+
+                    Button("Show welcome again") {
+                        model.selectedTab = .home
+                        hasSeenWelcome = false
+                    }
                     .buttonStyle(.tcGhost)
-
-                MetaNote(systemImage: "lock", text: "Private scans never leave this phone")
-                    .padding(.top, 8)
+                }
+                .meyaPage()
             }
-            .padding(.horizontal, TCMetric.screenPadding)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+            .background(MeyaDesign.background.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
+            .alert("Couldn’t delete saved data", isPresented: $deleteError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Try again to remove your local records.")
+            }
         }
-        .tcScreen()
+    }
+
+    private func settingRow(_ title: String, subtitle: String?, icon: String) -> some View {
+        HStack(spacing: 12) {
+            IconCircle(systemImage: icon, size: 38, fill: MeyaDesign.raised, tint: .tcLime)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline)
+                if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(MeyaDesign.muted) }
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(MeyaDesign.muted)
+        }
+        .meyaPanel(padding: 14)
+    }
+}
+
+private struct TermsOfUseView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                section("Check the original",
+                        "Meya helps read offers and organise your spending. Review the original document and confirm amounts and dates before making a purchase or cancelling an agreement.")
+                section("Your records",
+                        "Expenses, scans, and tracked commitments are stored on this phone. Remove them from Settings at any time.")
+                section("When you use cloud AI",
+                        "Meya shows the text for you to review and edit. If you approve, the selected text is sent to Gemini through Firebase AI Logic to perform the analysis.")
+                section("Reminders",
+                        "Payment and cancellation reminders use the dates in your saved commitments. Confirm the dates with the provider and make any changes directly with them.")
+            }
+            .meyaPage()
+        }
+        .background(MeyaDesign.background.ignoresSafeArea())
+        .navigationTitle("Terms of use")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+    }
+
+    private func section(_ title: String, _ body: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            Text(body).font(.subheadline).foregroundStyle(MeyaDesign.muted)
+        }
+        .meyaPanel()
     }
 }
 
 /// Three segments with the selected one in lime (DESIGN.md mode selector).
 struct ModeSelector: View {
     @Binding var selection: ScanMode
+    var modes = ScanMode.allCases
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(ScanMode.allCases) { mode in
+            ForEach(modes) { mode in
                 Button { selection = mode } label: {
                     Text(mode.rawValue)
                         .font(.inter(13, weight: selection == mode ? .semibold : .medium, relativeTo: .footnote))

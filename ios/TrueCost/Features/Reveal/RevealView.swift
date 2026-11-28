@@ -4,7 +4,12 @@ struct RevealView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let onShowEvidence: () -> Void
+    let onEdit: () -> Void
+    let onAudit: () -> Void
+    let onUpdateTerms: (OfferTerms) -> Void
 
+    @State private var newPrice: Double?
+    @State private var newMonths: Int?
     @State private var simulateCancel = false
     @State private var selected: TermKind?
     @State private var revealed = false
@@ -22,11 +27,15 @@ struct RevealView: View {
 
                 totalCard
 
+                if session.cost.total == nil {
+                    missingInputs
+                }
+
                 if !session.hiddenCosts.isEmpty || session.lockInLabel != nil {
                     warningCard
                 }
 
-                if session.cancelAfterMonths != nil {
+                if let fee = session.cost.conditionalFee, fee > 0 {
                     HStack {
                         Text("Simulate early cancellation").font(.inter(14, relativeTo: .subheadline))
                         Spacer(minLength: 8)
@@ -35,6 +44,11 @@ struct RevealView: View {
                             .tint(.tcAmber)
                     }
                     .tcCard(radius: TCMetric.cardRadius, padding: 16)
+                    if simulateCancel {
+                        Text("An early cancellation adds a \(Money.format(fee, trimmed: true)) fee. What you pay in total depends on when you cancel.")
+                            .font(.footnote)
+                            .foregroundStyle(.tcAmber)
+                    }
                 }
 
                 if !session.ignoredSentences.isEmpty { ignoredCard }
@@ -49,6 +63,13 @@ struct RevealView: View {
                     trackButton
                 }
 
+                if session.cost.total != nil {
+                    Button("Edit offer details", action: onEdit).buttonStyle(.tcGhost)
+                }
+
+                Button("Check the full contract (PDF)", systemImage: "doc.text", action: onAudit)
+                    .buttonStyle(.tcGhost)
+
                 if session.source == .onDevice && session.seconds > 0 {
                     MetaNote(text: String(format: "Read on-device in %.1f s", session.seconds))
                 }
@@ -56,12 +77,13 @@ struct RevealView: View {
             .padding(.horizontal, TCMetric.screenPadding)
             .padding(.vertical, 12)
         }
+        .scrollDismissesKeyboard(.interactively)
         .tcScreen()
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .sheet(isPresented: $showTrack) {
-            TrackSheet(name: session.name) { name, date in
-                model.track(session.record, name: name, startDate: date)
+            TrackSheet(record: session.record) { name, date, paid in
+                model.track(session.record, name: name, startDate: date, confirmedPayments: paid)
                 showTrack = false
             }
         }
@@ -70,13 +92,49 @@ struct RevealView: View {
         .onAppear { revealed = true }
     }
 
+    private var missingInputs: some View {
+        let needsPrice = session.terms.advertisedPrice == nil
+        let needsMonths = session.terms.minimumCommitmentMonths == nil && session.terms.billingPeriod != .oneTime
+
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Add any missing details you know to see the total.")
+                .font(.subheadline)
+                .foregroundStyle(.tcGrey)
+
+            if needsPrice {
+                Text(session.terms.introPrice == nil ? "Regular price" : "Price after the introductory offer")
+                    .font(.subheadline.weight(.medium))
+                OfferNumberField(prefix: "₹", placeholder: "Not stated", value: $newPrice)
+            }
+
+            if needsMonths {
+                Text("Minimum commitment").font(.subheadline.weight(.medium))
+                OfferTermMonthsField(suffix: "months", value: $newMonths)
+            }
+
+            if needsPrice || needsMonths {
+                Button("Apply details") {
+                    var terms = session.terms
+                    if needsPrice, let newPrice { terms.advertisedPrice = newPrice }
+                    if needsMonths, let newMonths, newMonths > 0 { terms.minimumCommitmentMonths = newMonths }
+                    onUpdateTerms(terms)
+                }
+                .buttonStyle(.tcPrimary)
+                .disabled((!needsPrice || newPrice == nil) && (!needsMonths || (newMonths ?? 0) < 1))
+            }
+
+            Button("Edit all details", action: onEdit).buttonStyle(.tcGhost)
+        }
+        .tcCard(padding: 16)
+    }
+
     private var tracked: Bool { model.isTracking(session.record) }
 
     private var trackButton: some View {
         Button {
             if tracked { model.selectedTab = .commitments } else { showTrack = true }
         } label: {
-            Label(tracked ? "Tracking · see My commitments" : "Track this commitment", systemImage: tracked ? "checkmark.circle.fill" : "calendar.badge.plus")
+            Label(tracked ? "Saved · see Subscriptions" : "Save as commitment", systemImage: tracked ? "checkmark.circle.fill" : "calendar.badge.plus")
         }
         .buttonStyle(.tcGhost)
         .foregroundStyle(tracked ? Color.tcLime : Color.tcWhite)
@@ -87,8 +145,6 @@ struct RevealView: View {
     private var totalCard: some View {
         let cost = session.cost
         let terms = session.terms
-        let showCancel = simulateCancel && session.earlyCancelTotal != nil
-
         return VStack(alignment: .leading, spacing: 0) {
             if let price = terms.advertisedPrice {
                 Text("Advertised").font(.inter(14, relativeTo: .subheadline)).foregroundStyle(.tcGrey)
@@ -97,28 +153,26 @@ struct RevealView: View {
                     .font(.inter(18, relativeTo: .headline)).monospacedDigit().foregroundStyle(.tcGrey)
             }
 
-            Text(label(cost: cost, showCancel: showCancel))
+            Text(label(cost: cost))
                 .font(.inter(14, relativeTo: .subheadline)).foregroundStyle(.tcGrey)
                 .padding(.top, terms.advertisedPrice == nil ? 0 : 12)
 
-            if showCancel, let total = session.earlyCancelTotal {
-                AmountText(Money.format(total), size: 44)
-            } else if let total = cost.total {
+            if let total = cost.total {
                 AmountText(Money.format(total), size: 44)
             } else {
                 Text("Needs your input")
                     .font(.display(30, relativeTo: .title)).foregroundStyle(.tcAmber)
             }
 
-            Text(note(cost: cost, showCancel: showCancel))
+            Text(note(cost: cost))
                 .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
                 .padding(.top, 2)
 
             if cost.total != nil, cost.months > 0, terms.billingPeriod == .monthly {
                 HStack(spacing: 4) {
-                    ForEach(0..<min(cost.months, 24), id: \.self) { month in
+                    ForEach(0..<min(cost.months, 24), id: \.self) { _ in
                         Capsule()
-                            .fill(showCancel && month == (session.cancelAfterMonths ?? 0) - 1 ? Color.tcAmber : Color.tcLime)
+                            .fill(Color.tcLime)
                             .frame(height: 8)
                     }
                 }
@@ -129,18 +183,14 @@ struct RevealView: View {
         .tcCard(radius: TCMetric.cardRadius, padding: 22)
     }
 
-    private func label(cost: CommitmentCost, showCancel: Bool) -> String {
-        if showCancel, let after = session.cancelAfterMonths { return "If you cancel after \(after) months" }
+    private func label(cost: CommitmentCost) -> String {
         if cost.total == nil { return "Real cost" }
         let base = session.terms.billingPeriod == .oneTime ? "One-time payment" : "\(cost.months)-month commitment"
         return cost.taxUnknown ? "\(base), before tax" : base
     }
 
-    private func note(cost: CommitmentCost, showCancel: Bool) -> String {
+    private func note(cost: CommitmentCost) -> String {
         let terms = session.terms
-        if showCancel, let after = session.cancelAfterMonths {
-            return Finance.earlyCancelText(terms, afterMonths: after)
-        }
         if cost.total == nil { return "Not stated in the offer: \(cost.missing.joined(separator: ", "))." }
         if cost.taxUnknown { return "Tax not stated. \(Finance.breakdownText(terms, cost))" }
         return Finance.breakdownText(terms, cost)
@@ -165,8 +215,9 @@ struct RevealView: View {
 
     private var warningCard: some View {
         let hidden = session.hiddenCosts
+        let count = hidden.count + (session.lockInLabel == nil ? 0 : 1)
         return VStack(alignment: .leading, spacing: 8) {
-            Text(hidden.isEmpty ? "What you're committing to" : "⚠ \(hidden.count) condition\(hidden.count == 1 ? "" : "s") you might have missed")
+            Label("\(count) condition\(count == 1 ? "" : "s") you might have missed", systemImage: "exclamationmark.triangle")
                 .font(.inter(14, weight: .semibold, relativeTo: .subheadline)).foregroundStyle(.tcAmber)
             Text("Tap one to see where the offer says it.")
                 .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
@@ -175,7 +226,7 @@ struct RevealView: View {
                 if let lockIn = session.lockInLabel { chip(lockIn, kind: .lockIn) }
             }
             if session.cost.conditionalFee != nil, session.terms.cancellationFee ?? 0 > 0, let fee = session.cost.conditionalFee {
-                Text("⚠ Plus \(Money.format(fee)) if you cancel early (not included above).")
+                Text("Plus \(Money.format(fee)) if you cancel early (not included above).")
                     .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcAmber)
             }
         }
@@ -196,50 +247,5 @@ struct RevealView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
-/// Asks when the first payment is or was. Everything else comes from the offer.
-private struct TrackSheet: View {
-    @State var name: String
-    @State private var date = Date()
-    let onTrack: (String, Date) -> Void
-
-    init(name: String, onTrack: @escaping (String, Date) -> Void) {
-        _name = State(initialValue: name)
-        self.onTrack = onTrack
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Track this commitment").font(.display(20, relativeTo: .title3)).tracking(-0.4)
-            Text("TrueCost works out each payment and the cancel-by date from the offer. It only needs to know when the first payment is.")
-                .font(.inter(14, relativeTo: .subheadline)).lineSpacing(4).foregroundStyle(.tcGrey)
-
-            TextField("Name", text: $name)
-                .font(.inter(16))
-                .padding(.horizontal, 16).frame(minHeight: 48)
-                .background(Color.tcBlack, in: Capsule())
-
-            DatePicker("First payment", selection: $date, displayedComponents: .date)
-                .font(.inter(15))
-                .tint(.tcLime)
-                .padding(.horizontal, 16).frame(minHeight: 48)
-                .background(Color.tcBlack, in: Capsule())
-
-            Button("Track") { onTrack(name.trimmingCharacters(in: .whitespaces).isEmpty ? "Commitment" : name, date) }
-                .buttonStyle(.tcPrimary)
-                .padding(.top, 4)
-        }
-        .padding(.horizontal, TCMetric.screenPadding)
-        .padding(.top, 28)
-        .padding(.bottom, 12)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .foregroundStyle(.tcWhite)
-        .font(.inter(16))
-        .presentationBackground(Color.tcChar)
-        .presentationCornerRadius(32)
-        .presentationDetents([.height(400)])
-        .presentationDragIndicator(.visible)
     }
 }

@@ -2,7 +2,20 @@ import SwiftUI
 
 @Observable
 final class AppModel {
-    var mode: ScanMode = .private
+    var mode: ScanMode
+    var defaultMode: ScanMode {
+        didSet { UserDefaults.standard.set(defaultMode.rawValue, forKey: Self.defaultModeKey) }
+    }
+    var cloudAllowed: Bool {
+        didSet {
+            UserDefaults.standard.set(cloudAllowed, forKey: Self.cloudAllowedKey)
+            if !cloudAllowed {
+                defaultMode = .private
+                mode = .private
+            }
+        }
+    }
+    var availableModes: [ScanMode] { cloudAllowed ? ScanMode.allCases : [.private] }
     /// Preview switch for the "No on-device AI" screen.
     var simulateUnsupportedDevice = false
     /// Set by the welcome screen so Home starts a scan straight away.
@@ -13,6 +26,12 @@ final class AppModel {
 
     /// The scan being read, confirmed and revealed.
     var session = ScanSession()
+    private(set) var expenses: [Expense]
+
+    private static let defaultModeKey = "meya.defaultScanMode"
+    private static let cloudAllowedKey = "meya.cloudAllowed"
+    private static let expenseStore = LocalStore<Expense>(filename: "expenses.json")
+
     /// Finished scans, newest first. Saved on the phone.
     var history: [ScanRecord] {
         didSet { Self.historyStore.save(history) }
@@ -27,16 +46,45 @@ final class AppModel {
     private static let commitmentStore = LocalStore<TrackedCommitment>(filename: "commitments.json")
 
     init() {
+        let allowed = UserDefaults.standard.object(forKey: Self.cloudAllowedKey) as? Bool ?? true
+        let storedMode = UserDefaults.standard.string(forKey: Self.defaultModeKey).flatMap(ScanMode.init(rawValue:)) ?? .private
+        cloudAllowed = allowed
+        defaultMode = allowed ? storedMode : .private
+        mode = allowed ? storedMode : .private
+        expenses = Self.expenseStore.load() ?? []
         history = Self.historyStore.load() ?? [.fitZoneSample]
         commitments = Self.commitmentStore.load() ?? []
     }
 
-    func track(_ record: ScanRecord, name: String, startDate: Date) {
-        commitments.append(TrackedCommitment(name: name, record: record, startDate: startDate))
+    func track(_ record: ScanRecord, name: String, startDate: Date, confirmedPayments: Int? = nil) {
+        guard !isTracking(record) else { return }
+        commitments.append(TrackedCommitment(name: name, record: record, startDate: Calendar.current.startOfDay(for: startDate),
+                                             confirmedPayments: confirmedPayments))
     }
 
-    /// Removes every saved scan and tracked commitment, and their reminders. Nothing else is kept anywhere.
-    func deleteAllData() async {
+    func attachAudit(_ audit: CommitmentAudit, to id: UUID) async {
+        guard let index = commitments.firstIndex(where: { $0.id == id }) else { return }
+        commitments[index].audit = audit
+        commitments[index].confirmedExpiry = nil
+        await ReminderScheduler.schedule(commitments[index])
+    }
+
+    func saveExpense(_ expense: Expense) throws {
+        var updated = expenses.filter { $0.id != expense.id }
+        updated.insert(expense, at: 0)
+        try Self.expenseStore.write(updated)
+        expenses = updated
+    }
+
+    func deleteExpense(id: UUID) throws {
+        let updated = expenses.filter { $0.id != id }
+        try Self.expenseStore.write(updated)
+        expenses = updated
+    }
+
+    func deleteAllData() async throws {
+        try Self.expenseStore.write([])
+        expenses = []
         for item in commitments { await ReminderScheduler.cancel(item) }
         commitments = []
         history = []
@@ -49,7 +97,7 @@ final class AppModel {
 }
 
 enum AppTab: Hashable {
-    case commitments, home, audit, settings
+    case home, activity, commitments, settings
 }
 
 extension ScanRecord {

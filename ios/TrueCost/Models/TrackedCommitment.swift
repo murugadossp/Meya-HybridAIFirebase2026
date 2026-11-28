@@ -9,16 +9,31 @@ struct TrackedCommitment: Identifiable, Codable {
     var source: InferenceSource
     var startDate: Date
     var remindersOn = false
+    var confirmedPayments: Int?
+    var audit: CommitmentAudit?
+    var confirmedExpiry: Date?
 
-    init(name: String, record: ScanRecord, startDate: Date) {
+    init(name: String, record: ScanRecord, startDate: Date, confirmedPayments: Int? = nil) {
         self.name = name
         text = record.text
         terms = record.terms
         source = record.source
         self.startDate = startDate
+        self.confirmedPayments = confirmedPayments
     }
 
-    var schedule: CommitmentSchedule? { CommitmentSchedule(terms: terms, start: startDate) }
+    var schedule: CommitmentSchedule? {
+        CommitmentSchedule(terms: terms, start: startDate, noticeDays: audit?.notice?.daysBeforeExpiry,
+                           confirmedExpiry: confirmedExpiry, confirmedPayments: confirmedPayments)
+    }
+
+    var category: CommitmentCategory {
+        let description = (name + " " + text).lowercased()
+        if description.range(of: #"\bemi\b"#, options: .regularExpression) != nil { return .installments }
+        if ["gym", "fitness", "workout"].contains(where: { description.contains($0) }) { return .fitness }
+        if ["stream", "netflix", "video", "spotify"].contains(where: { description.contains($0) }) { return .streaming }
+        return .other
+    }
 
     /// The saved scan this commitment came from, for the evidence screen.
     var record: ScanRecord {
@@ -26,11 +41,22 @@ struct TrackedCommitment: Identifiable, Codable {
     }
 
     var symbol: String {
-        switch terms.billingPeriod {
-        case .oneTime: "creditcard.fill"
-        default: "repeat.circle.fill"
+        switch category {
+        case .fitness: "dumbbell"
+        case .streaming: "play.rectangle"
+        case .installments: "creditcard"
+        case .other: "repeat.circle.fill"
         }
     }
+}
+
+enum CommitmentCategory: String, CaseIterable, Identifiable {
+    case fitness = "Fitness"
+    case streaming = "Streaming"
+    case installments = "EMI"
+    case other = "Other"
+
+    var id: Self { self }
 }
 
 /// When each payment falls and how much it is. Built only from terms the offer stated or the user confirmed.
@@ -38,13 +64,20 @@ struct CommitmentSchedule {
     let terms: OfferTerms
     let start: Date
     var calendar: Calendar = .current
+    var noticeDays: Int?
+    var confirmedExpiry: Date?
+    var confirmedPayments: Int?
 
     /// `nil` unless the total can be worked out: a rupee price, a billing period and, for repeating plans, a commitment length.
-    init?(terms: OfferTerms, start: Date, calendar: Calendar = .current) {
+    init?(terms: OfferTerms, start: Date, calendar: Calendar = .current, noticeDays: Int? = nil,
+          confirmedExpiry: Date? = nil, confirmedPayments: Int? = nil) {
         guard Finance.commitmentCost(terms).total != nil else { return nil }
         self.terms = terms
         self.start = start
         self.calendar = calendar
+        self.noticeDays = noticeDays
+        self.confirmedExpiry = confirmedExpiry
+        self.confirmedPayments = confirmedPayments
     }
 
     var period: BillingPeriod { terms.billingPeriod ?? .monthly }
@@ -103,7 +136,7 @@ struct CommitmentSchedule {
         amounts.prefix(paidCount(asOf: now)).reduce(0, +)
     }
 
-    var isFinished: Bool { paidCount() >= paymentCount }
+    var isFinished: Bool { nextPayment() == nil }
 
     struct Payment {
         var number: Int
@@ -112,13 +145,23 @@ struct CommitmentSchedule {
     }
 
     func nextPayment(asOf now: Date = .now) -> Payment? {
-        let index = paidCount(asOf: now)
+        let index = max(paidCount(asOf: now), confirmedPayments ?? 0)
         guard index < paymentCount else { return nil }
         return Payment(number: index + 1, date: date(of: index), paise: amounts[index])
     }
 
     /// The date to act by when the offer says it renews automatically.
-    var cancelBy: Date? { terms.autoRenews == true ? endDate : nil }
+    var cancelBy: Date? {
+        if let noticeDays, let confirmedExpiry {
+            return calendar.date(byAdding: .day, value: -noticeDays, to: confirmedExpiry)
+        }
+        if noticeDays != nil { return nil }
+        return terms.autoRenews == true ? endDate : nil
+    }
+
+    var confirmedPaidPaise: Int? {
+        confirmedPayments.map { amounts.prefix(max(0, $0)).reduce(0, +) }
+    }
 
     /// What a month costs while this commitment runs. Yearly plans are spread over twelve months.
     var monthlyPaise: Int? {

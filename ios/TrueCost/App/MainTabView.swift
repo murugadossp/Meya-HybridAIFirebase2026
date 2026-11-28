@@ -6,16 +6,16 @@ struct MainTabView: View {
     var body: some View {
         @Bindable var model = model
         TabView(selection: $model.selectedTab) {
-            Tab("Commitments", systemImage: "square.grid.2x2.fill", value: AppTab.commitments) {
-                CommitmentsView()
-            }
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 HomeView()
             }
-            Tab("Deep audit", systemImage: "doc.fill", value: AppTab.audit) {
-                DeepAuditView()
+            Tab("Activity", systemImage: "clock", value: AppTab.activity) {
+                ActivityView()
             }
-            Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) {
+            Tab("Subscriptions", systemImage: "square.grid.2x2.fill", value: AppTab.commitments) {
+                CommitmentsView()
+            }
+            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
                 SettingsView()
             }
         }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NoOnDeviceAIView: View {
     var reason: OnDeviceStatus.Reason?
+    var cloudAllowed = true
     let onSmartScan: () -> Void
     let onBack: () -> Void
 
@@ -16,22 +17,24 @@ struct NoOnDeviceAIView: View {
                 IconCircle(systemImage: "iphone", fill: Color.tcAmber.opacity(0.14), tint: .tcAmber)
                 Text("This device can't run the AI privately")
                     .font(.display(20, relativeTo: .title3)).tracking(-0.4)
-                Text((reason?.message ?? "Your phone doesn't have an on-device model.") + " You can still get the real cost using cloud AI.")
+                Text((reason?.message ?? "Your phone doesn't have an on-device model.") + (cloudAllowed ? " You can still read the offer using cloud AI." : " Cloud AI is turned off in Settings."))
                     .font(.inter(14, relativeTo: .subheadline)).lineSpacing(4).foregroundStyle(.tcGrey)
             }
             .tcCard()
 
             VStack(spacing: 10) {
-                option(.smart, symbol: "cloud", title: "Smart scan",
-                       note: "Cloud AI · you review and remove personal info before sending", badge: "Recommended")
+                if cloudAllowed {
+                    option(.smart, symbol: "cloud", title: "Smart scan",
+                           note: "Cloud AI · you review and remove personal info before sending", badge: "Recommended")
+                }
                 option(.privateOnly, symbol: "lock", title: "Private scan only",
                        note: "Needs a supported phone or Chrome desktop", badge: nil)
             }
 
             Spacer(minLength: 0)
 
-            Button(choice == .smart ? "Continue with Smart scan" : "Go back") {
-                choice == .smart ? onSmartScan() : onBack()
+            Button(cloudAllowed && choice == .smart ? "Continue with Smart scan" : "Go back") {
+                cloudAllowed && choice == .smart ? onSmartScan() : onBack()
             }
             .buttonStyle(.tcPrimary)
 

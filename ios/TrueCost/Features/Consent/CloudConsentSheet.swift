@@ -70,7 +70,7 @@ struct CloudConsentSheet: View {
                 Button("Keep on device", action: onKeepOnDevice)
                     .buttonStyle(.tcGhost)
 
-                MetaNote(systemImage: "lock", text: "Sent through Firebase AI Logic to Gemini. Nothing is stored by TrueCost.")
+                MetaNote(systemImage: "lock", text: "Sent through Firebase AI Logic to Gemini. Meya keeps your saved records on this phone.")
             }
             .padding(.horizontal, TCMetric.screenPadding)
             .padding(.top, 28)

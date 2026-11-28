@@ -4,28 +4,37 @@ import SwiftUI
 struct ConfirmDetailsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let onContinue: () -> Void
+    var isEditing = false
+    var reviewAll = false
+    let onContinue: (OfferTerms) -> Void
 
+    @State private var draft = ScanSession()
+    @State private var loadedDraft = false
+    @State private var showMatched = false
     @State private var shown: [ConfirmQuestion] = []
     @State private var taxChoice: TaxChoice = .notStated
+
+    private var showAll: Bool { isEditing || reviewAll }
 
     enum TaxChoice: Hashable { case notStated, included, extra }
 
     var body: some View {
-        @Bindable var session = model.session
+        let session = draft
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     RoundIconButton(systemImage: "chevron.left", label: "Back", size: 44) { dismiss() }
-                    ScreenHeader(title: "Check \(shown.count) detail\(shown.count == 1 ? "" : "s")") {
+                    ScreenHeader(title: isEditing ? "Edit offer details" : (reviewAll ? "Review offer details" : "Check \(shown.count) detail\(shown.count == 1 ? "" : "s")")) {
                         SourceBadge(kind: session.source.badge)
                     }
                 }
 
-                Text("We found these, but the offer isn't clear. Confirm them so the total stays accurate.")
+                Text(isEditing ? "Change any details you know from the offer."
+                     : reviewAll ? "Check the extracted values against the original before continuing."
+                     : "We found these, but the offer isn’t clear. Confirm them so the total stays accurate.")
                     .font(.inter(14, relativeTo: .subheadline)).lineSpacing(4).foregroundStyle(.tcGrey)
 
-                ForEach(shown, id: \.self) { question in
+                ForEach(showAll || showMatched ? ConfirmQuestion.allCases : shown, id: \.self) { question in
                     card(for: question, session: session)
                 }
 
@@ -36,7 +45,11 @@ struct ConfirmDetailsView: View {
                 }
                 .tcCard(radius: TCMetric.rowRadius, padding: 16)
 
-                Button("See the real cost", action: onContinue)
+                if !showAll && !showMatched {
+                    Button("Edit matched details") { showMatched = true }.buttonStyle(.tcGhost)
+                }
+
+                Button("See the real cost") { onContinue(draft.terms) }
                     .buttonStyle(.tcPrimary)
                     .padding(.top, 12)
 
@@ -50,8 +63,12 @@ struct ConfirmDetailsView: View {
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .onAppear {
-            if shown.isEmpty { shown = model.session.questions }
-            taxChoice = switch model.session.terms.taxExcludedPercent {
+            guard !loadedDraft else { return }
+            loadedDraft = true
+            draft.load(model.session.record)
+            draft.original = model.session.original
+            shown = draft.questions
+            taxChoice = switch draft.terms.taxExcludedPercent {
             case nil: .notStated
             case 0: .included
             default: .extra
@@ -78,7 +95,7 @@ struct ConfirmDetailsView: View {
         case .price:
             FindingCard {
                 header("What is the price?", answered: session.terms.advertisedPrice != nil)
-                NumberField(prefix: "₹", placeholder: "Amount", value: $session.terms.advertisedPrice)
+                OfferNumberField(prefix: "₹", placeholder: "Amount", value: $session.terms.advertisedPrice)
             }
         case .billing:
             FindingCard {
@@ -92,12 +109,22 @@ struct ConfirmDetailsView: View {
                 header("How many months is the minimum commitment?", answered: session.terms.minimumCommitmentMonths != nil)
                 Text("Never assumed. Without it the total stays unknown.")
                     .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
-                WholeNumberField(suffix: "months", value: $session.terms.minimumCommitmentMonths)
+                OfferTermMonthsField(suffix: "months", value: $session.terms.minimumCommitmentMonths)
+            }
+        case .introPrice:
+            FindingCard {
+                header("What is the introductory price?", answered: session.terms.introPrice != nil)
+                OfferNumberField(prefix: "₹", placeholder: "Optional", value: $session.terms.introPrice)
+            }
+        case .cancellationFee:
+            FindingCard {
+                header("Is there a cancellation fee?", answered: session.terms.cancellationFee != nil)
+                OfferNumberField(prefix: "₹", placeholder: "Not stated", value: $session.terms.cancellationFee)
             }
         case .introPeriod:
             FindingCard {
                 header("How many months does the intro price last?", answered: session.terms.introMonths != nil)
-                WholeNumberField(suffix: "months", value: $session.terms.introMonths)
+                OfferTermMonthsField(suffix: "months", value: $session.terms.introMonths)
             }
         case .tax:
             FindingCard {
@@ -113,7 +140,7 @@ struct ConfirmDetailsView: View {
                     }
                 ))
                 if taxChoice == .extra {
-                    NumberField(prefix: nil, suffix: "% tax", placeholder: "Rate", value: $session.terms.taxExcludedPercent)
+                    OfferNumberField(prefix: nil, suffix: "% tax", placeholder: "Rate", value: $session.terms.taxExcludedPercent)
                 } else if taxChoice == .notStated {
                     Text("The total will say tax is not stated.")
                         .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
@@ -140,54 +167,5 @@ struct ConfirmDetailsView: View {
             Spacer(minLength: 8)
             StatusLabel(text: answered ? "Your entry" : "Not found", kind: answered ? .matched : .question)
         }
-    }
-}
-
-/// A decimal amount field that keeps the value `nil` while it is empty.
-private struct NumberField: View {
-    var prefix: String?
-    var suffix: String?
-    let placeholder: String
-    @Binding var value: Double?
-    @State private var text = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if let prefix { Text(prefix).foregroundStyle(.tcGrey) }
-            TextField(placeholder, text: $text)
-                .keyboardType(.decimalPad)
-                .focused($focused)
-                .onChange(of: text) { _, newValue in
-                    let cleaned = newValue.replacingOccurrences(of: ",", with: "")
-                    value = cleaned.isEmpty ? nil : Double(cleaned)
-                }
-            if let suffix { Text(suffix).foregroundStyle(.tcGrey) }
-        }
-        .font(.inter(16))
-        .padding(.horizontal, 16).frame(minHeight: 48)
-        .background(Color.tcBlack, in: Capsule())
-        .onAppear { if let value { text = Finance.plain(value) } }
-    }
-}
-
-private struct WholeNumberField: View {
-    var suffix: String
-    @Binding var value: Int?
-    @State private var text = ""
-
-    var body: some View {
-        HStack(spacing: 8) {
-            TextField("Number", text: $text)
-                .keyboardType(.numberPad)
-                .onChange(of: text) { _, newValue in
-                    value = Int(newValue.filter(\.isNumber))
-                }
-            Text(suffix).foregroundStyle(.tcGrey)
-        }
-        .font(.inter(16))
-        .padding(.horizontal, 16).frame(minHeight: 48)
-        .background(Color.tcBlack, in: Capsule())
-        .onAppear { if let value { text = String(value) } }
     }
 }
