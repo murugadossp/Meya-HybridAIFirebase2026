@@ -473,8 +473,11 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
 
                 // 13 · Cloud Deep Audit Results
                 composable(Routes.AUDIT_RESULTS) {
+                    val effectiveTerms = vm.effectiveAuditTerms(ui.auditResult)
                     AuditResultsScreen(
                         result = ui.auditResult,
+                        canSave = effectiveTerms != null && com.meya.truecost.domain.Finance.commitmentCost(effectiveTerms).total != null,
+                        defaultSaveName = vm.defaultAuditSaveName(ui.auditResult),
                         isSpeaking = isSpeaking,
                         speechSourceLabel = speechSourceLabel,
                         onToggleSpeakAudit = vm::toggleSpeakAuditResults,

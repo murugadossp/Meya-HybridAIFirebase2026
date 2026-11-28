@@ -72,7 +72,7 @@ flowchart TD
 | 04 | **TrueCost · Scan** | `truecost/scan` | Camera OCR, Photo/Text import, paste text + samples, `Private / Smart / Cloud` mode picker |
 | 05 | **TrueCost · Reading** | `truecost/reading` | Live source badge, animated viewfinder, 3-step checklist, rotation-safe `BackHandler` |
 | 06 | **TrueCost · Confirm details** | `truecost/confirm` | Unclear term review, read-only GST-on-fee disclosure, inline field editor |
-| 07 | **TrueCost · Reveal** | `truecost/reveal` | Integer-paise total, "before tax" caveat when unknown, tappable amber chips highlighting `OfferPaperCard`, early-cancel toggle, **Listen to summary (TTS)**, Save as commitment (with start date), Deep audit |
+| 07 | **TrueCost · Reveal** | `truecost/reveal` | Integer-paise total, "before tax" caveat when unknown, tappable amber chips highlighting `OfferPaperCard`, early-cancel toggle, **Listen to summary (TTS)**, Save to Subscriptions (with start date), Deep audit |
 | 08 | **TrueCost · Needs your input** | `truecost/needs_input` | Honesty state for incomplete offers, inline price/months + explicit Currency & Billing period pickers |
 | 09 | **TrueCost · Evidence** | `truecost/evidence` | Highlighted `OfferPaperCard` + deterministic `Source matched` / `Needs confirmation` cards |
 | 10 | **TrueCost · No on-device AI** | `truecost/fallback` | AICore/Gemini Nano unavailable guidance, Smart scan retry preserving `fromScreenshot` |
@@ -101,7 +101,7 @@ flowchart TD
 
 ## 5. Toolchain, Build & Verification
 
-- **Toolchain**: Kotlin `2.4.0`, AGP `8.9.1`, `compileSdk = 35`, `minSdk = 26`, JDK 17 (Android Studio bundled JBR).
+- **Toolchain**: Kotlin `2.4.0`, AGP `9.5.3`, Gradle `9.6.0`, `compileSdk = 37`, `minSdk = 26`, JDK 17 target (Android Studio bundled JBR).
 - **Firebase SDK**: `firebase-bom:35.2.0`, `firebase-ai`, `firebase-ai-ondevice:16.0.0-beta08`, `firebase-appcheck-playintegrity` / `firebase-appcheck-debug`.
 - **Unit Tests (`android/app/src/test/java/com/meya/truecost/domain/`)**:
   - `FinanceTest`, `TermsSanitizerTest`, `PersonalInfoRedactorTest`, `PromptInjectionFilterTest`, `CommitmentScheduleTest`, `ContractAuditorAndAnalyticsTest`, `SpeechScriptBuilderTest`.

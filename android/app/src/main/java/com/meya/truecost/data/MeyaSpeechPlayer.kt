@@ -61,8 +61,10 @@ class MeyaSpeechPlayer(
     val activeSourceLabel: StateFlow<String?> = _activeSourceLabel.asStateFlow()
 
     private var activeJob: Job? = null
+    @Volatile
     private var activeTrack: AudioTrack? = null
     private var localTts: TextToSpeech? = null
+    @Volatile
     private var localTtsReady = false
     @Volatile
     private var playbackToken: Long = 0L
@@ -73,7 +75,8 @@ class MeyaSpeechPlayer(
         plainScript: String,
         voice: MeyaVoice,
         allowCloudAi: Boolean,
-        language: MeyaLanguage = MeyaLanguage.ENGLISH
+        language: MeyaLanguage = MeyaLanguage.ENGLISH,
+        englishFallbackScript: String = plainScript
     ) {
         stop()
         if (plainScript.isBlank()) return
@@ -87,14 +90,15 @@ class MeyaSpeechPlayer(
                     val streamed = tryStreamGeminiTts(
                         prompt = SpeechScriptBuilder.withDirectorCue(plainScript, language),
                         voice = voice,
-                        language = language
+                        language = language,
+                        token = token
                     )
                     if (streamed) return@launch
                 }
                 if (token != playbackToken) return@launch
                 // Private / Offline / Unconfigured fallback: strictly offline Android TextToSpeech voice
                 _activeSourceLabel.value = "● On-device voice"
-                speakOnDevice(plainScript, token, language)
+                speakOnDevice(plainScript, englishFallbackScript, token, language)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -110,7 +114,8 @@ class MeyaSpeechPlayer(
     private suspend fun tryStreamGeminiTts(
         prompt: String,
         voice: MeyaVoice,
-        language: MeyaLanguage
+        language: MeyaLanguage,
+        token: Long
     ): Boolean = withContext(Dispatchers.IO) {
         val ai = Firebase.ai(
             backend = GenerativeBackend.agentPlatform(),
@@ -161,6 +166,9 @@ class MeyaSpeechPlayer(
                         if (part is InlineDataPart && part.mimeType.startsWith("audio/")) {
                             val bytes = part.inlineData
                             if (bytes.isNotEmpty()) {
+                                if (!receivedAudio) {
+                                    Log.i(TAG, "Streaming Gemini TTS ($modelName): mime=${part.mimeType}, firstChunk=${bytes.size}B")
+                                }
                                 receivedAudio = true
                                 track.write(bytes, 0, bytes.size)
                             }
@@ -168,8 +176,15 @@ class MeyaSpeechPlayer(
                     }
                 }
                 if (receivedAudio) {
-                    _isSpeaking.value = false
-                    _activeSourceLabel.value = null
+                    if (token == playbackToken) {
+                        // Allow AudioTrack MODE_STREAM ring buffer to drain cleanly before release so tail audio isn't clipped.
+                        runCatching { track.stop() }
+                        kotlinx.coroutines.delay(250)
+                        if (token == playbackToken) {
+                            _isSpeaking.value = false
+                            _activeSourceLabel.value = null
+                        }
+                    }
                     return@withContext true
                 }
             } catch (e: CancellationException) {
@@ -187,20 +202,34 @@ class MeyaSpeechPlayer(
         false
     }
 
-    private fun speakOnDevice(text: String, token: Long, language: MeyaLanguage = MeyaLanguage.ENGLISH) {
+    private enum class OfflineVoiceMatch { MATCHED_TARGET, FALLBACK_ENGLISH, NONE }
+
+    private fun speakOnDevice(
+        text: String,
+        englishFallbackText: String,
+        token: Long,
+        language: MeyaLanguage = MeyaLanguage.ENGLISH
+    ) {
         if (token != playbackToken) return
         val utteranceId = UUID.randomUUID().toString()
         activeUtteranceId = utteranceId
         val existing = localTts
         if (existing != null && localTtsReady) {
-            if (!selectOfflineVoice(existing, language)) {
+            val match = selectOfflineVoice(existing, language)
+            if (match == OfflineVoiceMatch.NONE) {
                 if (activeUtteranceId == utteranceId) {
                     _isSpeaking.value = false
                     _activeSourceLabel.value = null
                 }
                 return
             }
-            existing.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            val spokenText = if (match == OfflineVoiceMatch.FALLBACK_ENGLISH) englishFallbackText else text
+            if (existing.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.ERROR) {
+                if (activeUtteranceId == utteranceId) {
+                    _isSpeaking.value = false
+                    _activeSourceLabel.value = null
+                }
+            }
             return
         }
         // Shut down any prior unready TextToSpeech instance before creating a new one to avoid leaking engine bindings.
@@ -229,12 +258,19 @@ class MeyaSpeechPlayer(
                     }
                 })
                 if (token != playbackToken || activeUtteranceId != utteranceId) return@TextToSpeech
-                if (!selectOfflineVoice(engine, language)) {
+                val match = selectOfflineVoice(engine, language)
+                if (match == OfflineVoiceMatch.NONE) {
                     _isSpeaking.value = false
                     _activeSourceLabel.value = null
                     return@TextToSpeech
                 }
-                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                val spokenText = if (match == OfflineVoiceMatch.FALLBACK_ENGLISH) englishFallbackText else text
+                if (engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.ERROR) {
+                    if (activeUtteranceId == utteranceId) {
+                        _isSpeaking.value = false
+                        _activeSourceLabel.value = null
+                    }
+                }
             } else if (activeUtteranceId == utteranceId) {
                 _isSpeaking.value = false
                 _activeSourceLabel.value = null
@@ -243,15 +279,28 @@ class MeyaSpeechPlayer(
         localTts = created
     }
 
-    /** Selects an offline-only Android TTS voice (preferring the user's chosen language) and verifies setVoice succeeded. */
-    private fun selectOfflineVoice(engine: TextToSpeech, language: MeyaLanguage): Boolean {
+    /** Selects an offline-only Android TTS voice (preferring the user's chosen language / en-IN) and verifies setVoice succeeded. */
+    private fun selectOfflineVoice(engine: TextToSpeech, language: MeyaLanguage): OfflineVoiceMatch {
         val offlineVoices = runCatching {
             engine.voices?.filter { !it.isNetworkConnectionRequired }.orEmpty()
         }.getOrDefault(emptyList())
-        val offlineVoice = offlineVoices.firstOrNull { it.locale.language == language.isoLang }
-            ?: offlineVoices.firstOrNull { it.locale.language == "en" }
-            ?: return false
-        return runCatching { engine.setVoice(offlineVoice) == TextToSpeech.SUCCESS }.getOrDefault(false)
+        val targetVoice = if (language == MeyaLanguage.ENGLISH) {
+            offlineVoices.firstOrNull { it.locale.language == "en" && it.locale.country.equals("IN", ignoreCase = true) }
+                ?: offlineVoices.firstOrNull { it.locale.language == "en" }
+        } else {
+            offlineVoices.firstOrNull { it.locale.language == language.isoLang }
+        }
+        if (targetVoice != null && runCatching { engine.setVoice(targetVoice) == TextToSpeech.SUCCESS }.getOrDefault(false)) {
+            return OfflineVoiceMatch.MATCHED_TARGET
+        }
+        if (language != MeyaLanguage.ENGLISH) {
+            val enVoice = offlineVoices.firstOrNull { it.locale.language == "en" && it.locale.country.equals("IN", ignoreCase = true) }
+                ?: offlineVoices.firstOrNull { it.locale.language == "en" }
+            if (enVoice != null && runCatching { engine.setVoice(enVoice) == TextToSpeech.SUCCESS }.getOrDefault(false)) {
+                return OfflineVoiceMatch.FALLBACK_ENGLISH
+            }
+        }
+        return OfflineVoiceMatch.NONE
     }
 
     fun stop() {

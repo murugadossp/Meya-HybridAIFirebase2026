@@ -269,12 +269,14 @@ class MeyaViewModel(
         val cost = Finance.commitmentCost(scan.terms)
         val lang = currentData.selectedLanguage
         val script = SpeechScriptBuilder.forReveal(scan.offerName, scan.terms, cost, lang)
+        val englishScript = SpeechScriptBuilder.forReveal(scan.offerName, scan.terms, cost, com.meya.truecost.domain.MeyaLanguage.ENGLISH)
         val allowCloudSpeech = currentData.allowCloudAi && currentData.allowCloudVoice && scan.mode != ScanMode.PRIVATE
         speechPlayer.speak(
             plainScript = script,
             voice = currentData.selectedVoice,
             allowCloudAi = allowCloudSpeech,
-            language = lang
+            language = lang,
+            englishFallbackScript = englishScript
         )
     }
 
@@ -286,12 +288,14 @@ class MeyaViewModel(
         val answer = _ui.value.askMeyaAnswer ?: return
         val lang = currentData.selectedLanguage
         val script = SpeechScriptBuilder.forAskMeya(answer, lang)
+        val englishScript = SpeechScriptBuilder.forAskMeya(answer, com.meya.truecost.domain.MeyaLanguage.ENGLISH)
         val allowCloudSpeech = currentData.allowCloudAi && currentData.allowCloudVoice
         speechPlayer.speak(
             plainScript = script,
             voice = currentData.selectedVoice,
             allowCloudAi = allowCloudSpeech,
-            language = lang
+            language = lang,
+            englishFallbackScript = englishScript
         )
     }
 
@@ -303,12 +307,14 @@ class MeyaViewModel(
         val result = _ui.value.auditResult ?: return
         val lang = currentData.selectedLanguage
         val script = SpeechScriptBuilder.forAuditResults(result, lang)
+        val englishScript = SpeechScriptBuilder.forAuditResults(result, com.meya.truecost.domain.MeyaLanguage.ENGLISH)
         val allowCloudSpeech = currentData.allowCloudAi && currentData.allowCloudVoice
         speechPlayer.speak(
             plainScript = script,
             voice = currentData.selectedVoice,
             allowCloudAi = allowCloudSpeech,
-            language = lang
+            language = lang,
+            englishFallbackScript = englishScript
         )
     }
 
@@ -670,16 +676,29 @@ class MeyaViewModel(
         }
     }
 
+    fun effectiveAuditTerms(result: AuditResult?): OfferTerms? {
+        result ?: return null
+        val linked = _ui.value.linkedAuditOffer?.takeIf { it.id == result.auditedOfferId }
+        val base = linked?.terms?.takeIf { Finance.commitmentCost(it).total != null } ?: result.terms
+        return if (base.autoRenews == null && result.terms.autoRenews == true) {
+            base.copy(autoRenews = true)
+        } else {
+            base
+        }
+    }
+
+    fun defaultAuditSaveName(result: AuditResult?): String {
+        result ?: return ""
+        val linked = _ui.value.linkedAuditOffer?.takeIf { it.id == result.auditedOfferId }
+        return linked?.name ?: result.fileName.replace(Regex("\\.pdf$", RegexOption.IGNORE_CASE), "").replace('_', ' ')
+    }
+
     fun saveAuditResultAsCommitment(name: String, startDate: LocalDate, category: String = "Fitness") {
         val result = _ui.value.auditResult ?: return
+        val mergedTerms = effectiveAuditTerms(result) ?: return
+        if (Finance.commitmentCost(mergedTerms).total == null) return
         val canRemind = currentData.remindersEnabled && hasNotificationPermission()
         val linked = _ui.value.linkedAuditOffer?.takeIf { it.id == result.auditedOfferId }
-        val baseTerms = linked?.terms ?: result.terms
-        val mergedTerms = if (baseTerms.autoRenews == null && result.terms.autoRenews == true) {
-            baseTerms.copy(autoRenews = true)
-        } else {
-            baseTerms
-        }
         val persistedFindings = result.findings
             .filter { it.id == "extra-maintenance" || it.field == TermField.CANCELLATION_FEE }
             .map { f ->
@@ -695,7 +714,7 @@ class MeyaViewModel(
             .joinToString("\n\n")
         val commitment = TrackedCommitment(
             id = "sub-${UUID.randomUUID().toString().take(8)}",
-            name = name.ifBlank { linked?.name ?: result.fileName.removeSuffix(".pdf") },
+            name = name.ifBlank { defaultAuditSaveName(result) },
             category = category,
             text = rawQuoteText,
             terms = mergedTerms,

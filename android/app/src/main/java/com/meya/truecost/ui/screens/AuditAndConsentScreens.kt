@@ -362,6 +362,8 @@ fun CloudConsentScreen(
 @Composable
 fun AuditResultsScreen(
     result: AuditResult?,
+    canSave: Boolean,
+    defaultSaveName: String,
     isSpeaking: Boolean,
     speechSourceLabel: String?,
     onToggleSpeakAudit: () -> Unit,
@@ -369,7 +371,6 @@ fun AuditResultsScreen(
     onBack: () -> Unit
 ) {
     var showSaveSheet by remember { mutableStateOf(false) }
-    val canSave = result != null && Finance.commitmentCost(result.terms).total != null
 
     Column(
         modifier = Modifier
@@ -546,9 +547,7 @@ fun AuditResultsScreen(
 
     if (showSaveSheet && result != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        var name by remember(result.fileName) {
-            mutableStateOf(result.fileName.removeSuffix(".pdf").replace('_', ' '))
-        }
+        var name by remember(defaultSaveName) { mutableStateOf(defaultSaveName) }
         var category by remember { mutableStateOf("Fitness") }
         var startDateText by remember { mutableStateOf(LocalDate.now().toString()) }
         val parsedStart = runCatching { LocalDate.parse(startDateText.trim()) }.getOrNull()

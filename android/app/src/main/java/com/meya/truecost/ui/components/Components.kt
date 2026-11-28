@@ -401,7 +401,9 @@ fun SegmentedChoice(
                     color = if (selected) MeyaColors.White else MeyaColors.Grey,
                     fontFamily = InterFamily,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = 13.sp
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
