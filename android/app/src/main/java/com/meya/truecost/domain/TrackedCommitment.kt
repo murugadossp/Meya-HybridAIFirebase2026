@@ -118,7 +118,7 @@ class CommitmentSchedule private constructor(
         get() = if (terms.autoRenews == true) endDate else null
 
     fun isActive(asOf: LocalDate = LocalDate.now()): Boolean =
-        !isFinished(asOf) || terms.autoRenews == true
+        terms.autoRenews == true || (endDate != null && asOf.isBefore(endDate)) || !isFinished(asOf)
 
     fun monthlyPaise(asOf: LocalDate = LocalDate.now()): Long? {
         if (!isActive(asOf)) return null

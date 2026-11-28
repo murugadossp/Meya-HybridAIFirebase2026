@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.meya.truecost.data.CloudConfig
 import com.meya.truecost.data.DocumentScanner
@@ -93,7 +94,7 @@ data class NavEvent(
     val route: String? = null,
     val popReading: Boolean = false,
     val popConsent: Boolean = false,
-    val popBack: Boolean = false
+    val popReadingOnly: Boolean = false
 )
 
 data class MeyaUiState(
@@ -116,10 +117,14 @@ data class MeyaUiState(
     val pendingNavEvent: NavEvent? = null
 )
 
-class MeyaViewModel(application: Application) : AndroidViewModel(application) {
+class MeyaViewModel(
+    application: Application,
+    private val savedStateHandle: SavedStateHandle
+) : AndroidViewModel(application) {
 
     companion object {
-        private const val PAGE_BREAK_MARKER = "\n\n--- Page Break ---\n\n"
+        private const val KEY_ACTIVE_SCAN_ID = "active_scan_id"
+        private val PAGE_HEADER_REGEX = Regex("(?m)^--- Page (\\d+) ---\\s*$")
     }
 
     private val store = LocalStore(application)
@@ -127,6 +132,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     private val scanner = DocumentScanner(application)
     private val speechPlayer = MeyaSpeechPlayer(application, viewModelScope)
     private var activeWorkJob: Job? = null
+    private var expenseParseSeq: Long = 0L
 
     /** Nullable until DataStore emits its first persisted snapshot, preventing NavHost startDestination flips. */
     val persisted: StateFlow<PersistedAppData?> = store.data.stateIn(
@@ -140,6 +146,36 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _ui = MutableStateFlow(MeyaUiState())
     val ui: StateFlow<MeyaUiState> = _ui.asStateFlow()
+
+    init {
+        // Restore activeScan by SavedStateHandle scan ID after process death so result screens never fall back to FitZone sample.
+        viewModelScope.launch {
+            persisted.collect { data ->
+                if (data == null) return@collect
+                val savedId = savedStateHandle.get<String>(KEY_ACTIVE_SCAN_ID) ?: return@collect
+                if (_ui.value.activeScan.id != savedId) {
+                    data.scans.firstOrNull { it.id == savedId }?.let { rec ->
+                        _ui.update {
+                            it.copy(
+                                activeScan = ActiveScanSession(
+                                    id = rec.id,
+                                    offerName = rec.name,
+                                    category = rec.category,
+                                    rawText = rec.text,
+                                    mode = rec.mode,
+                                    terms = rec.terms,
+                                    source = rec.source,
+                                    seconds = rec.seconds,
+                                    fromScreenshot = rec.fromScreenshot
+                                ),
+                                linkedAuditOffer = rec
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     val isSpeaking: StateFlow<Boolean> = speechPlayer.isSpeaking
     val speechSourceLabel: StateFlow<String?> = speechPlayer.activeSourceLabel
@@ -174,8 +210,8 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
         _ui.update { if (it.pendingNavEvent?.id == eventId) it.copy(pendingNavEvent = null) else it }
     }
 
-    private fun emitNav(route: String? = null, popReading: Boolean = false, popConsent: Boolean = false, popBack: Boolean = false) {
-        _ui.update { it.copy(pendingNavEvent = NavEvent(route = route, popReading = popReading, popConsent = popConsent, popBack = popBack)) }
+    private fun emitNav(route: String? = null, popReading: Boolean = false, popConsent: Boolean = false, popReadingOnly: Boolean = false) {
+        _ui.update { it.copy(pendingNavEvent = NavEvent(route = route, popReading = popReading, popConsent = popConsent, popReadingOnly = popReadingOnly)) }
     }
 
     fun toggleSpeakReveal() {
@@ -268,6 +304,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openExistingScan(record: ScanRecord): String {
         speechPlayer.stop()
+        savedStateHandle[KEY_ACTIVE_SCAN_ID] = record.id
         _ui.update {
             it.copy(
                 activeScan = ActiveScanSession(
@@ -299,7 +336,12 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         cancelActiveWork()
         speechPlayer.stop()
+        if (text.isBlank()) {
+            _ui.update { it.copy(statusBanner = "Paste or scan some offer text first.") }
+            return
+        }
         val scanId = "scan-${UUID.randomUUID().toString().take(8)}"
+        savedStateHandle[KEY_ACTIVE_SCAN_ID] = scanId
         val initialSession = ActiveScanSession(
             id = scanId,
             offerName = offerName,
@@ -384,7 +426,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                         statusBanner = e.message ?: "Scan failed"
                     )
                 }
-                emitNav(popBack = true)
+                emitNav(popReadingOnly = true)
             }
         }
     }
@@ -593,8 +635,8 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val doc = _ui.value.selectedPdf ?: return
-        // Join pages with an explicit page marker so original page numbers survive redaction and user edits.
-        val pageJoined = doc.pages.joinToString(PAGE_BREAK_MARKER)
+        // Label each page explicitly so original page numbers survive redaction and user deletions.
+        val pageJoined = doc.pages.mapIndexed { idx, p -> "--- Page ${idx + 1} ---\n$p" }.joinToString("\n\n")
         val redaction = PersonalInfoRedactor.redact(pageJoined)
         _ui.update {
             it.copy(
@@ -674,8 +716,21 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
         emitNav(route = Routes.TRUECOST_READING, popConsent = true)
         activeWorkJob = viewModelScope.launch {
             try {
-                // Reconstruct per-page slices using the page break marker to preserve original page provenance.
-                val approvedPages = approvedText.split(PAGE_BREAK_MARKER)
+                // Parse numbered page headers back into original 1-based page slots so deleted pages stay marked unaudited.
+                val matches = PAGE_HEADER_REGEX.findAll(approvedText).toList()
+                val pageMap = linkedMapOf<Int, String>()
+                if (matches.isEmpty()) {
+                    pageMap[1] = approvedText.trim()
+                } else {
+                    matches.forEachIndexed { idx, m ->
+                        val pageNum = m.groupValues[1].toIntOrNull() ?: (idx + 1)
+                        val start = m.range.last + 1
+                        val end = if (idx + 1 < matches.size) matches[idx + 1].range.first else approvedText.length
+                        pageMap[pageNum] = approvedText.substring(start, end).trim()
+                    }
+                }
+                val totalPages = maxOf(doc.pageCount, pageMap.keys.maxOrNull() ?: 1)
+                val approvedPages = (1..totalPages).map { p -> pageMap[p].orEmpty() }
                 val approvedDoc = doc.copy(pages = approvedPages)
                 val blankPages = approvedPages.mapIndexedNotNull { idx, page ->
                     if (page.isBlank()) idx + 1 else null
@@ -716,7 +771,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                             statusBanner = lastError?.message ?: "Deep audit failed in Cloud AI."
                         )
                     }
-                    emitNav(popBack = true)
+                    emitNav(popReadingOnly = true)
                     return@launch
                 }
 
@@ -748,22 +803,24 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
 
-                // Extract affirmative extra fees (maintenance / facility / joining / annual fee) from ANY uploaded contract.
+                // Extract affirmative extra fees (maintenance / facility / joining / annual fee) preserving their currency symbol.
                 val extraFeeRegex = Regex(
-                    "[^.\\n]*(?:annual|yearly|facility|maintenance|joining|registration)\\s+(?:facility\\s+)?(?:maintenance\\s+)?fee\\s+(?:of\\s+)?(?:₹|rs\\.?\\s?|us\\$|a\\$)\\s*([\\d,]+(?:\\.\\d+)?)[^.\\n]*",
+                    "[^.\\n]*(?:annual|yearly|facility|maintenance|joining|registration)\\s+(?:facility\\s+)?(?:maintenance\\s+)?fee\\s+(?:of\\s+)?(₹|rs\\.?\\s?|us\\$|a\\$)\\s*([\\d,]+(?:\\.\\d+)?)[^.\\n]*",
                     RegexOption.IGNORE_CASE
                 )
                 val waivedFeeRegex = Regex("\\b(?:no|waived|free|₹\\s*0|zero)\\b", RegexOption.IGNORE_CASE)
                 val extraFeeMatch = extraFeeRegex.findAll(approvedText).firstOrNull { !waivedFeeRegex.containsMatchIn(it.value) }
                 if (extraFeeMatch != null && findings.none { it.title.contains("maintenance", ignoreCase = true) }) {
-                    val amt = extraFeeMatch.groupValues[1]
+                    val rawSym = extraFeeMatch.groupValues[1].trim()
+                    val sym = if (rawSym.startsWith("rs", ignoreCase = true)) "₹" else rawSym.uppercase()
+                    val amt = extraFeeMatch.groupValues[2]
                     val quote = extraFeeMatch.value.trim()
                     val mentionedInAd = linked?.text?.contains(amt) == true && linked.text.contains("maintenance", ignoreCase = true)
                     findings.add(
                         AuditFinding(
                             id = "extra-maintenance",
                             field = null,
-                            title = "₹$amt extra contract fee",
+                            title = "$sym$amt extra contract fee",
                             detail = if (mentionedInAd) "Also mentioned in the ad." else "Not mentioned in the advertised offer.",
                             quote = quote,
                             page = ContractAuditor.pageOf(quote, approvedDoc),
@@ -864,9 +921,12 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun parseExpenseSentence(sentence: String) {
+        val seq = ++expenseParseSeq
         viewModelScope.launch {
             val draft = extractor.extractExpenseDraft(sentence)
-            _ui.update { it.copy(expenseDraft = draft) }
+            if (seq == expenseParseSeq) {
+                _ui.update { it.copy(expenseDraft = draft) }
+            }
         }
     }
 

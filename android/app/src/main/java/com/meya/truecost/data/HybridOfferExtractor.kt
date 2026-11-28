@@ -427,8 +427,12 @@ class HybridOfferExtractor(private val context: Context) {
         } else {
             cleanText
         }
-        val priceMatch = thenPriceMatch ?: Regex(
-            "(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)(?:\\s*/\\s*(month|year|mo|yr)|\\s+(?:per|a)\\s+(month|year))?",
+        val periodBoundPriceMatch = Regex(
+            "(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)\\s*(?:/\\s*(month|year|mo|yr)|(?:per|a)\\s+(month|year)|\\b(monthly|yearly|annually)\\b)",
+            RegexOption.IGNORE_CASE
+        ).find(priceSearchText)
+        val priceMatch = thenPriceMatch ?: periodBoundPriceMatch ?: Regex(
+            "(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)",
             RegexOption.IGNORE_CASE
         ).find(priceSearchText)
         val priceVal = priceMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
@@ -437,15 +441,22 @@ class HybridOfferExtractor(private val context: Context) {
             evidence.add(TermEvidence("advertised_price", priceMatch.value))
         }
 
+        val periodSource = priceMatch?.value ?: cleanText
         val billingPeriod = when {
+            Regex("/\\s*(?:month|mo)|per month|a month|monthly", RegexOption.IGNORE_CASE).containsMatchIn(periodSource) -> BillingPeriod.MONTHLY
+            Regex("/\\s*(?:year|yr)|per year|a year|yearly|annually", RegexOption.IGNORE_CASE).containsMatchIn(periodSource) -> BillingPeriod.YEARLY
+            Regex("one[- ]time|single payment", RegexOption.IGNORE_CASE).containsMatchIn(periodSource) -> BillingPeriod.ONE_TIME
             Regex("/\\s*(?:month|mo)|per month|a month|monthly", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> BillingPeriod.MONTHLY
             Regex("/\\s*(?:year|yr)|per year|a year|yearly|annually", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> BillingPeriod.YEARLY
             Regex("one[- ]time|single payment", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> BillingPeriod.ONE_TIME
             else -> null
         }
         if (billingPeriod != null) {
-            Regex("/\\s*(?:month|mo|year|yr)|per (?:month|year)|a (?:month|year)|monthly|yearly|annually|one[- ]time", RegexOption.IGNORE_CASE)
-                .find(cleanText)?.value?.let { evidence.add(TermEvidence("billing_period", it)) }
+            val periodEvidence = Regex("/\\s*(?:month|mo|year|yr)|per (?:month|year)|a (?:month|year)|monthly|yearly|annually|one[- ]time", RegexOption.IGNORE_CASE)
+                .find(periodSource)?.value
+                ?: Regex("/\\s*(?:month|mo|year|yr)|per (?:month|year)|a (?:month|year)|monthly|yearly|annually|one[- ]time", RegexOption.IGNORE_CASE)
+                    .find(cleanText)?.value
+            periodEvidence?.let { evidence.add(TermEvidence("billing_period", it)) }
         }
 
         val commitMatch = Regex("(?:minimum\\s+commitment\\s+of\\s+|minimum\\s+term\\s+of\\s+)(\\d+)\\s+months?|(\\d+)[- ]months?\\s+(?:minimum|commitment|contract|term)", RegexOption.IGNORE_CASE)
@@ -455,15 +466,20 @@ class HybridOfferExtractor(private val context: Context) {
             evidence.add(TermEvidence("minimum_commitment_months", commitMatch.value))
         }
 
-        val taxMatch = Regex("(?:exclusive of|excluding|plus|\\+|excl\\.)\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*(?:GST|tax)?", RegexOption.IGNORE_CASE)
+        val taxMatch = Regex("(?:exclusive of|excluding|plus|\\+|excl\\.)\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*(?:GST|taxes?|vat)", RegexOption.IGNORE_CASE)
             .find(cleanText)
         val tax = taxMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
         if (tax != null) {
             evidence.add(TermEvidence("tax_excluded_percent", taxMatch.value))
         }
 
-        val feeMatch = Regex("[^.\\n]*(?:cancel|termination|exit)[^.\\n]*?(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*", RegexOption.IGNORE_CASE)
-            .find(cleanText)
+        val feeMatch = Regex(
+            "[^.\\n]*(?:cancel(?:lation)?|termination|exit)[^.\\n]*?(?:fee|charge|penalty)[^.\\n]*?(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*",
+            RegexOption.IGNORE_CASE
+        ).find(cleanText) ?: Regex(
+            "[^.\\n]*(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*?(?:cancel(?:lation)?|termination|exit)[^.\\n]*?(?:fee|charge|penalty)[^.\\n]*",
+            RegexOption.IGNORE_CASE
+        ).find(cleanText)
         val fee = feeMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
         feeMatch?.let { match ->
             if (fee != null) {

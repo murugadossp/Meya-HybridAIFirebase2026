@@ -162,8 +162,12 @@ object ContractAuditor {
         TermField.AUTO_RENEWS -> to.copy(autoRenews = from.autoRenews)
     }
 
-    private fun sameField(field: TermField, a: OfferTerms, b: OfferTerms): Boolean =
-        copyField(field, from = b, to = a) == a
+    private fun sameField(field: TermField, a: OfferTerms, b: OfferTerms): Boolean {
+        if (field == TermField.INTRO_PRICE) {
+            return a.introPrice == b.introPrice && a.introMonths == b.introMonths
+        }
+        return copyField(field, from = b, to = a) == a
+    }
 
     private fun currencyPrefix(currency: Currency?): String = when (currency) {
         Currency.INR -> "₹"

@@ -91,13 +91,16 @@ object ReminderScheduler {
         val tag = "meya_reminder_$commitmentId"
         wm.cancelAllWorkByTag(tag)
 
+        val today = LocalDate.now()
         val nowMs = System.currentTimeMillis()
-        items.distinctBy { it.first }.sortedBy { it.first }.take(24).forEachIndexed { idx, (targetDate, body) ->
+        // Deduplicate identical (date, body) pairs so same-day payment & cancel-by alerts are both preserved.
+        items.distinct().sortedBy { it.first }.take(24).forEachIndexed { idx, (targetDate, body) ->
+            if (targetDate.isBefore(today)) return@forEachIndexed
             val targetMs = targetDate.atTime(9, 0)
                 .atZone(ZoneId.systemDefault())
                 .toInstant()
                 .toEpochMilli()
-            if (targetMs <= nowMs) return@forEachIndexed
+            // If a catch-up alert is for today and it's already past 9 a.m., deliver promptly (5s delay) rather than dropping it.
             val delayMs = (targetMs - nowMs).coerceAtLeast(5_000L)
 
             val request = OneTimeWorkRequestBuilder<ReminderWorker>()

@@ -65,6 +65,8 @@ class MeyaSpeechPlayer(
     private var localTtsReady = false
     @Volatile
     private var playbackToken: Long = 0L
+    @Volatile
+    private var activeUtteranceId: String? = null
 
     fun speak(
         plainScript: String,
@@ -181,11 +183,14 @@ class MeyaSpeechPlayer(
     private fun speakOnDevice(text: String, token: Long) {
         if (token != playbackToken) return
         val utteranceId = UUID.randomUUID().toString()
+        activeUtteranceId = utteranceId
         val existing = localTts
         if (existing != null && localTtsReady) {
             if (!selectOfflineVoice(existing)) {
-                _isSpeaking.value = false
-                _activeSourceLabel.value = null
+                if (activeUtteranceId == utteranceId) {
+                    _isSpeaking.value = false
+                    _activeSourceLabel.value = null
+                }
                 return
             }
             existing.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
@@ -199,27 +204,27 @@ class MeyaSpeechPlayer(
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
                     override fun onDone(id: String?) {
-                        if (token == playbackToken) {
+                        if (id != null && id == activeUtteranceId) {
                             _isSpeaking.value = false
                             _activeSourceLabel.value = null
                         }
                     }
                     @Deprecated("Deprecated in Android API")
                     override fun onError(id: String?) {
-                        if (token == playbackToken) {
+                        if (id != null && id == activeUtteranceId) {
                             _isSpeaking.value = false
                             _activeSourceLabel.value = null
                         }
                     }
                 })
-                if (token != playbackToken) return@TextToSpeech
+                if (token != playbackToken || activeUtteranceId != utteranceId) return@TextToSpeech
                 if (!selectOfflineVoice(engine)) {
                     _isSpeaking.value = false
                     _activeSourceLabel.value = null
                     return@TextToSpeech
                 }
                 engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-            } else if (token == playbackToken) {
+            } else if (activeUtteranceId == utteranceId) {
                 _isSpeaking.value = false
                 _activeSourceLabel.value = null
             }
@@ -241,6 +246,7 @@ class MeyaSpeechPlayer(
 
     fun stop() {
         playbackToken++
+        activeUtteranceId = null
         activeJob?.cancel()
         activeJob = null
         runCatching {

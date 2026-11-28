@@ -95,7 +95,11 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
         val ev = ui.pendingNavEvent ?: return@LaunchedEffect
         vm.consumeNavEvent(ev.id)
         when {
-            ev.popBack -> navController.popBackStack()
+            ev.popReadingOnly -> {
+                if (navController.currentDestination?.route == Routes.TRUECOST_READING) {
+                    navController.popBackStack()
+                }
+            }
             ev.route != null -> navController.navigate(ev.route) {
                 if (ev.popReading) popUpTo(Routes.TRUECOST_READING) { inclusive = true }
                 if (ev.popConsent) popUpTo(Routes.CLOUD_CONSENT) { inclusive = true }

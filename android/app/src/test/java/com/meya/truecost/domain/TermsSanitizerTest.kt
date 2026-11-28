@@ -154,4 +154,26 @@ class TermsSanitizerTest {
         val clean = TermsSanitizer.sanitize(wrongTax, source)
         assertNull(clean.taxExcludedPercent)
     }
+
+    @Test
+    fun `rejects 24 months when quote explicitly says 2-month minimum`() {
+        val source = "₹999/month. 2-month minimum commitment."
+        val wrong = OfferTerms(
+            minimumCommitmentMonths = 24,
+            evidence = listOf(TermEvidence("minimum_commitment_months", "2-month minimum commitment."))
+        )
+        val clean = TermsSanitizer.sanitize(wrong, source)
+        assertNull(clean.minimumCommitmentMonths)
+    }
+
+    @Test
+    fun `rejects promotional percentage discount as tax`() {
+        val source = "₹999 per month, plus 10% off when you refer a friend."
+        val wrong = OfferTerms(
+            taxExcludedPercent = 10.0,
+            evidence = listOf(TermEvidence("tax_excluded_percent", "plus 10% off"))
+        )
+        val clean = TermsSanitizer.sanitize(wrong, source)
+        assertNull(clean.taxExcludedPercent)
+    }
 }

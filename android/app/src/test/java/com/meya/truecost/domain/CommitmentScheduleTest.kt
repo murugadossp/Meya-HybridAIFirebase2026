@@ -37,4 +37,23 @@ class CommitmentScheduleTest {
         assertNotNull(schedule)
         assertEquals(Finance.commitmentCost(terms).total, schedule!!.totalPaise)
     }
+
+    @Test
+    fun `prepaid yearly commitment remains active until endDate`() {
+        val nonRenewing = OfferTerms(
+            currency = Currency.INR,
+            advertisedPrice = 9999.0,
+            billingPeriod = BillingPeriod.YEARLY,
+            minimumCommitmentMonths = 12,
+            autoRenews = false
+        )
+        val start = LocalDate.of(2026, 1, 1)
+        val schedule = CommitmentSchedule.create(nonRenewing, start)!!
+        assertEquals(true, schedule.isActive(LocalDate.of(2026, 6, 15)))
+        assertEquals(false, schedule.isActive(LocalDate.of(2027, 1, 2)))
+
+        val autoRenewing = nonRenewing.copy(autoRenews = true)
+        val renewingSchedule = CommitmentSchedule.create(autoRenewing, start)!!
+        assertEquals(true, renewingSchedule.isActive(LocalDate.of(2027, 1, 2)))
+    }
 }

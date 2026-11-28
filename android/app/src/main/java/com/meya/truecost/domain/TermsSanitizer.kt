@@ -41,9 +41,10 @@ object TermsSanitizer {
             val quote = out.quoteFor(TermField.TAX_EXCLUDED_PERCENT)
             val number = Regex.escape(Finance.plain(percent))
             val stated = rxTest("(^|[^0-9.])$number\\s*(%|per ?cent)", quote)
+            val taxWord = rxTest("\\b(gst|tax|taxes|vat|cgst|sgst|igst)\\b", quote)
             val included = rxTest("includ|inclusive", quote)
             val excluded = rxTest("plus|\\+|exclusive|excluding|excl\\.|extra|additional|not included|on top", quote)
-            val valid = if (percent == 0.0) (included && !excluded) else (stated && excluded)
+            val valid = if (percent == 0.0) (taxWord && included && !excluded) else (stated && taxWord && excluded)
             if (!valid) out = out.copy(taxExcludedPercent = null)
         }
 
@@ -180,11 +181,12 @@ object TermsSanitizer {
         }
         out.minimumCommitmentMonths?.let { m ->
             val q = out.quoteFor(TermField.MINIMUM_COMMITMENT_MONTHS)
-            val yearWord = m % 12 == 0 && (
+            val explicitYearMatch = m % 12 == 0 && (
                 (m == 12 && rxTest("\\bone[- ]year\\b", q)) ||
-                    quoteContainsAmount(q, (m / 12).toDouble())
+                    rxTest("\\b${m / 12}\\s*[- ]?years?\\b", q)
                 )
-            if (!yearWord && !quoteContainsAmount(q, m.toDouble())) {
+            val explicitMonthMatch = rxTest("(?<![\\d.])$m\\s*[- ]?months?\\b", q)
+            if (!explicitYearMatch && !explicitMonthMatch) {
                 out = out.copy(minimumCommitmentMonths = null)
             }
         }
