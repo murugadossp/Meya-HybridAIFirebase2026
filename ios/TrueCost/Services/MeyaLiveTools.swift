@@ -28,7 +28,7 @@ final class MeyaLiveTools {
     static let declarations: [FunctionDeclaration] = [
         FunctionDeclaration(
             name: "get_spending_summary",
-            description: "Exact spending totals for this week and the last four weeks, with each category's share. Optionally answers one question such as groceries last month.",
+            description: "Exact spending totals. Pass the user's question in query (such as groceries last month) to get only that answer. Without a query, returns the weekly and four-week totals with each category's share.",
             parameters: ["query": .string(description: "Optional spending question")],
             optionalParameters: ["query"]
         ),
@@ -109,6 +109,18 @@ final class MeyaLiveTools {
     private func spendingSummary(query: String?) -> JSONObject {
         guard let model else { return [:] }
         let entries = model.expenses
+        if let query {
+            // A specific question gets only its own answer, never the whole breakdown.
+            guard let answer = SpendingQuestion.answer(query, from: entries) else {
+                return ["query_status": .string("not_understood")]
+            }
+            return [
+                "currency": .string("INR"),
+                "query_label": .string(answer.detail),
+                "query_paise": .number(Double(answer.total)),
+                "query_expenses": .number(Double(answer.entries.count)),
+            ]
+        }
         let week = SpendingQuestion.answer("How much did I spend this week?", from: entries)
         let fourWeeks = SpendingQuestion.answer("How much did I spend in the last four weeks?", from: entries)
         let spent = fourWeeks?.entries ?? []
@@ -125,7 +137,7 @@ final class MeyaLiveTools {
             ])
         }
 
-        var result: JSONObject = [
+        return [
             "currency": .string("INR"),
             "this_week_paise": .number(Double(week?.total ?? 0)),
             "this_week_expenses": .number(Double(week?.entries.count ?? 0)),
@@ -133,16 +145,6 @@ final class MeyaLiveTools {
             "last_four_weeks_expenses": .number(Double(spent.count)),
             "category_share": .array(shares),
         ]
-        if let query {
-            if let answer = SpendingQuestion.answer(query, from: entries) {
-                result["query_label"] = .string(answer.detail)
-                result["query_paise"] = .number(Double(answer.total))
-                result["query_expenses"] = .number(Double(answer.entries.count))
-            } else {
-                result["query_status"] = .string("not_understood")
-            }
-        }
-        return result
     }
 
     /// Only cloud-read offers go to the Live session, the same rule as recent scans.

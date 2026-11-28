@@ -111,6 +111,16 @@ struct LiveToolsTests {
         }
     }
 
+    @Test func aSpecificQuestionReturnsOnlyItsOwnAnswer() async {
+        await withTools { tools, _ in
+            let unclear = await tools.run(name: "get_spending_summary", args: ["query": .string("zzz qqq")])
+            #expect(text(unclear, "query_status") == "not_understood")
+            #expect(number(unclear, "this_week_paise") == nil)
+            #expect(number(unclear, "last_four_weeks_paise") == nil)
+            #expect(unclear["category_share"] == nil)
+        }
+    }
+
     @Test func invalidExpenseAmountIsRejectedBeforeAnyConfirmation() async {
         await withTools { tools, _ in
             let result = await tools.run(name: "log_spoken_expense", args: ["amount_rupees": .number(-20)])
