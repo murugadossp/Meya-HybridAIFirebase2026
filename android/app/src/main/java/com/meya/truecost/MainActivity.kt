@@ -478,6 +478,11 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         isSpeaking = isSpeaking,
                         speechSourceLabel = speechSourceLabel,
                         onToggleSpeakAudit = vm::toggleSpeakAuditResults,
+                        onSaveCommitment = { name, date, cat ->
+                            vm.stopSpeaking()
+                            vm.saveAuditResultAsCommitment(name, date, cat)
+                            navigateToTab(Routes.SUBSCRIPTIONS)
+                        },
                         onBack = {
                             vm.stopSpeaking()
                             if (!navController.popBackStack(Routes.TRUECOST_HOME, false)) {

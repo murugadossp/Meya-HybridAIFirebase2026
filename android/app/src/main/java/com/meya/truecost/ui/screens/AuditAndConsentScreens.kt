@@ -22,10 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,10 +61,12 @@ import com.meya.truecost.ui.components.MeyaCard
 import com.meya.truecost.ui.components.PrimaryLimeButton
 import com.meya.truecost.ui.components.QuoteBlock
 import com.meya.truecost.ui.components.RoundBackButton
+import com.meya.truecost.ui.components.SegmentedChoice
 import com.meya.truecost.ui.components.SourceBadge
 import com.meya.truecost.ui.components.StatusPill
 import com.meya.truecost.ui.theme.MeyaColors
 import com.meya.truecost.ui.theme.SpaceGroteskFamily
+import java.time.LocalDate
 
 /**
  * Screen 11 · Deep audit · Choose PDF (linked to offer or standalone).
@@ -353,14 +358,19 @@ fun CloudConsentScreen(
 /**
  * Screen 13 · Cloud Deep Audit Results (findings compared against ad, with quotes & page numbers).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AuditResultsScreen(
     result: AuditResult?,
     isSpeaking: Boolean,
     speechSourceLabel: String?,
     onToggleSpeakAudit: () -> Unit,
+    onSaveCommitment: (name: String, startDate: LocalDate, category: String) -> Unit,
     onBack: () -> Unit
 ) {
+    var showSaveSheet by remember { mutableStateOf(false) }
+    val canSave = result != null && Finance.commitmentCost(result.terms).total != null
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -512,6 +522,14 @@ fun AuditResultsScreen(
             }
         }
 
+        if (canSave) {
+            Spacer(Modifier.height(4.dp))
+            PrimaryLimeButton(
+                text = "Save to Subscriptions",
+                onClick = { showSaveSheet = true }
+            )
+        }
+
         Spacer(Modifier.weight(1f, fill = false))
         MetaFootnote(
             when (result?.source) {
@@ -524,5 +542,67 @@ fun AuditResultsScreen(
             }
         )
         Spacer(Modifier.height(12.dp))
+    }
+
+    if (showSaveSheet && result != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var name by remember(result.fileName) {
+            mutableStateOf(result.fileName.removeSuffix(".pdf").replace('_', ' '))
+        }
+        var category by remember { mutableStateOf("Fitness") }
+        var startDateText by remember { mutableStateOf(LocalDate.now().toString()) }
+        val parsedStart = runCatching { LocalDate.parse(startDateText.trim()) }.getOrNull()
+
+        ModalBottomSheet(
+            onDismissRequest = { showSaveSheet = false },
+            sheetState = sheetState,
+            containerColor = MeyaColors.Char
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Save to Subscriptions", color = MeyaColors.White, fontFamily = SpaceGroteskFamily, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SegmentedChoice(
+                    options = listOf("Fitness", "Streaming", "EMI"),
+                    selectedIndex = listOf("Fitness", "Streaming", "EMI").indexOf(category).coerceAtLeast(0),
+                    onSelect = { category = listOf("Fitness", "Streaming", "EMI")[it] }
+                )
+                OutlinedTextField(
+                    value = startDateText,
+                    onValueChange = { startDateText = it },
+                    label = { Text("Start / billing date (YYYY-MM-DD)") },
+                    supportingText = {
+                        Text(
+                            if (parsedStart != null) "Includes verified renewal notice & contract fee quotes"
+                            else "Enter a valid date like ${LocalDate.now()}",
+                            color = if (parsedStart != null) MeyaColors.Grey else MeyaColors.Amber
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PrimaryLimeButton(
+                    text = "Confirm and save",
+                    enabled = parsedStart != null,
+                    onClick = {
+                        if (parsedStart != null) {
+                            onSaveCommitment(name, parsedStart, category)
+                            showSaveSheet = false
+                        }
+                    }
+                )
+                Spacer(Modifier.height(16.dp))
+            }
+        }
     }
 }

@@ -650,6 +650,48 @@ class MeyaViewModel(
         }
     }
 
+    fun saveAuditResultAsCommitment(name: String, startDate: LocalDate, category: String = "Fitness") {
+        val result = _ui.value.auditResult ?: return
+        val canRemind = currentData.remindersEnabled && hasNotificationPermission()
+        val linked = _ui.value.linkedAuditOffer?.takeIf { it.id == result.auditedOfferId }
+        val baseTerms = linked?.terms ?: result.terms
+        val mergedTerms = if (baseTerms.autoRenews == null && result.terms.autoRenews == true) {
+            baseTerms.copy(autoRenews = true)
+        } else {
+            baseTerms
+        }
+        val persistedFindings = result.findings
+            .filter { it.id == "extra-maintenance" || it.field == TermField.CANCELLATION_FEE }
+            .map { f ->
+                com.meya.truecost.domain.ContractExtraFinding(
+                    title = f.title,
+                    quote = f.quote,
+                    page = f.page,
+                    note = f.detail
+                )
+            }
+        val rawQuoteText = linked?.text ?: result.findings
+            .mapNotNull { it.quote.takeIf { q -> q.isNotBlank() } }
+            .joinToString("\n\n")
+        val commitment = TrackedCommitment(
+            id = "sub-${UUID.randomUUID().toString().take(8)}",
+            name = name.ifBlank { linked?.name ?: result.fileName.removeSuffix(".pdf") },
+            category = category,
+            text = rawQuoteText,
+            terms = mergedTerms,
+            source = result.source,
+            startDateIso = startDate.toString(),
+            remindersOn = canRemind,
+            renewalNoticeDays = result.renewalNoticeDays,
+            contractFindings = persistedFindings
+        )
+        viewModelScope.launch {
+            store.updateCommitments { listOf(commitment) + it }
+            if (canRemind) scheduleForCommitment(commitment)
+            _ui.update { it.copy(statusBanner = "Saved ${commitment.name} to Subscriptions.") }
+        }
+    }
+
     fun prepareDeepAudit(linkedOffer: ScanRecord?) {
         pdfLoadJob?.cancel()
         pdfLoadSeq++
