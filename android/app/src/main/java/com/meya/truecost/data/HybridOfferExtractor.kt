@@ -465,8 +465,10 @@ class HybridOfferExtractor(private val context: Context) {
         val feeMatch = Regex("[^.\\n]*(?:cancel|termination|exit)[^.\\n]*?(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*", RegexOption.IGNORE_CASE)
             .find(cleanText)
         val fee = feeMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
-        if (fee != null) {
-            evidence.add(TermEvidence("cancellation_fee", feeMatch.value.trim()))
+        feeMatch?.let { match ->
+            if (fee != null) {
+                evidence.add(TermEvidence("cancellation_fee", match.value.trim()))
+            }
         }
 
         val autoRenewMatch = Regex("[^.\\n]*(?:renews?\\s+automatically|auto[- ]?renew)[^.\\n]*", RegexOption.IGNORE_CASE)
@@ -476,8 +478,10 @@ class HybridOfferExtractor(private val context: Context) {
                 .containsMatchIn(it)
         } == true
         val autoRenews = if (autoRenewMatch != null && !isNegatedAutoRenew) true else null
-        if (autoRenews == true) {
-            evidence.add(TermEvidence("auto_renews", autoRenewMatch.value.trim()))
+        autoRenewMatch?.let { match ->
+            if (autoRenews == true) {
+                evidence.add(TermEvidence("auto_renews", match.value.trim()))
+            }
         }
 
         val rawTerms = OfferTerms(

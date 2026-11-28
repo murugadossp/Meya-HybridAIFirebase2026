@@ -10,13 +10,12 @@ import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.SpeechConfig
+import com.google.firebase.ai.type.Voice
 import com.google.firebase.ai.type.InlineDataPart
 import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.generationConfig
-import com.google.firebase.ai.type.prebuiltVoiceConfig
-import com.google.firebase.ai.type.speechConfig
-import com.google.firebase.ai.type.voiceConfig
 import com.meya.truecost.domain.MeyaVoice
 import com.meya.truecost.domain.SpeechScriptBuilder
 import kotlinx.coroutines.CancellationException
@@ -104,14 +103,10 @@ class MeyaSpeechPlayer(
         )
         val config = generationConfig {
             responseModalities = listOf(ResponseModality.AUDIO)
-            speechConfig = speechConfig {
-                voiceConfig = voiceConfig {
-                    prebuiltVoiceConfig = prebuiltVoiceConfig {
-                        voiceName = voice.voiceName
-                    }
-                }
+            speechConfig = SpeechConfig(
+                voice = Voice(voice.voiceName),
                 languageCode = "en-IN"
-            }
+            )
         }
 
         for (modelName in ttsModels) {
