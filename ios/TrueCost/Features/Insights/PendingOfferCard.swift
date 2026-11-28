@@ -4,7 +4,8 @@ import SwiftUI
 struct PendingOfferCard: View {
     var offer: PendingLiveOffer
     var onConfirm: () -> Void
-    var onOpenReveal: () -> Void
+    /// Nil hides the Reveal button.
+    var onOpenReveal: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -33,9 +34,11 @@ struct PendingOfferCard: View {
                     .buttonStyle(.tcPrimary)
                     .disabled(offer.cost.total == nil)
             }
-            Button("Open full Reveal", systemImage: "arrow.up.right", action: onOpenReveal)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .buttonStyle(.bordered)
+            if let onOpenReveal {
+                Button("Open full Reveal", systemImage: "arrow.up.right", action: onOpenReveal)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .buttonStyle(.bordered)
+            }
         }
         .meyaPanel()
     }

@@ -8,6 +8,7 @@ struct AskMeyaView: View {
     @State private var submittedQuestion: String?
     @State private var playback = ReadAloudPlayback()
     @State private var isDictating = false
+    @State private var showTalk = false
 
     var body: some View {
         ScrollView {
@@ -20,7 +21,10 @@ struct AskMeyaView: View {
                             .accessibilityLabel("Your spending question")
                             .lineLimit(2...4)
                             .focused($editing)
-                        MeyaSpeechButton(text: $input, onDictationChange: { isDictating = $0 })
+                        MeyaSpeechButton(text: $input, onDictationChange: { isDictating = $0 }, onTalkWhenEmpty: {
+                            editing = false
+                            showTalk = true
+                        })
                             .disabled(playback.state != .idle)
                     }
                     Button("Ask Meya", systemImage: "arrow.up") { ask(input) }
@@ -73,6 +77,10 @@ struct AskMeyaView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Done") { dismiss() }
             }
+        }
+        .sheet(isPresented: $showTalk) {
+            // Reveal navigation belongs to the Home stack, so the offer card has no "Open full Reveal" here.
+            MeyaLiveTalkSheet()
         }
     }
 

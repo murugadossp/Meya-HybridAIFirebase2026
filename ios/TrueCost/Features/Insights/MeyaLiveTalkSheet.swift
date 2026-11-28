@@ -5,7 +5,8 @@ struct MeyaLiveTalkSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    var onOpenReveal: (ScanRecord) -> Void
+    /// Nil where the sheet can't open a Reveal, so the card hides that button.
+    var onOpenReveal: ((ScanRecord) -> Void)?
 
     var body: some View {
         NavigationStack {
@@ -31,7 +32,7 @@ struct MeyaLiveTalkSheet: View {
                             PendingOfferCard(
                                 offer: offer,
                                 onConfirm: { Task { await agent.tools.savePendingOfferFromTap() } },
-                                onOpenReveal: { onOpenReveal(offer.record) }
+                                onOpenReveal: revealAction(offer)
                             )
                         }
                         Button(agent.isActive ? "End live talk" : "Close", systemImage: agent.isActive ? "stop.fill" : "xmark") {
@@ -61,6 +62,11 @@ struct MeyaLiveTalkSheet: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.liveTalk?.end(reason: "Talk ended when Meya went to the background.") }
         }
+    }
+
+    private func revealAction(_ offer: PendingLiveOffer) -> (() -> Void)? {
+        guard let onOpenReveal else { return nil }
+        return { onOpenReveal(offer.record) }
     }
 
     private func orb(_ agent: MeyaLiveVoiceAgent) -> some View {
