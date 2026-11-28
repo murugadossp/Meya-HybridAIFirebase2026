@@ -2,6 +2,8 @@ package com.meya.truecost.domain
 
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Serializable
@@ -168,5 +170,69 @@ object ExpenseAnalytics {
             explanation = "Added up by Meya in integer paise from ${subset.size} confirmed entries. The AI never does the maths.",
             source = InferenceSourceKind.ON_DEVICE
         )
+    }
+
+    private val shareDateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+
+    /**
+     * Deterministic plain-text summary for sharing a single expense via Android's share sheet.
+     */
+    fun formatExpenseShareText(expense: Expense): String {
+        val amount = Finance.formatINR(expense.amountPaise, alwaysShowPaise = false)
+        val note = expense.note.trim().ifEmpty { expense.category.label }
+        val dateLabel = expense.date.format(shareDateFmt)
+        return buildString {
+            append("Expense: $amount · ${expense.category.label}\n")
+            append("$note\n")
+            append("Date: $dateLabel\n")
+            append("Tracked with Meya")
+        }
+    }
+
+    /**
+     * Deterministic plain-text summary of today's spending in integer paise.
+     * Falls back to "This week's spending summary" (exact weekly total + top entries) if no expenses exist on [date].
+     */
+    fun formatDailySummaryShareText(
+        expenses: List<Expense>,
+        date: LocalDate = LocalDate.now()
+    ): String {
+        val dateLabel = date.format(shareDateFmt)
+        val todayEntries = expenses.filter { it.date == date }
+        if (todayEntries.isNotEmpty()) {
+            val totalPaise = todayEntries.sumOf { it.amountPaise }
+            val countWord = if (todayEntries.size == 1) "entry" else "entries"
+            return buildString {
+                append("Today's spending summary ($dateLabel)\n")
+                append("Total: ${Finance.formatINR(totalPaise, alwaysShowPaise = false)} (${todayEntries.size} $countWord)\n")
+                todayEntries.forEach { exp ->
+                    val note = exp.note.trim().ifEmpty { exp.category.label }
+                    append("• ${Finance.formatINR(exp.amountPaise, alwaysShowPaise = false)} · ${exp.category.label} — $note\n")
+                }
+                append("Tracked with Meya")
+            }
+        }
+
+        val cutoff = date.minusDays(6)
+        val weekEntries = expenses.filter { !it.date.isBefore(cutoff) && !it.date.isAfter(date) }
+        val weekTotalPaise = weekEntries.sumOf { it.amountPaise }
+        val countWord = if (weekEntries.size == 1) "entry" else "entries"
+        return buildString {
+            append("This week's spending summary (ending $dateLabel)\n")
+            append("Total: ${Finance.formatINR(weekTotalPaise, alwaysShowPaise = false)} (${weekEntries.size} $countWord)\n")
+            if (weekEntries.isEmpty()) {
+                append("No expenses logged yet.\n")
+            } else {
+                append("Top entries:\n")
+                weekEntries
+                    .sortedWith(compareByDescending<Expense> { it.amountPaise }.thenByDescending { it.date })
+                    .take(5)
+                    .forEach { exp ->
+                        val note = exp.note.trim().ifEmpty { exp.category.label }
+                        append("• ${Finance.formatINR(exp.amountPaise, alwaysShowPaise = false)} · ${exp.category.label} — $note\n")
+                    }
+            }
+            append("Tracked with Meya")
+        }
     }
 }

@@ -1,6 +1,7 @@
 package com.meya.truecost.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -57,6 +59,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -598,6 +601,16 @@ fun ActivityScreen(
 ) {
     val weekTotal = remember(expenses) { ExpenseAnalytics.thisWeekTotalPaise(expenses) }
     val today = LocalDate.now()
+    val context = LocalContext.current
+    val shareExpenseText: (String) -> Unit = { text ->
+        runCatching {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            context.startActivity(Intent.createChooser(sendIntent, "Share expense"))
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -621,7 +634,42 @@ fun ActivityScreen(
         }
 
         StatGradientCard {
-            Text("THIS WEEK", color = Color(0xFFB7CEB8), fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 1.2.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("THIS WEEK", color = Color(0xFFB7CEB8), fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 1.2.sp)
+                Surface(
+                    color = Color(0xFF29482B),
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, Color(0xFF3E6342)),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            shareExpenseText(ExpenseAnalytics.formatDailySummaryShareText(expenses, today))
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = "Share today",
+                            tint = MeyaColors.Lime,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Share today",
+                            color = MeyaColors.Lime,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(6.dp))
             Text(
                 text = Finance.formatINR(weekTotal, alwaysShowPaise = false),
@@ -672,6 +720,9 @@ fun ActivityScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp
                         )
+                        IconButton(onClick = { shareExpenseText(ExpenseAnalytics.formatExpenseShareText(exp)) }) {
+                            Icon(Icons.Rounded.Share, contentDescription = "Share expense", tint = MeyaColors.Grey, modifier = Modifier.size(18.dp))
+                        }
                         IconButton(onClick = { onDeleteExpense(exp.id) }) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = MeyaColors.Grey, modifier = Modifier.size(18.dp))
                         }
