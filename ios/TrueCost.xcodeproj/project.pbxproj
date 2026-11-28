@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 77;
+	objectVersion = 70;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -28,25 +28,9 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		A10000000000000000000003 /* TrueCost */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = TrueCost;
-			sourceTree = "<group>";
-		};
-		A10000000000000000000023 /* TrueCostTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = TrueCostTests;
-			sourceTree = "<group>";
-		};
+		A10000000000000000000003 /* TrueCost */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = TrueCost; sourceTree = "<group>"; };
+		A10000000000000000000023 /* TrueCostTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = TrueCostTests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
-
-/* Begin PBXTargetDependency section */
-		A10000000000000000000026 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = A10000000000000000000007 /* TrueCost */;
-			targetProxy = A10000000000000000000025 /* PBXContainerItemProxy */;
-		};
-/* End PBXTargetDependency section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A10000000000000000000004 /* Frameworks */ = {
@@ -202,6 +186,14 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		A10000000000000000000026 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000007 /* TrueCost */;
+			targetProxy = A10000000000000000000025 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
 		A10000000000000000000012 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -242,14 +234,16 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_ATTEST_ENVIRONMENT = development;
-				CODE_SIGN_ENTITLEMENTS = TrueCost.entitlements;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = TrueCost.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = TrueCost;
-				INFOPLIST_KEY_NSCameraUsageDescription = "TrueCost uses the camera to scan an offer you point it at. The image is read on your phone and is not stored.";
+				INFOPLIST_KEY_CFBundleDisplayName = Meya;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Meya uses the camera to read offers and contracts you choose to scan.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Meya uses the microphone to turn an expense or question you speak into text.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Meya transcribes your spoken expenses and questions on this iPhone when on-device dictation is available.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -270,14 +264,16 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_ATTEST_ENVIRONMENT = production;
-				CODE_SIGN_ENTITLEMENTS = TrueCost.entitlements;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = TrueCost.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = TrueCost;
-				INFOPLIST_KEY_NSCameraUsageDescription = "TrueCost uses the camera to scan an offer you point it at. The image is read on your phone and is not stored.";
+				INFOPLIST_KEY_CFBundleDisplayName = Meya;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Meya uses the camera to read offers and contracts you choose to scan.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Meya uses the microphone to turn an expense or question you speak into text.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Meya transcribes your spoken expenses and questions on this iPhone when on-device dictation is available.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -359,6 +355,7 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		A10000000000000000000040 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
 			isa = XCRemoteSwiftPackageReference;

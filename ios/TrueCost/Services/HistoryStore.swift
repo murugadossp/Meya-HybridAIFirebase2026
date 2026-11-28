@@ -17,8 +17,12 @@ struct LocalStore<Item: Codable> {
     }
 
     func save(_ items: [Item]) {
-        guard let data = try? JSONEncoder.store.encode(items) else { return }
-        try? data.write(to: url, options: [.atomic, .completeFileProtection])
+        try? write(items)
+    }
+
+    func write(_ items: [Item]) throws {
+        let data = try JSONEncoder.store.encode(items)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
     }
 }
 

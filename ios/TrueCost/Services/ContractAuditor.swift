@@ -56,14 +56,14 @@ enum AdComparison: Equatable {
 }
 
 struct AuditFinding: Identifiable {
-    let field: TermField
+    let field: TermField?
     let title: String
     let detail: String
     let quote: String
     let page: Int?
     let comparison: AdComparison
 
-    var id: String { field.rawValue }
+    var id: String { field?.rawValue ?? "annual_maintenance_fee" }
     var isNewInformation: Bool {
         if case .notInAd = comparison { return true }
         if case .differs = comparison { return true }
@@ -80,6 +80,7 @@ struct AuditResult {
     var wordCount: Int
     var chunkCount: Int
     var source: InferenceSource
+    var renewalNotice: CommitmentAudit.RenewalNotice?
 
     var newCount: Int { findings.filter(\.isNewInformation).count }
 }
@@ -90,7 +91,7 @@ struct ContractAuditor {
     var chunkWords = OfferPrompt.maxChunkWords
 
     func audit(
-        _ document: LoadedDocument, against ad: OfferTerms?, progress: @MainActor (Int, Int) -> Void = { _, _ in }
+        _ document: LoadedDocument, against ad: OfferTerms?, adText: String? = nil, progress: @MainActor (Int, Int) -> Void = { _, _ in }
     ) async throws -> AuditResult {
         // An empty scan has nothing to compare with, so every contract term would look new. Treat it as no ad.
         let ad = ad.flatMap { $0.hasAnyValue ? $0 : nil }
@@ -106,14 +107,21 @@ struct ContractAuditor {
             source = result.source
             Self.merge(result.terms, into: &merged, conflicts: &conflicts)
         }
+        let notice = conflicts.contains(.autoRenews) || merged.autoRenews == false
+            ? nil : ContractClauses.notice(in: document, sourcePages: document)
+        let findings = Self.findings(for: merged, in: document, against: ad)
+        let supplemental = Self.supplementalFindings(in: document, sourcePages: document, adText: adText,
+                                                     notice: notice, adRenewal: ad?.autoRenews, hasAd: ad != nil,
+                                                     alreadyHasRenewal: findings.contains { $0.field == .autoRenews })
         return AuditResult(
             terms: merged,
-            findings: Self.findings(for: merged, in: document, against: ad),
+            findings: (findings + supplemental).sorted { $0.isNewInformation && !$1.isNewInformation },
             conflicts: conflicts,
             pageCount: document.pages.count,
             wordCount: document.wordCount,
             chunkCount: chunks.count,
-            source: source
+            source: source,
+            renewalNotice: notice
         )
     }
 
@@ -170,6 +178,30 @@ struct ContractAuditor {
             return AuditFinding(field: field, title: text.title, detail: text.detail, quote: quote, page: page(of: quote, in: document), comparison: comparison)
         }
         .sorted { $0.isNewInformation && !$1.isNewInformation }
+    }
+
+    static func supplementalFindings(in document: LoadedDocument, sourcePages: LoadedDocument, adText: String?,
+                                     notice: CommitmentAudit.RenewalNotice?, adRenewal: Bool?, hasAd: Bool,
+                                     alreadyHasRenewal: Bool) -> [AuditFinding] {
+        var findings: [AuditFinding] = []
+        if let notice, !alreadyHasRenewal {
+            let comparison: AdComparison
+            switch (hasAd, adRenewal) {
+            case (false, _): comparison = .noAd
+            case (true, nil): comparison = .notInAd
+            case (true, true): comparison = .matchesAd
+            case (true, false): comparison = .differs(adSaid: "No automatic renewal")
+            }
+            findings.append(AuditFinding(
+                field: .autoRenews, title: "Renews automatically",
+                detail: "The contract asks for notice \(notice.daysBeforeExpiry) days before expiry.",
+                quote: notice.quote, page: notice.page, comparison: comparison
+            ))
+        }
+        if let maintenance = ContractClauses.maintenance(in: document, sourcePages: sourcePages, adText: adText) {
+            findings.append(maintenance)
+        }
+        return findings
     }
 
     static func page(of quote: String, in document: LoadedDocument) -> Int? {

@@ -1,12 +1,17 @@
 import SwiftUI
 
 struct PrimaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.inter(16, weight: .semibold))
-            .foregroundStyle(.tcBlack)
+            .foregroundStyle(isEnabled ? Color.tcBlack : Color.tcGrey)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Color.tcLime, in: Capsule())
+            .background(isEnabled ? Color.tcLime : Color.tcChar2, in: Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }

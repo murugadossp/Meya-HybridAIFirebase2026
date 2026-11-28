@@ -3,7 +3,10 @@ import SwiftUI
 struct AuditResultsView: View {
     let result: AuditResult
     let documentName: String
-    let adName: String?
+    let offer: ScanRecord?
+    @Environment(AppModel.self) private var model
+    @State private var showTrack = false
+    @State private var saved = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -19,7 +22,7 @@ struct AuditResultsView: View {
                         Text("\(documentName) · \(result.pageCount) page\(result.pageCount == 1 ? "" : "s")")
                             .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey).lineLimit(1)
                         Text(headline).font(.display(30, relativeTo: .title)).tracking(-0.6)
-                        Text(adName.map { "Compared against the “\($0)” offer you scanned" } ?? "No scanned offer to compare with")
+                        Text(offer.map { "Compared against the “\($0.name)” offer you scanned" } ?? "No scanned offer to compare with")
                             .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
                     }
                 }
@@ -46,6 +49,10 @@ struct AuditResultsView: View {
                     }
                 }
 
+                if let offer, offer.cost.total != nil && !result.findings.isEmpty {
+                    saveButton(offer)
+                }
+
                 MetaNote(text: result.source == .onDevice
                     ? "Read on this phone by Apple Foundation Models · \(result.chunkCount) part\(result.chunkCount == 1 ? "" : "s") · nothing was sent"
                     : "Analysed in the cloud by Gemini · via Firebase AI Logic · sent with your approval")
@@ -57,10 +64,48 @@ struct AuditResultsView: View {
         .tcScreen()
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
+        .sheet(isPresented: $showTrack) {
+            if let offer {
+                TrackSheet(record: offer) { name, date, paid in
+                    model.track(offer, name: name, startDate: date, confirmedPayments: paid)
+                    showTrack = false
+                    if let id = trackedID(offer) { saveAudit(to: id) }
+                }
+            }
+        }
+    }
+
+    private func trackedID(_ offer: ScanRecord) -> UUID? {
+        model.commitments.first { $0.text == offer.text && $0.terms == offer.terms }?.id
+    }
+
+    private func saveButton(_ offer: ScanRecord) -> some View {
+        Button(saved ? "View subscription" : "Save audit to subscription", systemImage: saved ? "checkmark" : "tray.and.arrow.down") {
+            if saved {
+                model.selectedTab = .commitments
+            } else if let id = trackedID(offer) {
+                saveAudit(to: id)
+            } else {
+                showTrack = true
+            }
+        }
+        .buttonStyle(.tcPrimary)
+    }
+
+    private func saveAudit(to id: UUID) {
+        let evidence = result.findings.compactMap { finding -> CommitmentAudit.Evidence? in
+            guard let page = finding.page, !finding.quote.isEmpty else { return nil }
+            return CommitmentAudit.Evidence(title: finding.title, quote: finding.quote, page: page)
+        }
+        let audit = CommitmentAudit(documentName: documentName, source: result.source, notice: result.renewalNotice, findings: evidence)
+        Task {
+            await model.attachAudit(audit, to: id)
+            saved = true
+        }
     }
 
     private var headline: String {
-        if adName == nil { return "\(result.findings.count) term\(result.findings.count == 1 ? "" : "s") found" }
+        if offer == nil { return "\(result.findings.count) term\(result.findings.count == 1 ? "" : "s") found" }
         let n = result.newCount
         return n == 0 ? "Nothing new in the contract" : "\(n) term\(n == 1 ? "" : "s") not in the ad"
     }

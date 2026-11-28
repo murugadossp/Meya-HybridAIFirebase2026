@@ -10,8 +10,8 @@ struct Highlight: Hashable {
 }
 
 /// Something the offer didn't state clearly enough to use. The user fills it in. We never guess.
-enum ConfirmQuestion: Hashable {
-    case currency, price, billing, commitment, introPeriod, tax, autoRenew
+enum ConfirmQuestion: Hashable, CaseIterable {
+    case currency, price, billing, commitment, introPrice, introPeriod, tax, cancellationFee, autoRenew
 }
 
 enum EvidenceStatus {
@@ -67,6 +67,8 @@ struct ScanRecord: Identifiable, Codable {
 /// The scan being read, confirmed and revealed. Everything the screens show is derived from `terms` and `text`.
 @Observable
 final class ScanSession {
+    private(set) var id = UUID()
+    private(set) var date = Date()
     var text = ""
     var terms = OfferTerms()
     var original = OfferTerms()
@@ -80,6 +82,8 @@ final class ScanSession {
     var isEdited: Bool { terms != original }
 
     func load(_ result: ExtractionResult, text: String) {
+        id = UUID()
+        date = .now
         self.text = text
         terms = result.terms
         original = result.terms
@@ -90,6 +94,8 @@ final class ScanSession {
     }
 
     func load(_ record: ScanRecord) {
+        id = record.id
+        date = record.date
         text = record.text
         terms = record.terms
         original = record.terms
@@ -100,7 +106,7 @@ final class ScanSession {
     }
 
     var record: ScanRecord {
-        ScanRecord(name: name, text: text, terms: terms, source: source, seconds: seconds, ignoredSentences: ignoredSentences.isEmpty ? nil : ignoredSentences)
+        ScanRecord(id: id, name: name, text: text, terms: terms, source: source, seconds: seconds, date: date, ignoredSentences: ignoredSentences.isEmpty ? nil : ignoredSentences)
     }
 
     // MARK: Confirm

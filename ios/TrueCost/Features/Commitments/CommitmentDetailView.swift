@@ -6,13 +6,17 @@ struct CommitmentDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showStopConfirm = false
     @State private var reminderDenied = false
+    @State private var showExpiryEditor = false
+    @State private var showPaidEditor = false
+    @State private var expiry = Date.now
+    @State private var paid = 0
 
     private var index: Int? { model.commitments.firstIndex { $0.id == id } }
 
     var body: some View {
         Group {
             if let index, let schedule = model.commitments[index].schedule {
-                content(item: model.commitments[index], schedule: schedule, index: index)
+                content(item: model.commitments[index], schedule: schedule)
             } else {
                 Color.clear.onAppear { dismiss() }
             }
@@ -22,14 +26,14 @@ struct CommitmentDetailView: View {
         .toolbar(.hidden, for: .tabBar)
     }
 
-    private func content(item: TrackedCommitment, schedule: CommitmentSchedule, index: Int) -> some View {
+    private func content(item: TrackedCommitment, schedule: CommitmentSchedule) -> some View {
         let next = schedule.nextPayment()
         return ScrollView {
             VStack(spacing: 14) {
                 HStack {
                     RoundIconButton(systemImage: "chevron.left", label: "Back", size: 44) { dismiss() }
                     Spacer()
-                    StatusLabel(text: schedule.isFinished ? "Finished" : "Active · \(item.source == .onDevice ? "on-device" : "cloud")")
+                    StatusLabel(text: schedule.nextPayment() == nil ? "Payments complete" : "Active · \(item.source == .onDevice ? "on-device" : "cloud")")
                     Spacer()
                     Color.clear.frame(width: 44, height: 44)
                 }
@@ -67,25 +71,48 @@ struct CommitmentDetailView: View {
 
                 endCard(item: item, schedule: schedule)
 
-                HStack {
-                    Text("Paid so far").font(.inter(14, relativeTo: .subheadline))
-                    Spacer(minLength: 8)
-                    Text("\(Money.format(schedule.paidSoFarPaise())) of \(Money.format(schedule.totalPaise))")
-                        .font(.inter(15, relativeTo: .subheadline)).monospacedDigit()
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Paid so far").font(.headline)
+                    if let confirmed = schedule.confirmedPaidPaise {
+                        Text("\(Money.format(confirmed)) of \(Money.format(schedule.totalPaise))")
+                            .font(.subheadline.monospacedDigit())
+                        Text(item.confirmedPayments == 1 ? "1 payment confirmed by you" : "\(item.confirmedPayments ?? 0) payments confirmed by you")
+                            .font(.caption).foregroundStyle(.tcGrey)
+                    } else {
+                        Text("Confirm the payments you’ve made so far.").font(.subheadline).foregroundStyle(.tcGrey)
+                    }
+                    Button("Update payments made") {
+                        paid = item.confirmedPayments ?? 0
+                        showPaidEditor = true
+                    }
+                    .frame(minHeight: 44)
                 }
                 .tcCard(padding: 16)
+                .sheet(isPresented: $showPaidEditor) {
+                    editor("Payments made") {
+                        Stepper("Payments made: \(paid)", value: $paid, in: 0...schedule.paymentCount)
+                    } onSave: {
+                        guard let index = self.index else { return }
+                        model.commitments[index].confirmedPayments = paid
+                        let updated = model.commitments[index]
+                        Task { await ReminderScheduler.schedule(updated) }
+                        showPaidEditor = false
+                    }
+                }
 
                 Button(item.remindersOn ? "Reminders on" : reminderTitle(schedule)) {
-                    Task { await toggleReminders(index) }
+                    Task { await toggleReminders() }
                 }
                 .buttonStyle(.tcPrimary)
                 .sensoryFeedback(.success, trigger: item.remindersOn)
                 .padding(.top, 8)
 
                 if reminderDenied {
-                    Text("Notifications are off for TrueCost. Turn them on in Settings to get reminders.")
+                    Text("Notifications are off for Meya. Turn them on in Settings to get reminders.")
                         .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcAmber)
                 }
+
+                if let audit = item.audit { contractEvidence(audit) }
 
                 NavigationLink {
                     EvidenceView()
@@ -104,7 +131,7 @@ struct CommitmentDetailView: View {
                             model.commitments.removeAll { $0.id == id }
                         }
                     } message: {
-                        Text("The saved scan stays on your Home screen.")
+                        Text("The saved scan stays in TrueCost history.")
                     }
             }
             .padding(.horizontal, TCMetric.screenPadding)
@@ -133,7 +160,45 @@ struct CommitmentDetailView: View {
 
     @ViewBuilder
     private func endCard(item: TrackedCommitment, schedule: CommitmentSchedule) -> some View {
-        if let end = schedule.endDate {
+        if let notice = item.audit?.notice {
+            VStack(alignment: .leading, spacing: 8) {
+                if let by = schedule.cancelBy {
+                    Text("Renewal notice by \(by.formatted(.dateTime.day().month(.abbreviated).year()))")
+                        .font(.headline).foregroundStyle(.tcAmber)
+                    if let expires = item.confirmedExpiry {
+                        Text("Expiry you confirmed: \(expires.formatted(.dateTime.day().month(.abbreviated).year())).")
+                            .font(.caption).foregroundStyle(.tcGrey)
+                    }
+                } else {
+                    Text("Confirm the contract expiry date").font(.headline).foregroundStyle(.tcAmber)
+                }
+                Text("The contract asks for notice \(notice.daysBeforeExpiry) days before expiry.")
+                    .font(.subheadline).foregroundStyle(.tcGrey)
+                QuoteBlock(highlight: notice.quote)
+                Text("Contract, page \(notice.page)").font(.caption).foregroundStyle(.tcGrey)
+                if let fee = Finance.commitmentCost(item.terms).conditionalFee, fee > 0 {
+                    Text("Early-cancellation fee in the offer: \(Money.format(fee, trimmed: true)).")
+                        .font(.caption).foregroundStyle(.tcGrey)
+                }
+                Button(item.confirmedExpiry == nil ? "Confirm expiry date" : "Change expiry date") {
+                    expiry = item.confirmedExpiry ?? schedule.endDate ?? .now
+                    showExpiryEditor = true
+                }
+                .frame(minHeight: 44)
+            }
+            .tcWarnCard()
+            .sheet(isPresented: $showExpiryEditor) {
+                editor("Confirm expiry date") {
+                    DatePicker("Contract expiry", selection: $expiry, in: item.startDate..., displayedComponents: .date)
+                } onSave: {
+                    guard let index = self.index else { return }
+                    model.commitments[index].confirmedExpiry = Calendar.current.startOfDay(for: expiry)
+                    let updated = model.commitments[index]
+                    Task { await ReminderScheduler.schedule(updated) }
+                    showExpiryEditor = false
+                }
+            }
+        } else if let end = schedule.endDate {
             let endText = end.formatted(.dateTime.day().month(.abbreviated).year())
             VStack(alignment: .leading, spacing: 4) {
                 Text(schedule.cancelBy != nil ? "Cancel by \(endText)" : "Ends \(endText)")
@@ -163,8 +228,8 @@ struct CommitmentDetailView: View {
         return "Remind me before each payment"
     }
 
-    private func toggleReminders(_ index: Int) async {
-        guard model.commitments.indices.contains(index) else { return }
+    private func toggleReminders() async {
+        guard let index else { return }
         reminderDenied = false
         if model.commitments[index].remindersOn {
             model.commitments[index].remindersOn = false
@@ -175,8 +240,45 @@ struct CommitmentDetailView: View {
             reminderDenied = true
             return
         }
+        guard let index = self.index else { return }
         model.commitments[index].remindersOn = true
         await ReminderScheduler.schedule(model.commitments[index])
+    }
+
+    private func contractEvidence(_ audit: CommitmentAudit) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Contract findings").font(.headline).accessibilityAddTraits(.isHeader)
+            Text(audit.documentName).font(.caption).foregroundStyle(.tcGrey)
+            ForEach(audit.findings.filter { $0.quote != audit.notice?.quote }) { finding in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(finding.title).font(.subheadline.weight(.semibold))
+                    Text("Contract, page \(finding.page)").font(.caption).foregroundStyle(.tcGrey)
+                    QuoteBlock(highlight: finding.quote)
+                }
+            }
+        }
+        .tcCard()
+    }
+
+    private func editor<Content: View>(_ title: String, @ViewBuilder content: () -> Content,
+                                       onSave: @escaping () -> Void) -> some View {
+        NavigationStack {
+            Form { content() }
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") {
+                            showExpiryEditor = false
+                            showPaidEditor = false
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save", action: onSave).fontWeight(.semibold)
+                    }
+                }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

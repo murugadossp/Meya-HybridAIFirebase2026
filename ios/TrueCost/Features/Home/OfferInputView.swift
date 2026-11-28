@@ -21,83 +21,54 @@ struct OfferInputView: View {
     @State private var isReading = false
     @State private var importError: String?
     @State private var importNote: String?
+    @State private var requiresReview = false
     let start: InputStart
-    let onSubmit: (String) -> Void
+    let onSubmit: (String, Bool) -> Void
 
     private var words: Int { OfferPrompt.wordCount(text) }
     private var tooLong: Bool { model.mode == .private && words > OfferPrompt.maxOnDeviceWords }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                RoundIconButton(systemImage: "chevron.left", label: "Back", size: 44) { dismiss() }
-                ScreenHeader(title: "Add the offer") { SourceBadge(kind: model.mode.badge) }
-            }
-
-            Text("Paste the offer or the terms you were shown. Nothing is guessed: details the text doesn't state stay unknown.")
-                .font(.inter(14, relativeTo: .subheadline)).lineSpacing(4).foregroundStyle(.tcGrey)
-
-            ZStack(alignment: .topLeading) {
-                TextEditor(text: $text)
-                    .font(.inter(15, relativeTo: .body))
-                    .scrollContentBackground(.hidden)
-                    .focused($focused)
-                    .padding(12)
-                    .accessibilityLabel("Offer text")
-                if text.isEmpty {
-                    Text("Paste the offer here…")
-                        .font(.inter(15, relativeTo: .body)).foregroundStyle(.tcGrey)
-                        .padding(.horizontal, 17).padding(.vertical, 20)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    RoundIconButton(systemImage: "chevron.left", label: "Back", size: 44) { dismiss() }
+                    ScreenHeader(title: "Scan an offer") { EmptyView() }
                 }
-            }
-            .frame(maxHeight: .infinity)
-            .background(Color.tcChar, in: RoundedRectangle(cornerRadius: TCMetric.cardRadius, style: .continuous))
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    chip("Paste", systemImage: "doc.on.clipboard") { paste() }
-                    chip("Screenshot", systemImage: "photo") { showPhotos = true }
-                    chip("File", systemImage: "folder") { showFiles = true }
-                    if DocumentCameraView.isSupported {
-                        chip("Camera", systemImage: "camera") { showCamera = true }
+                if DocumentCameraView.isSupported {
+                    Button { showCamera = true } label: {
+                        sourceRow("Scan with camera", note: "Text is read on your iPhone", icon: "viewfinder")
                     }
-                    chip("Sample", systemImage: "text.badge.plus") { text = ScanRecord.fitZoneSample.text }
+                    .buttonStyle(.plain)
+                    .disabled(isReading)
                 }
-            }
 
-            HStack {
-                if isReading {
-                    ProgressView().controlSize(.small).tint(.tcLime)
-                    Text("Reading the image on your phone…").font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
-                } else if let importError {
-                    Text(importError).font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcAmber)
-                } else if let importNote {
-                    Text(importNote).font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcAmber)
+                Menu {
+                    Button("Choose a photo", systemImage: "photo") { showPhotos = true }
+                    Button("Choose a PDF or text file", systemImage: "folder") { showFiles = true }
+                } label: {
+                    sourceRow("Import a photo, PDF or text file", icon: "square.and.arrow.down")
                 }
-                Spacer()
-                Text("\(words) words")
-                    .font(.inter(11, relativeTo: .caption2)).foregroundStyle(tooLong ? Color.tcAmber : Color.tcGrey)
-            }
+                .buttonStyle(.plain)
+                .disabled(isReading)
 
-            if tooLong {
-                Text("This is long for on-device AI. Shorter excerpts work best, or use Deep audit for full contracts.")
-                    .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcAmber)
-            }
+                textInput
+                readingStatus
+                scanMode
 
-            Button("Read the fine print") {
-                focused = false
-                onSubmit(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            }
-            .buttonStyle(.tcPrimary)
-            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || tooLong)
-            .opacity(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || tooLong ? 0.5 : 1)
+                Button("Read the fine print") {
+                    focused = false
+                    onSubmit(text.trimmingCharacters(in: .whitespacesAndNewlines), requiresReview)
+                }
+                .buttonStyle(.tcPrimary)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || tooLong || isReading)
 
-            MetaNote(systemImage: "lock", text: model.mode == .private ? "Nothing leaves this phone" : "Only what you approve is sent")
+                MetaNote(systemImage: "lock", text: model.mode == .private ? "Nothing leaves this phone" : "Only what you approve is sent")
+            }
+            .meyaPage()
         }
-        .padding(.horizontal, TCMetric.screenPadding)
-        .padding(.vertical, 12)
+        .scrollDismissesKeyboard(.interactively)
         .tcScreen()
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
@@ -127,6 +98,95 @@ struct OfferInputView: View {
         }
     }
 
+    private var textInput: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Paste or type the offer").font(.headline)
+            TextEditor(text: $text)
+                .font(.inter(15))
+                .scrollContentBackground(.hidden)
+                .focused($focused)
+                .frame(minHeight: 104, maxHeight: 180)
+                .padding(.horizontal, 6)
+                .background(Color.tcBlack, in: .rect(cornerRadius: 10))
+                .accessibilityLabel("Offer text")
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { pasteAction; sampleAction }
+                VStack(alignment: .leading, spacing: 4) { pasteAction; sampleAction }
+            }
+        }
+        .tcCard(radius: 22, padding: 14)
+    }
+
+    private var pasteAction: some View {
+        Button("Paste", systemImage: "doc.on.clipboard", action: paste)
+            .font(.subheadline)
+            .frame(minHeight: 44)
+    }
+
+    private var sampleAction: some View {
+        Button("Try a sample", systemImage: "text.badge.plus") {
+            text = ScanRecord.fitZoneSample.text
+            requiresReview = false
+            importNote = nil
+            importError = nil
+        }
+        .font(.subheadline)
+        .frame(minHeight: 44)
+    }
+
+    private var readingStatus: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                if isReading {
+                    ProgressView().controlSize(.small).tint(.tcLime)
+                    Text("Reading the document on your phone…").foregroundStyle(.tcGrey)
+                } else if let importError {
+                    Text(importError).foregroundStyle(.tcAmber)
+                } else if let importNote {
+                    Text(importNote).foregroundStyle(.tcAmber)
+                }
+                Spacer(minLength: 0)
+                if !text.isEmpty {
+                    Text("\(words) words").foregroundStyle(tooLong ? Color.tcAmber : Color.tcGrey)
+                }
+            }
+
+            if tooLong {
+                Text("Use a shorter excerpt for a private scan. Open Deep audit for a full contract.")
+                    .foregroundStyle(.tcAmber)
+            }
+        }
+        .font(.footnote)
+    }
+
+    @ViewBuilder
+    private var scanMode: some View {
+        if model.cloudAllowed {
+            @Bindable var settings = model
+            VStack(alignment: .leading, spacing: 6) {
+                Text("How should Meya read it?").font(.subheadline.weight(.semibold))
+                ModeSelector(selection: $settings.mode)
+                Text(model.mode.summary).font(.footnote).foregroundStyle(.tcGrey)
+            }
+        }
+    }
+
+    private func sourceRow(_ title: String, note: String? = nil, icon: String) -> some View {
+        HStack(spacing: 12) {
+            IconCircle(systemImage: icon, size: 39)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                if let note { Text(note).font(.caption).foregroundStyle(.tcGrey) }
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tcGrey).accessibilityHidden(true)
+        }
+        .tcCard(radius: 20, padding: 12)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
     // MARK: Import
 
     private func readPhoto(_ item: PhotosPickerItem) async {
@@ -148,6 +208,7 @@ struct OfferInputView: View {
         }
         guard !pieces.isEmpty else { importError = "No text was found in the image."; return }
         text = pieces.joined(separator: "\n\n")
+        requiresReview = true
         importNote = Self.checkAmountsNote
     }
 
@@ -156,7 +217,8 @@ struct OfferInputView: View {
         defer { isReading = false }
         do {
             text = try await DocumentLoader.load(url).text
-            importNote = url.pathExtension.lowercased() == "txt" ? nil : Self.checkAmountsNote
+            requiresReview = url.pathExtension.lowercased() != "txt"
+            importNote = requiresReview ? "Check the amounts and currency before you continue." : nil
         } catch {
             importError = error.localizedDescription
         }
@@ -165,16 +227,11 @@ struct OfferInputView: View {
     private static let checkAmountsNote = "Read from an image. Check the amounts and the ₹ signs before you continue."
 
     private func paste() {
-        if let string = UIPasteboard.general.string, !string.isEmpty { text = string }
-    }
-
-    private func chip(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(.inter(13, weight: .medium, relativeTo: .footnote))
-                .padding(.horizontal, 14).padding(.vertical, 9)
-                .background(Color.tcChar2, in: Capsule())
+        if let string = UIPasteboard.general.string, !string.isEmpty {
+            text = string
+            requiresReview = false
+            importNote = nil
+            importError = nil
         }
-        .buttonStyle(.plain)
     }
 }
