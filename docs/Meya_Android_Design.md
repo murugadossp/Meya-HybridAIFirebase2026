@@ -91,9 +91,11 @@ flowchart TD
 ## 4. Firebase AI Logic Streaming TTS ("Meya Voice")
 
 - **Models**: `gemini-3.8-flash-tts` → `gemini-3.1-flash-tts-preview` via `Firebase.ai(backend = GenerativeBackend.agentPlatform(), useLimitedUseAppCheckTokens = true)`.
-- **Configuration**: `ResponseModality.AUDIO`, `SpeechConfig` with `prebuiltVoiceConfig` (`en-IN`), and warm companion Audio Directives (`[Audio Profile: ...]`, `[Director's Note: ...]`).
+- **Configuration**: `ResponseModality.AUDIO`, `SpeechConfig(voice = Voice(...), languageCode = selectedLanguage.bcp47)` with 5 personas (`Aoede`, `Puck`, `Kore`, `Fenrir`, `Charon`) and 5 Indian languages (**English `en-IN`** default, **Tamil `ta-IN`**, **Telugu `te-IN`**, **Hindi `hi-IN`**, **Kannada `kn-IN`**) plus warm companion Audio Directives (`[Audio Profile: ...]`, `[Director's Note: ...]`).
 - **Low-Latency Playback**: Streams raw 24 kHz mono 16-bit PCM chunks from `generateContentStream(...)` directly into `AudioTrack` (`MODE_STREAM`).
-- **Privacy & Offline Guarantee**: Respects `allowCloudAi`; falls back to on-device Android `TextToSpeech` whenever Cloud AI is off, offline, or unconfigured.
+- **Privacy & Consent Decision (Standing One-Time Consent)**:
+  - **Document/Offer Cloud AI** (`Smart` / `Cloud` scans and `Deep Audit`): Always pauses at the masked-text **Cloud Consent** sheet before sending.
+  - **Cloud Voice (Gemini TTS)**: Controlled by a dedicated **one-time standing consent toggle** in **Settings → Meya Voice → Allow Cloud Voice** (requires `Allow cloud AI` to also be on). When enabled, tapping **Listen** streams spoken summaries to Gemini TTS without prompting on every tap. **Private scans** (`ScanMode.PRIVATE`) ALWAYS remain strictly on-device regardless of the Cloud Voice toggle, and offline Android `TextToSpeech` verifies `setVoice(...) == TextToSpeech.SUCCESS` on an offline-only voice.
 
 ---
 

@@ -562,13 +562,17 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
                         allowCloudAi = persisted.allowCloudAi,
+                        allowCloudVoice = persisted.allowCloudVoice,
                         defaultScanMode = persisted.defaultScanMode,
                         remindersEnabled = persisted.remindersEnabled,
                         selectedVoice = persisted.selectedVoice,
+                        selectedLanguage = persisted.selectedLanguage,
                         isCloudConfigured = vm.isCloudConfigured,
                         onToggleCloudAi = vm::setAllowCloudAi,
+                        onToggleCloudVoice = vm::setAllowCloudVoice,
                         onSelectDefaultMode = vm::setDefaultScanMode,
                         onSelectVoice = vm::setSelectedVoice,
+                        onSelectLanguage = vm::setSelectedLanguage,
                         onToggleReminders = vm::setRemindersEnabled
                     )
                 }

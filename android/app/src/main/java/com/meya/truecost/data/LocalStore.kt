@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.meya.truecost.domain.Expense
+import com.meya.truecost.domain.MeyaLanguage
 import com.meya.truecost.domain.MeyaVoice
 import com.meya.truecost.domain.ScanMode
 import com.meya.truecost.domain.ScanRecord
@@ -20,9 +21,11 @@ private val Context.meyaDataStore by preferencesDataStore(name = "meya_truecost_
 data class PersistedAppData(
     val onboardingComplete: Boolean = false,
     val allowCloudAi: Boolean = true,
+    val allowCloudVoice: Boolean = true,
     val defaultScanMode: ScanMode = ScanMode.PRIVATE,
     val remindersEnabled: Boolean = true,
     val selectedVoice: MeyaVoice = MeyaVoice.AOEDE,
+    val selectedLanguage: MeyaLanguage = MeyaLanguage.ENGLISH,
     val scans: List<ScanRecord> = SampleData.initialScans,
     val commitments: List<TrackedCommitment> = SampleData.initialCommitments(),
     val expenses: List<Expense> = SampleData.initialExpenses()
@@ -38,9 +41,11 @@ class LocalStore(private val context: Context) {
     private object Keys {
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
         val ALLOW_CLOUD_AI = booleanPreferencesKey("allow_cloud_ai")
+        val ALLOW_CLOUD_VOICE = booleanPreferencesKey("allow_cloud_voice")
         val DEFAULT_SCAN_MODE = stringPreferencesKey("default_scan_mode")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
         val SELECTED_VOICE = stringPreferencesKey("selected_voice")
+        val SELECTED_LANGUAGE = stringPreferencesKey("selected_language")
         val SCANS_JSON = stringPreferencesKey("scans_json")
         val COMMITMENTS_JSON = stringPreferencesKey("commitments_json")
         val EXPENSES_JSON = stringPreferencesKey("expenses_json")
@@ -67,12 +72,18 @@ class LocalStore(private val context: Context) {
             MeyaVoice.entries.firstOrNull { it.name == name }
         } ?: MeyaVoice.AOEDE
 
+        val language = prefs[Keys.SELECTED_LANGUAGE]?.let { name ->
+            MeyaLanguage.entries.firstOrNull { it.name == name }
+        } ?: MeyaLanguage.ENGLISH
+
         PersistedAppData(
             onboardingComplete = prefs[Keys.ONBOARDING_COMPLETE] ?: false,
             allowCloudAi = prefs[Keys.ALLOW_CLOUD_AI] ?: true,
+            allowCloudVoice = prefs[Keys.ALLOW_CLOUD_VOICE] ?: true,
             defaultScanMode = scanMode,
             remindersEnabled = prefs[Keys.REMINDERS_ENABLED] ?: true,
             selectedVoice = voice,
+            selectedLanguage = language,
             scans = scans,
             commitments = commitments,
             expenses = expenses
@@ -87,6 +98,10 @@ class LocalStore(private val context: Context) {
         context.meyaDataStore.edit { it[Keys.ALLOW_CLOUD_AI] = allowed }
     }
 
+    suspend fun setAllowCloudVoice(allowed: Boolean) {
+        context.meyaDataStore.edit { it[Keys.ALLOW_CLOUD_VOICE] = allowed }
+    }
+
     suspend fun setDefaultScanMode(mode: ScanMode) {
         context.meyaDataStore.edit { it[Keys.DEFAULT_SCAN_MODE] = mode.name }
     }
@@ -97,6 +112,10 @@ class LocalStore(private val context: Context) {
 
     suspend fun setSelectedVoice(voice: MeyaVoice) {
         context.meyaDataStore.edit { it[Keys.SELECTED_VOICE] = voice.name }
+    }
+
+    suspend fun setSelectedLanguage(language: MeyaLanguage) {
+        context.meyaDataStore.edit { it[Keys.SELECTED_LANGUAGE] = language.name }
     }
 
     suspend fun updateScans(transform: (List<ScanRecord>) -> List<ScanRecord>) {

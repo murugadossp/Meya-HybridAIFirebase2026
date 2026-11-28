@@ -11,15 +11,33 @@ enum class MeyaVoice(val voiceName: String, val tagline: String) {
     CHARON("Charon", "Composed & formal")
 }
 
+@Serializable
+enum class MeyaLanguage(
+    val bcp47: String,
+    val isoLang: String,
+    val displayName: String,
+    val nativeLabel: String
+) {
+    ENGLISH("en-IN", "en", "English", "English"),
+    TAMIL("ta-IN", "ta", "Tamil", "தமிழ்"),
+    TELUGU("te-IN", "te", "Telugu", "తెలుగు"),
+    HINDI("hi-IN", "hi", "Hindi", "हिन्दी"),
+    KANNADA("kn-IN", "kn", "Kannada", "ಕನ್ನಡ")
+}
+
 /**
  * Builds deterministic spoken scripts strictly from Kotlin-calculated totals and confirmed terms.
  * The TTS model never performs arithmetic and never receives raw personal info.
  */
 object SpeechScriptBuilder {
 
-    fun withDirectorCue(plainScript: String): String = buildString {
+    fun withDirectorCue(plainScript: String, language: MeyaLanguage = MeyaLanguage.ENGLISH): String = buildString {
         appendLine("[Audio Profile: Warm, calm, clear financial companion]")
-        appendLine("[Director's Note: Speak clearly at a natural pace, pausing slightly before rupee amounts.]")
+        if (language == MeyaLanguage.ENGLISH) {
+            appendLine("[Director's Note: Speak clearly at a natural pace, pausing slightly before rupee amounts.]")
+        } else {
+            appendLine("[Director's Note: Speak naturally in ${language.displayName} (${language.bcp47}) at a calm pace. Translate the phrasing naturally into ${language.displayName}, while keeping every rupee amount, percentage, and page number exact without recalculating.]")
+        }
         appendLine()
         append(plainScript.trim())
     }

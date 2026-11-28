@@ -901,13 +901,17 @@ private fun WeeklyTrendChart(values: List<Float>, modifier: Modifier = Modifier)
 @Composable
 fun SettingsScreen(
     allowCloudAi: Boolean,
+    allowCloudVoice: Boolean,
     defaultScanMode: ScanMode,
     remindersEnabled: Boolean,
     selectedVoice: MeyaVoice,
+    selectedLanguage: com.meya.truecost.domain.MeyaLanguage,
     isCloudConfigured: Boolean,
     onToggleCloudAi: (Boolean) -> Unit,
+    onToggleCloudVoice: (Boolean) -> Unit,
     onSelectDefaultMode: (ScanMode) -> Unit,
     onSelectVoice: (MeyaVoice) -> Unit,
+    onSelectLanguage: (com.meya.truecost.domain.MeyaLanguage) -> Unit,
     onToggleReminders: (Boolean) -> Unit
 ) {
     var showTerms by remember { mutableStateOf(false) }
@@ -942,7 +946,7 @@ fun SettingsScreen(
                 )
             }
             Text(
-                text = "Even while this is on, every cloud send shows the masked text and waits for Allow and send. Turn off to keep everything on this phone.",
+                text = "Offer scans and PDF audits always show masked text and wait for Allow and send. Voice summaries follow your one-time Cloud Voice toggle below.",
                 color = MeyaColors.Muted,
                 fontSize = 12.sp,
                 lineHeight = 18.sp
@@ -978,12 +982,28 @@ fun SettingsScreen(
 
         MeyaCard(fill = Color(0xFF1B271D), border = BorderStroke(1.dp, Color(0xFF3B4D3E)), radius = 16.dp, padding = 16.dp) {
             Text("MEYA VOICE (GEMINI TTS)", color = MeyaColors.Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Allow Cloud Voice", color = MeyaColors.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Switch(
+                    checked = allowCloudAi && allowCloudVoice,
+                    enabled = allowCloudAi,
+                    onCheckedChange = onToggleCloudVoice,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF0A180B),
+                        checkedTrackColor = MeyaColors.Lime
+                    )
+                )
+            }
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "${selectedVoice.voiceName} · ${selectedVoice.tagline}",
                 color = MeyaColors.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp
             )
             Spacer(Modifier.height(8.dp))
             SegmentedChoice(
@@ -991,9 +1011,17 @@ fun SettingsScreen(
                 selectedIndex = MeyaVoice.entries.indexOf(selectedVoice),
                 onSelect = { onSelectVoice(MeyaVoice.entries[it]) }
             )
+            Spacer(Modifier.height(10.dp))
+            Text("VOICE LANGUAGE", color = MeyaColors.Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+            Spacer(Modifier.height(6.dp))
+            SegmentedChoice(
+                options = com.meya.truecost.domain.MeyaLanguage.entries.map { it.nativeLabel },
+                selectedIndex = com.meya.truecost.domain.MeyaLanguage.entries.indexOf(selectedLanguage),
+                onSelect = { onSelectLanguage(com.meya.truecost.domain.MeyaLanguage.entries[it]) }
+            )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Financial summaries are spoken strictly on-device using your Android offline voice so edited totals never leave your phone without a separate approval.",
+                text = "One-time standing consent: when enabled, Listen streams summaries via Firebase AI Logic Gemini TTS in ${selectedLanguage.displayName} (${selectedLanguage.bcp47}). Private scans always stay on-device.",
                 color = MeyaColors.Muted,
                 fontSize = 12.sp
             )

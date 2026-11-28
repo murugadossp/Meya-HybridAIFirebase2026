@@ -54,4 +54,12 @@ class SpeechScriptBuilderTest {
         assertTrue(script.contains("₹5,200"))
         assertTrue(script.contains("41.8 percent"))
     }
+
+    @Test
+    fun `director cue includes target Indian language code when non-English selected`() {
+        val tamilCue = SpeechScriptBuilder.withDirectorCue("Total is ₹5,200.", MeyaLanguage.TAMIL)
+        assertTrue(tamilCue.contains("Tamil"))
+        assertTrue(tamilCue.contains("ta-IN"))
+        assertTrue(tamilCue.contains("₹5,200"))
+    }
 }

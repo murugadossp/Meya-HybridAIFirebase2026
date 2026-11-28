@@ -238,6 +238,14 @@ class MeyaViewModel(
         viewModelScope.launch { store.setSelectedVoice(voice) }
     }
 
+    fun setSelectedLanguage(language: com.meya.truecost.domain.MeyaLanguage) {
+        viewModelScope.launch { store.setSelectedLanguage(language) }
+    }
+
+    fun setAllowCloudVoice(allowed: Boolean) {
+        viewModelScope.launch { store.setAllowCloudVoice(allowed) }
+    }
+
     fun consumeNavEvent(eventId: String) {
         _ui.update { if (it.pendingNavEvent?.id == eventId) it.copy(pendingNavEvent = null) else it }
     }
@@ -246,6 +254,12 @@ class MeyaViewModel(
         _ui.update { it.copy(pendingNavEvent = NavEvent(route = route, popReading = popReading, popConsent = popConsent, popReadingOnly = popReadingOnly)) }
     }
 
+    /**
+     * Product decision (documented in docs/Meya_Android_Design.md):
+     * Settings -> "Allow Cloud Voice (Gemini TTS)" grants one-time standing consent for streaming
+     * spoken summaries via Firebase AI Logic Gemini TTS in the user's chosen voice & language,
+     * while Private scans ALWAYS stay strictly on-device.
+     */
     fun toggleSpeakReveal(scanId: String? = null) {
         if (speechPlayer.isSpeaking.value) {
             speechPlayer.stop()
@@ -254,11 +268,12 @@ class MeyaViewModel(
         val scan = resolveSession(scanId)
         val cost = Finance.commitmentCost(scan.terms)
         val script = SpeechScriptBuilder.forReveal(scan.offerName, scan.terms, cost)
-        // Keep financial summary speech strictly on-device so edited/derived scripts never leave the phone without a separate consent sheet.
+        val allowCloudSpeech = currentData.allowCloudAi && currentData.allowCloudVoice && scan.mode != ScanMode.PRIVATE
         speechPlayer.speak(
             plainScript = script,
             voice = currentData.selectedVoice,
-            allowCloudAi = false
+            allowCloudAi = allowCloudSpeech,
+            language = currentData.selectedLanguage
         )
     }
 
@@ -269,11 +284,12 @@ class MeyaViewModel(
         }
         val answer = _ui.value.askMeyaAnswer ?: return
         val script = SpeechScriptBuilder.forAskMeya(answer)
-        // Ask Meya summarizes local personal spending without a cloud consent step — keep speech strictly on-device.
+        val allowCloudSpeech = currentData.allowCloudAi && currentData.allowCloudVoice
         speechPlayer.speak(
             plainScript = script,
             voice = currentData.selectedVoice,
-            allowCloudAi = false
+            allowCloudAi = allowCloudSpeech,
+            language = currentData.selectedLanguage
         )
     }
 
@@ -284,11 +300,12 @@ class MeyaViewModel(
         }
         val result = _ui.value.auditResult ?: return
         val script = SpeechScriptBuilder.forAuditResults(result)
-        // Keep derived audit speech summaries strictly on-device unless explicitly approved via a separate speech consent flow.
+        val allowCloudSpeech = currentData.allowCloudAi && currentData.allowCloudVoice
         speechPlayer.speak(
             plainScript = script,
             voice = currentData.selectedVoice,
-            allowCloudAi = false
+            allowCloudAi = allowCloudSpeech,
+            language = currentData.selectedLanguage
         )
     }
 

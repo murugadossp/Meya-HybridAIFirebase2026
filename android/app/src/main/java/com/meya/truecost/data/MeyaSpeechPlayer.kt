@@ -16,6 +16,7 @@ import com.google.firebase.ai.type.InlineDataPart
 import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.generationConfig
+import com.meya.truecost.domain.MeyaLanguage
 import com.meya.truecost.domain.MeyaVoice
 import com.meya.truecost.domain.SpeechScriptBuilder
 import kotlinx.coroutines.CancellationException
@@ -71,7 +72,8 @@ class MeyaSpeechPlayer(
     fun speak(
         plainScript: String,
         voice: MeyaVoice,
-        allowCloudAi: Boolean
+        allowCloudAi: Boolean,
+        language: MeyaLanguage = MeyaLanguage.ENGLISH
     ) {
         stop()
         if (plainScript.isBlank()) return
@@ -81,17 +83,18 @@ class MeyaSpeechPlayer(
             _isSpeaking.value = true
             try {
                 if (allowCloudAi && CloudConfig.isConfigured) {
-                    _activeSourceLabel.value = "☁ Gemini TTS (${voice.voiceName})"
+                    _activeSourceLabel.value = "☁ Gemini TTS (${voice.voiceName} · ${language.displayName})"
                     val streamed = tryStreamGeminiTts(
-                        prompt = SpeechScriptBuilder.withDirectorCue(plainScript),
-                        voice = voice
+                        prompt = SpeechScriptBuilder.withDirectorCue(plainScript, language),
+                        voice = voice,
+                        language = language
                     )
                     if (streamed) return@launch
                 }
                 if (token != playbackToken) return@launch
                 // Private / Offline / Unconfigured fallback: strictly offline Android TextToSpeech voice
                 _activeSourceLabel.value = "● On-device voice"
-                speakOnDevice(plainScript, token)
+                speakOnDevice(plainScript, token, language)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -104,7 +107,11 @@ class MeyaSpeechPlayer(
         }
     }
 
-    private suspend fun tryStreamGeminiTts(prompt: String, voice: MeyaVoice): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun tryStreamGeminiTts(
+        prompt: String,
+        voice: MeyaVoice,
+        language: MeyaLanguage
+    ): Boolean = withContext(Dispatchers.IO) {
         val ai = Firebase.ai(
             backend = GenerativeBackend.agentPlatform(),
             useLimitedUseAppCheckTokens = true
@@ -113,7 +120,7 @@ class MeyaSpeechPlayer(
             responseModalities = listOf(ResponseModality.AUDIO)
             speechConfig = SpeechConfig(
                 voice = Voice(voice.voiceName),
-                languageCode = "en-IN"
+                languageCode = language.bcp47
             )
         }
 
@@ -180,13 +187,13 @@ class MeyaSpeechPlayer(
         false
     }
 
-    private fun speakOnDevice(text: String, token: Long) {
+    private fun speakOnDevice(text: String, token: Long, language: MeyaLanguage = MeyaLanguage.ENGLISH) {
         if (token != playbackToken) return
         val utteranceId = UUID.randomUUID().toString()
         activeUtteranceId = utteranceId
         val existing = localTts
         if (existing != null && localTtsReady) {
-            if (!selectOfflineVoice(existing)) {
+            if (!selectOfflineVoice(existing, language)) {
                 if (activeUtteranceId == utteranceId) {
                     _isSpeaking.value = false
                     _activeSourceLabel.value = null
@@ -222,7 +229,7 @@ class MeyaSpeechPlayer(
                     }
                 })
                 if (token != playbackToken || activeUtteranceId != utteranceId) return@TextToSpeech
-                if (!selectOfflineVoice(engine)) {
+                if (!selectOfflineVoice(engine, language)) {
                     _isSpeaking.value = false
                     _activeSourceLabel.value = null
                     return@TextToSpeech
@@ -236,11 +243,14 @@ class MeyaSpeechPlayer(
         localTts = created
     }
 
-    /** Selects an offline-only Android TTS voice and verifies setVoice succeeded so fallback never uses a network voice. */
-    private fun selectOfflineVoice(engine: TextToSpeech): Boolean {
-        val offlineVoice = runCatching {
-            engine.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == "en" }
-        }.getOrNull() ?: return false
+    /** Selects an offline-only Android TTS voice (preferring the user's chosen language) and verifies setVoice succeeded. */
+    private fun selectOfflineVoice(engine: TextToSpeech, language: MeyaLanguage): Boolean {
+        val offlineVoices = runCatching {
+            engine.voices?.filter { !it.isNetworkConnectionRequired }.orEmpty()
+        }.getOrDefault(emptyList())
+        val offlineVoice = offlineVoices.firstOrNull { it.locale.language == language.isoLang }
+            ?: offlineVoices.firstOrNull { it.locale.language == "en" }
+            ?: return false
         return runCatching { engine.setVoice(offlineVoice) == TextToSpeech.SUCCESS }.getOrDefault(false)
     }
 
