@@ -5,6 +5,19 @@ enum SpendingQuestion {
         var detail: String
         var entries: [Expense]
         var total: Int { Expense.total(entries) }
+
+        var spokenSummary: String {
+            let context = detail.replacingOccurrences(of: " · ", with: ", ")
+            guard !entries.isEmpty else { return "\(context). There are no saved expenses matching this question." }
+
+            let (rupees, paise) = total.quotientAndRemainder(dividingBy: 100)
+            let wholeAmount = rupees.formatted(.number.locale(Locale(identifier: "en_IN")))
+            let rupeeAmount = "\(wholeAmount) \(rupees == 1 ? "rupee" : "rupees")"
+            let paiseAmount = "\(paise) \(paise == 1 ? "paisa" : "paise")"
+            let amount = paise == 0 ? rupeeAmount : rupees == 0 ? paiseAmount : "\(rupeeAmount) and \(paiseAmount)"
+            let confirmed = entries.count == 1 ? "1 confirmed expense" : "\(entries.count) confirmed expenses"
+            return "\(context). Your recorded spending was \(amount), from \(confirmed)."
+        }
     }
 
     static func answer(_ input: String, from entries: [Expense], now: Date = .now, calendar: Calendar = .current) -> Answer? {

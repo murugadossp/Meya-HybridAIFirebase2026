@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = true
+    @AppStorage(SpeechVoiceCatalog.preferenceKey) private var voiceID = ""
     @State private var confirmDelete = false
     @State private var deleteError = false
 
@@ -34,6 +35,14 @@ struct SettingsView: View {
                         Text(model.defaultMode.summary).font(.subheadline).foregroundStyle(MeyaDesign.muted)
                     }
                     .meyaPanel()
+
+                    NavigationLink {
+                        VoiceSettingsView()
+                    } label: {
+                        settingRow("Spoken voice", subtitle: SpeechVoiceCatalog.selectedVoice(identifier: voiceID)?.name ?? "Automatic",
+                                   icon: "speaker.wave.2")
+                    }
+                    .buttonStyle(.plain)
 
                     NavigationLink {
                         RemindersView()

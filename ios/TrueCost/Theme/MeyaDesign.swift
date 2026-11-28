@@ -50,6 +50,7 @@ struct MeyaSpeechButton: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var dictation = LocalDictation()
     @Binding var text: String
+    var onDictationChange: (Bool) -> Void = { _ in }
 
     var body: some View {
         Button {
@@ -73,7 +74,13 @@ struct MeyaSpeechButton: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { dictation.stop() }
         }
-        .onDisappear { dictation.stop() }
+        .onChange(of: dictation.isListening || dictation.isStarting) { _, active in
+            onDictationChange(active)
+        }
+        .onDisappear {
+            dictation.stop()
+            onDictationChange(false)
+        }
         .alert("Dictation unavailable", isPresented: Binding(
             get: { dictation.message != nil },
             set: { if !$0 { dictation.message = nil } }

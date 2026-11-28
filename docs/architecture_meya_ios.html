@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Meya iOS architecture, feature flows, component ownership, data boundaries, and simulator verification.">
+  <title>Meya iOS Architecture</title>
+  <style>
+    @font-face {
+      font-family: Inter;
+      src: url("../ios/TrueCost/Resources/Fonts/Inter.ttf") format("truetype");
+      font-weight: 100 900;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: Space Grotesk;
+      src: url("../ios/TrueCost/Resources/Fonts/SpaceGrotesk.ttf") format("truetype");
+      font-weight: 300 700;
+      font-display: swap;
+    }
+    :root {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #f7f8f7;
+      background: #0b0c0c;
+      color-scheme: dark;
+      --page: #0b0c0c;
+      --surface: #101112;
+      --panel: #171b18;
+      --muted: #b8bfbb;
+      --line: #363c38;
+      --device: #6be65b;
+      --cloud: #f2b84b;
+      --device-tint: #16231a;
+      --cloud-tint: #241f16;
+      --display: Space Grotesk, Inter, sans-serif;
+      --mono: ui-monospace, "SF Mono", Consolas, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.58; }
+    h1, h2, h3, p, figure, dl, ol, ul { margin: 0; }
+    h1, h2, h3 { font-family: var(--display); }
+    h1, h2 { line-height: 1.05; letter-spacing: -.047em; }
+    h1 { font-size: clamp(3.25rem, 7.6vw, 6.5rem); font-weight: 600; }
+    h2 { font-size: clamp(2.1rem, 4.6vw, 3.55rem); font-weight: 600; }
+    h3 { font-size: 1.16rem; line-height: 1.25; letter-spacing: -.018em; }
+    a { color: inherit; text-underline-offset: .23em; }
+    a:focus-visible, .table-wrap:focus-visible { outline: 2px solid var(--device); outline-offset: 4px; }
+    p, dd, li { overflow-wrap: anywhere; }
+    strong { font-weight: 650; }
+    code {
+      font: .84em var(--mono);
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .wrap { width: min(100% - 3rem, 1200px); margin-inline: auto; }
+    .skip {
+      position: absolute;
+      inset: .6rem auto auto .6rem;
+      padding: .5rem .8rem;
+      z-index: 5;
+      background: var(--device);
+      color: #101112;
+      transform: translateY(-200%);
+    }
+    .skip:focus { transform: none; }
+    .site-header { border-bottom: 1px solid var(--line); }
+    .header-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      min-height: 64px;
+      padding-block: .6rem;
+    }
+    .wordmark {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      color: #f7f8f7;
+      text-decoration: none;
+      font: 650 1.5rem var(--display);
+      letter-spacing: -.042em;
+    }
+    .spark {
+      width: 19px;
+      height: 19px;
+      background: var(--device);
+      clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+    }
+    .header-link { color: var(--muted); font-size: .82rem; }
+    .header-link:hover, .refs a:hover, td a:hover { color: var(--device); }
+    .hero {
+      border-bottom: 1px solid var(--line);
+      background: radial-gradient(ellipse at 16% 3%, #223328, transparent 67%), var(--surface);
+    }
+    .hero-inner {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(240px, .75fr);
+      gap: clamp(2rem, 6vw, 5.75rem);
+      align-items: end;
+      padding-block: clamp(3.4rem, 6.4vw, 6rem) clamp(2.8rem, 5vw, 4.6rem);
+    }
+    .eyebrow, .lane-label {
+      color: var(--device);
+      font: 650 .73rem / 1.5 var(--mono);
+      letter-spacing: .105em;
+      text-transform: uppercase;
+    }
+    .hero h1 { margin: .65rem 0 1rem; }
+    .hero h1 span { color: var(--device); display: block; font-size: .83em; }
+    .hero .lead { color: var(--muted); font-size: clamp(1rem, 2vw, 1.27rem); max-width: 37rem; }
+    .hero-aside {
+      padding: .35rem 0 .35rem 1.4rem;
+      border-left: 1px solid var(--line);
+      color: var(--muted);
+    }
+    .hero-aside dl { display: grid; gap: .77rem; }
+    .hero-aside dt { color: #f7f8f7; font-size: .87rem; font-weight: 650; }
+    .hero-aside dd { font-size: .85rem; margin: .15rem 0 0; }
+    .section-nav {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      border-bottom: 1px solid var(--line);
+      background: #101312;
+    }
+    .section-nav ul {
+      display: flex;
+      gap: .24rem clamp(.3rem, 1.75vw, 1.25rem);
+      flex-wrap: wrap;
+      padding: .48rem 0;
+      list-style: none;
+    }
+    .section-nav a {
+      display: block;
+      color: var(--muted);
+      border-radius: 5px;
+      padding: .62rem .55rem;
+      text-decoration: none;
+      font-size: .85rem;
+      font-weight: 590;
+    }
+    .section-nav a:hover { color: var(--device); background: var(--device-tint); }
+    .chapter { padding-block: clamp(2.7rem, 5vw, 4.6rem); scroll-margin-top: 6rem; }
+    .chapter + .chapter { border-top: 1px solid var(--line); }
+    .chapter-head {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, .85fr);
+      gap: clamp(.75rem, 4vw, 3rem);
+      align-items: end;
+      margin-bottom: 1.65rem;
+    }
+    .chapter-head h2 { margin-top: .3rem; }
+    .chapter-head p:last-child:not(.eyebrow) { color: var(--muted); max-width: 40rem; }
+    .subhead { margin: 1.85rem 0 .78rem; }
+    .grid { display: grid; gap: .82rem; }
+    .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .card, .lane, .flow li {
+      min-width: 0;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: .75rem;
+    }
+    .card { padding: 1.11rem 1.2rem; }
+    .card p, .lane p, .flow p { color: var(--muted); font-size: .88rem; }
+    .card p, .lane p { margin-top: .48rem; }
+    .card p:first-child { margin-top: 0; }
+    .card .refs, .lane .refs, .refs {
+      margin-top: .66rem;
+      color: var(--muted);
+      font: .77rem / 1.6 var(--mono);
+      overflow-wrap: anywhere;
+    }
+    .refs a { text-decoration-color: #738477; }
+    .flow { padding: 0; list-style: none; gap: 1.38rem; }
+    .flow li { position: relative; background: #141916; padding: .92rem; }
+    .flow li + li::before {
+      content: "";
+      position: absolute;
+      top: calc(50% - 4px);
+      left: -1.01rem;
+      width: 7px;
+      height: 7px;
+      border: solid #6f8b75;
+      border-width: 1px 1px 0 0;
+      transform: rotate(45deg);
+    }
+    .flow li p { margin-top: .36rem; }
+    .routes { margin-top: .9rem; }
+    .lane { padding: 1.16rem 1.22rem; background: var(--device-tint); border-color: #355743; }
+    .lane.cloud { background: var(--cloud-tint); border-color: #665237; }
+    .lane .lane-label { color: var(--device); font-size: .73rem; margin-top: 0; }
+    .lane.cloud .lane-label { color: var(--cloud); }
+    .lane h3 { margin-top: .34rem; }
+    .lane p + p { margin-top: .68rem; }
+    .note {
+      margin-top: .9rem;
+      border-left: 2px solid var(--device);
+      background: #131916;
+      padding: .68rem .88rem;
+      color: var(--muted);
+      font-size: .87rem;
+    }
+    .note.cloud { border-color: var(--cloud); background: #1e1a13; }
+    .table-wrap {
+      border: 1px solid var(--line);
+      border-radius: .75rem;
+      overflow-x: auto;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      text-align: left;
+      font-size: .87rem;
+      min-width: 610px;
+      background: #121614;
+    }
+    th, td { padding: .72rem .9rem; vertical-align: top; }
+    thead th { color: #f7f8f7; font-weight: 650; background: #1a211d; }
+    tbody tr { border-top: 1px solid var(--line); }
+    tbody th { font-weight: 600; }
+    td { color: var(--muted); }
+    td a { text-decoration-color: #738477; }
+    .screen-map { font-size: .86rem; }
+    .screen-map ul { display: grid; gap: .35rem; padding-left: 1.16rem; margin-top: .66rem; }
+    .screen-map li::marker { color: var(--device); }
+    .screen-map li { color: var(--muted); }
+    .site-footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem; }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: .7rem 1.5rem;
+      padding-block: 1.36rem;
+    }
+    @media (max-width: 850px) {
+      .section-nav { position: static; }
+      .hero-inner { grid-template-columns: 1fr; }
+      .hero-aside dl { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+      .four, .three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .flow li + li::before { content: none; }
+      .chapter { scroll-margin-top: 0; }
+    }
+    @media (max-width: 600px) {
+      .wrap { width: calc(100% - 1.6rem); }
+      .chapter-head, .hero-aside dl, .two, .three, .four { grid-template-columns: 1fr; }
+      .header-inner { min-height: 53px; }
+      .hero-inner { gap: 1.5rem; }
+      .hero-aside dl { gap: .55rem; }
+      .section-nav a { font-size: .8rem; }
+      .flow li + li::before {
+        content: "";
+        inset: -.65rem auto auto calc(50% - 3px);
+        transform: rotate(135deg);
+      }
+    }
+    @media print {
+      :root { print-color-adjust: exact; }
+      .section-nav, .skip { display: none; }
+      .wrap { width: 100%; }
+      .hero-inner, .chapter { padding-block: 1.5rem; }
+      .card, .lane, .flow li, tr { break-inside: avoid; }
+      .table-wrap { overflow: visible; }
+      table { min-width: 0; }
+    }
+  </style>
+</head>
+<body id="top">
+  <a class="skip" href="#overview">Skip to architecture</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="wordmark" href="#top" aria-label="Meya architecture, back to top"><span class="spark" aria-hidden="true"></span>meya</a>
+      <a class="header-link" href="architecture.html">TrueCost architecture ↗</a>
+    </div>
+  </header>
+
+  <div class="hero">
+    <div class="wrap hero-inner">
+      <div>
+        <p class="eyebrow">System architecture · iOS</p>
+        <h1>Meya <span>iOS architecture</span></h1>
+        <p class="lead">From reading an offer to tracking payments and understanding everyday spending. Swift owns the calculations and saved records. Firebase handles cloud reading and narration when the user approves.</p>
+      </div>
+      <aside class="hero-aside" aria-label="Build reference">
+        <dl>
+          <div><dt>Runtime</dt><dd>SwiftUI · iPhone · iOS 18+</dd></div>
+          <div><dt>Inference</dt><dd>Apple Foundation Models · Firebase AI Logic 13.2.0</dd></div>
+          <div><dt>Implementation snapshot</dt><dd>Meya v2 on <code>611a45c</code>, including the speech changes in the working tree</dd></div>
+        </dl>
+      </aside>
+    </div>
+  </div>
+
+  <nav class="section-nav" aria-label="Architecture sections">
+    <ul class="wrap">
+      <li><a href="#overview">Overview</a></li>
+      <li><a href="#truecost">TrueCost</a></li>
+      <li><a href="#spending">Spending</a></li>
+      <li><a href="#subscriptions">Subscriptions</a></li>
+      <li><a href="#voice">Voice</a></li>
+      <li><a href="#data">Data &amp; privacy</a></li>
+      <li><a href="#verification">Verification</a></li>
+    </ul>
+  </nav>
+
+  <main class="wrap">
+    <section class="chapter" id="overview" aria-labelledby="overview-title">
+      <header class="chapter-head">
+        <div><p class="eyebrow">App shell</p><h2 id="overview-title">One app, four tabs</h2></div>
+        <p><code>TrueCostApp</code> installs the shared <code>AppModel</code>, registers the bundled fonts, and initializes Firebase when its configuration is present. <code>RootView</code> uses the saved welcome flag to choose onboarding or the tab shell.</p>
+      </header>
+      <div class="grid four">
+        <article class="card"><h3>Home</h3><p>Spending summary, TrueCost, Add expense, Subscriptions, Insights, Ask Meya, and Reminders. The Home stack owns the typed routes through offer reading and PDF audit.</p><p class="refs"><a href="../ios/TrueCost/Features/Meya/MeyaHomeView.swift">MeyaHomeView</a> · <a href="../ios/TrueCost/Features/Home/HomeView.swift">HomeView / ScanRoute</a></p></article>
+        <article class="card"><h3>Activity</h3><p>Shows confirmed expenses grouped by day, with all-time, week, and month filters. Opens Add expense, editing, and Insights.</p><p class="refs"><a href="../ios/TrueCost/Features/Expenses/ActivityView.swift">ActivityView</a> · <a href="../ios/TrueCost/Features/Expenses/ExpenseListView.swift">ExpenseListView</a></p></article>
+        <article class="card"><h3>Subscriptions</h3><p>Shows saved commitments, category filters, upcoming payments, and renewal notices. Details expose confirmed payments, evidence, and reminder controls.</p><p class="refs"><a href="../ios/TrueCost/Features/Commitments/CommitmentsView.swift">CommitmentsView</a> · <a href="../ios/TrueCost/Features/Commitments/CommitmentDetailView.swift">CommitmentDetailView</a></p></article>
+        <article class="card"><h3>Settings</h3><p>Owns the cloud permission switch, default scan mode, spoken voice, entry points for reminders and terms, and the local data deletion action.</p><p class="refs"><a href="../ios/TrueCost/Features/Settings/SettingsView.swift">SettingsView</a> · <a href="../ios/TrueCost/Features/Settings/VoiceSettingsView.swift">VoiceSettingsView</a></p></article>
+      </div>
+      <h3 class="subhead">Component ownership</h3>
+      <div class="table-wrap" role="region" aria-label="Component ownership table" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Layer</th><th scope="col">Primary responsibility</th><th scope="col">Source</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">SwiftUI shell</th><td>Launch, onboarding, tab selection, and navigation. Feature views own input, editing state, and sheets.</td><td><a href="../ios/TrueCost/App/TrueCostApp.swift">TrueCostApp</a> · <a href="../ios/TrueCost/App/RootView.swift">RootView</a> · <a href="../ios/TrueCost/App/MainTabView.swift">MainTabView</a></td></tr>
+            <tr><th scope="row">Observable state</th><td>Current scan and mode, saved scans, commitments, and expenses. Feature services return values for the UI and app state to consume.</td><td><a href="../ios/TrueCost/App/AppModel.swift">AppModel</a> · <a href="../ios/TrueCost/Models/ScanSession.swift">ScanSession</a></td></tr>
+            <tr><th scope="row">Domain and services</th><td>Offer extraction and evidence checks, contract comparison, money and spending calculations, reminders, and speech.</td><td><a href="../ios/TrueCost/Models/">Models</a> · <a href="../ios/TrueCost/Services/">Services</a></td></tr>
+            <tr><th scope="row">Presentation</th><td>Shared typography, app colors, source badges, evidence cards, and form controls. Spending trends and category breakdowns use Swift Charts.</td><td><a href="../ios/TrueCost/Theme/MeyaDesign.swift">MeyaDesign</a> · <a href="../ios/TrueCost/Theme/Components.swift">Components</a> · <a href="../ios/TrueCost/Features/Insights/SpendingTrendCard.swift">SpendingTrendCard</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="chapter" id="truecost" aria-labelledby="truecost-title">
+      <header class="chapter-head">
+        <div><p class="eyebrow">Understand before paying</p><h2 id="truecost-title">TrueCost scan and audit</h2></div>
+        <p>An offer scan turns the short text into a checked cost and source quotes. A Deep audit reads a full contract and can compare it with a specific saved offer.</p>
+      </header>
+
+      <h3 class="subhead">Offer scan</h3>
+      <ol class="grid four flow" aria-label="Offer scan stages">
+        <li><h3>Capture text</h3><p>Paste or type, scan with the document camera, or import a photo, PDF, or text file. Vision OCR and PDFKit run locally.</p></li>
+        <li><h3>Route the read</h3><p>Remove sentences aimed at the model. Private reads on iPhone. Smart starts locally. Cloud starts with consent.</p></li>
+        <li><h3>Check terms</h3><p>Validate extracted fields against the source text. Imported imagery and documents that need review open the full review state.</p></li>
+        <li><h3>Reveal and save</h3><p>Swift calculates the INR total and shows evidence. Missing required terms lead to Needs your input. Conditional cancellation fees are shown separately.</p></li>
+      </ol>
+      <div class="grid two routes">
+        <article class="lane">
+          <p class="lane-label">On iPhone · Private or Smart</p><h3>Apple Foundation Models</h3>
+          <p><code>OfferReader</code> uses <code>AppleOnDeviceExtractor</code> on iOS 26+ when the system model is available. <code>LanguageModelSession</code> generates typed terms. A private offer scan allows up to 1,500 words. The unavailable state can offer a switch to Smart when cloud is permitted.</p>
+          <p class="refs"><a href="../ios/TrueCost/Services/OfferReader.swift">OfferReader</a> · <a href="../ios/TrueCost/Services/AppleOnDeviceExtractor.swift">AppleOnDeviceExtractor</a> · <a href="../ios/TrueCost/Services/OfferExtractor.swift">OfferPrompt</a></p>
+        </article>
+        <article class="lane cloud">
+          <p class="lane-label">Cloud · approved text</p><h3>Firebase AI Logic → Gemini</h3>
+          <p><code>CloudConsentSheet</code> masks recognized personal information and lets the user edit the text before sending. Smart offers this route for eligible local failures. <code>CloudExtractor</code> uses limited-use App Check tokens with the Agent Platform backend.</p>
+          <p>On iOS 27+ with the required compiler and modules, <code>GeminiLanguageModel</code> runs through <code>LanguageModelSession</code>. The compatibility route requests structured JSON through <code>GenerativeModel</code>. The configured model order is Gemini 4 Hydrogen, 3.8 Flash, then 3.5 Flash-Lite. Busy models can be retried and unavailable models can be skipped.</p>
+          <p class="refs"><a href="../ios/TrueCost/Features/Consent/CloudConsentSheet.swift">CloudConsentSheet</a> · <a href="../ios/TrueCost/Services/CloudExtractor.swift">CloudExtractor</a> · <a href="../ios/TrueCost/Services/FoundationModelsOfferSession.swift">FoundationModelsOfferSession</a></p>
+        </article>
+      </div>
+      <p class="note"><strong>Verification and math.</strong> <code>TermsSanitizer</code> checks model values and quotes. <code>ScanSession</code> keeps the editable terms, and <code>Finance</code> calculates supported totals in paise. Result badges use the actual inference source. <a href="../ios/TrueCost/Services/TermsSanitizer.swift">TermsSanitizer</a> · <a href="../ios/TrueCost/Services/Finance.swift">Finance</a> · <a href="../ios/TrueCost/Features/Confirm/ConfirmDetailsView.swift">ConfirmDetailsView</a> · <a href="../ios/TrueCost/Features/Reveal/RevealView.swift">RevealView</a> · <a href="../ios/TrueCost/Features/Evidence/EvidenceView.swift">EvidenceView</a></p>
+
+      <h3 class="subhead">Deep audit</h3>
+      <div class="grid three">
+        <article class="card"><h3>Load and link</h3><p>Launch from TrueCost home or from a reveal with the offer preselected. <code>DocumentLoader</code> preserves page order, reads a PDF text layer, and applies local OCR to scanned pages. The offer comparison is optional.</p><p class="refs"><a href="../ios/TrueCost/Features/Audit/DeepAuditView.swift">DeepAuditView</a> · <a href="../ios/TrueCost/Services/TextRecognizer.swift">DocumentLoader / TextRecognizer</a></p></article>
+        <article class="card"><h3>Read and compare</h3><p>Private audit reads parts targeted at 1,100 words. The cloud route reads approved contract text with a 20,000-word chunk target. <code>ContractAuditor</code> merges terms, records disagreements, and traces matches back to source pages locally.</p><p class="refs"><a href="../ios/TrueCost/Services/ContractAuditor.swift">ContractAuditor / TextChunker</a> · <a href="../ios/TrueCost/Services/ContractClauses.swift">ContractClauses</a></p></article>
+        <article class="card"><h3>Review and retain</h3><p>Findings show quotes, pages, and whether they match or differ from the ad. Supported supplemental rules identify annual maintenance fees and renewal notice clauses. A linked result can save evidence to a subscription.</p><p class="refs"><a href="../ios/TrueCost/Features/Audit/AuditResultsView.swift">AuditResultsView</a> · <a href="../ios/TrueCost/Models/CommitmentAudit.swift">CommitmentAudit</a></p></article>
+      </div>
+    </section>
+
+    <section class="chapter" id="spending" aria-labelledby="spending-title">
+      <header class="chapter-head">
+        <div><p class="eyebrow">Track everyday spending</p><h2 id="spending-title">Expenses, Insights, and Ask Meya</h2></div>
+        <p>A single store of confirmed expenses drives Activity, the Home chart, Insights, and Ask Meya. An update or deletion changes every view’s totals.</p>
+      </header>
+      <ol class="grid four flow" aria-label="Expense and insights stages">
+        <li><h3>Enter</h3><p>Type or dictate a sentence, or enter fields manually. Dictation uses the on-device speech recognizer when available.</p></li>
+        <li><h3>Review</h3><p><code>ExpenseReader</code> validates a rupee amount, extracts a note, and suggests a category. iOS 26+ can refine the draft with Apple Foundation Models.</p></li>
+        <li><h3>Confirm</h3><p>Edit amount, date, category, and note before saving. <code>Expense</code> stores integer paise with a local date and UUID.</p></li>
+        <li><h3>Calculate</h3><p>Swift totals saved records across views and can show the entries behind any category or supported answer.</p></li>
+      </ol>
+      <div class="grid two routes">
+        <article class="card"><h3>Activity and Insights</h3><p>Activity provides date grouping, editing, and confirmed deletion. <code>SpendingSummary</code> groups the last 28 days into four seven-day buckets and compares them with the previous 28 days. Insights shows category totals and links to the records behind them.</p><p class="refs"><a href="../ios/TrueCost/Features/Expenses/ExpenseEditorView.swift">ExpenseEditorView</a> · <a href="../ios/TrueCost/Services/ExpenseReader.swift">ExpenseReader</a> · <a href="../ios/TrueCost/Models/SpendingSummary.swift">SpendingSummary</a> · <a href="../ios/TrueCost/Features/Insights/InsightsView.swift">InsightsView</a></p></article>
+        <article class="card"><h3>Ask Meya</h3><p><code>SpendingQuestion</code> resolves supported spending questions into category and date filters. Its answer contains the total, matching records, and display context. Unsupported questions show examples of what the app can answer.</p><p class="refs"><a href="../ios/TrueCost/Features/Insights/AskMeyaView.swift">AskMeyaView</a> · <a href="../ios/TrueCost/Services/SpendingQuestion.swift">SpendingQuestion</a> · <a href="../ios/TrueCost/Models/Expense.swift">Expense / ExpenseCategory</a> · <a href="../ios/TrueCost/Models/Money.swift">Money</a></p></article>
+      </div>
+    </section>
+
+    <section class="chapter" id="subscriptions" aria-labelledby="subscriptions-title">
+      <header class="chapter-head">
+        <div><p class="eyebrow">Track commitments</p><h2 id="subscriptions-title">Subscriptions and reminders</h2></div>
+        <p>The subscription is derived from a saved offer. Billing date, payments made, and exact expiry can come from user confirmation. Audit evidence carries the contract context forward.</p>
+      </header>
+      <div class="grid three">
+        <article class="card"><h3>Save a commitment</h3><p><code>TrackSheet</code> asks for a name, first payment date, and payments made. <code>TrackedCommitment</code> stores the source text and terms, payment information, and optional audit evidence.</p><p class="refs"><a href="../ios/TrueCost/Features/Commitments/TrackSheet.swift">TrackSheet</a> · <a href="../ios/TrueCost/Models/TrackedCommitment.swift">TrackedCommitment</a></p></article>
+        <article class="card"><h3>Build a schedule</h3><p><code>CommitmentSchedule</code> derives the payment dates, amounts, and upcoming payment. A verified contract notice period and a user-confirmed expiry date produce the cancel-by date for that contract.</p><p class="refs"><a href="../ios/TrueCost/Models/TrackedCommitment.swift">CommitmentSchedule</a> · <a href="../ios/TrueCost/Features/Commitments/CommitmentDetailView.swift">CommitmentDetailView</a></p></article>
+        <article class="card"><h3>Schedule on iPhone</h3><p>After permission, <code>ReminderScheduler</code> uses local calendar notifications for the next payment and the known cancel-by date. It schedules one day before payment and three days before the cancellation deadline, at 9 a.m. local time when still in the future.</p><p class="refs"><a href="../ios/TrueCost/Services/ReminderScheduler.swift">ReminderScheduler</a> · <a href="../ios/TrueCost/Features/Commitments/RemindersView.swift">RemindersView</a></p></article>
+      </div>
+    </section>
+
+    <section class="chapter" id="voice" aria-labelledby="voice-title">
+      <header class="chapter-head">
+        <div><p class="eyebrow">Audio pipeline</p><h2 id="voice-title">Dictation and narration</h2></div>
+        <p>Dictation supplies text to an input field. Read aloud starts from the exact answer Meya already calculated. Each path starts with a user action.</p>
+      </header>
+      <div class="grid three">
+        <article class="lane"><p class="lane-label">Speech to text · on iPhone</p><h3>Dictation</h3><p><code>LocalDictation</code> checks speech and microphone permission, feeds audio buffers to <code>SFSpeechRecognizer</code>, and requires on-device recognition. The transcript populates the editable expense or question field. Typing is available when dictation cannot start.</p><p class="refs"><a href="../ios/TrueCost/Services/LocalDictation.swift">LocalDictation</a> · <a href="../ios/TrueCost/Theme/MeyaDesign.swift">MeyaSpeechButton</a></p></article>
+        <article class="lane"><p class="lane-label">Text to speech · on iPhone</p><h3>Read aloud</h3><p><code>SpendingQuestion</code> builds a spoken summary from the category or period, the total, and the record count. <code>AVSpeechSynthesizer</code> uses the automatic or selected English voice. Settings lists available voices by locale and quality, and previews a fixed sample.</p><p class="refs"><a href="../ios/TrueCost/Services/SpeechVoiceCatalog.swift">SpeechVoiceCatalog</a> · <a href="../ios/TrueCost/Features/Settings/VoiceSettingsView.swift">VoiceSettingsView</a> · <a href="../ios/TrueCost/Features/Insights/ReadAloudControls.swift">ReadAloudControls</a></p></article>
+        <article class="lane cloud"><p class="lane-label">Text to speech · approved summary</p><h3>Gemini voice</h3><p>With cloud permitted and Firebase configured, <code>SpeechConsentView</code> displays the exact summary before Allow and play. <code>GeminiSpeech</code> requests the prebuilt Kore voice from <code>gemini-3.8-flash-lite-tts</code> through Firebase AI Logic.</p><p class="refs"><a href="../ios/TrueCost/Features/Insights/SpeechConsentView.swift">SpeechConsentView</a> · <a href="../ios/TrueCost/Services/GeminiSpeech.swift">GeminiSpeech</a></p></article>
+      </div>
+      <p class="note"><strong>Playback lifecycle.</strong> <code>ReadAloudPlayback</code> checks the cloud WAV, decodes it with <code>AVAudioFile</code>, and plays the PCM buffer through <code>AVAudioEngine</code>. It removes the temporary WAV after decoding and uses the selected iPhone voice if cloud generation or playback fails. Playback stops when the user leaves the view or backgrounds the app, or when the audio route is interrupted. <a href="../ios/TrueCost/Services/ReadAloudPlayback.swift">ReadAloudPlayback</a> · <a href="../ios/TrueCost/Theme/SpeechPlaybackLifecycle.swift">SpeechPlaybackLifecycle</a></p>
+    </section>
+
+    <section class="chapter" id="data" aria-labelledby="data-title">
+      <header class="chapter-head">
+        <div><p class="eyebrow">Persistence and trust boundaries</p><h2 id="data-title">What stays and what is sent</h2></div>
+        <p>Meya stores its records in the iOS app container. Each cloud feature has its own consent UI and sends text for a specific operation.</p>
+      </header>
+      <div class="table-wrap" role="region" aria-label="Persistence and outbound data table" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Boundary</th><th scope="col">Data</th><th scope="col">Owner and behavior</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>history.json</code></th><td>Saved scans with offer text, structured terms, and inference source.</td><td><code>AppModel</code> writes completed reads and confirmed details through <code>LocalStore</code>. A first launch can seed the FitZone example.</td></tr>
+            <tr><th scope="row"><code>commitments.json</code></th><td>Tracked offers, billing start, confirmed payments, renewal information, clips of contract evidence, and reminder preference.</td><td><code>AppModel</code> and <code>TrackedCommitment</code>. Notification requests are managed by the iOS notification center.</td></tr>
+            <tr><th scope="row"><code>expenses.json</code></th><td>Confirmed amount in paise, date, category, and note.</td><td><code>AppModel</code> surfaces write failures before changing the live expense list. <code>LocalStore</code> encodes ISO 8601 dates and writes protected JSON atomically.</td></tr>
+            <tr><th scope="row">UserDefaults</th><td>Welcome completion, default scan mode, permission to offer cloud actions, and the chosen narration voice identifier.</td><td><code>AppModel</code> and SwiftUI <code>AppStorage</code>. A cloud-enabled preference allows the consent flow to be offered on each eligible action.</td></tr>
+            <tr><th scope="row">Cloud offer or audit</th><td>Approved offer or contract text from the masked, editable preview. The original camera image or PDF stays on the device.</td><td><code>CloudConsentSheet</code>, <code>PersonalInfoRedactor</code>, and <code>CloudExtractor</code>. The linked offer terms are compared locally.</td></tr>
+            <tr><th scope="row">Cloud narration</th><td>The exact approved summary and fixed voice configuration. The original question, transaction notes, and microphone audio stay on the device.</td><td><code>SpeechConsentView</code> and <code>GeminiSpeech</code>. Audio is generated for foreground playback.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="grid two routes">
+        <article class="card"><h3>Firebase and App Check</h3><p>The bundle configuration initializes Firebase before use. <code>TrueCostAppCheckFactory</code> selects the debug provider for Debug builds and Apple App Attest for Release builds. Cloud services use limited-use tokens.</p><p class="refs"><a href="../ios/TrueCost/Services/CloudConfig.swift">CloudConfig / TrueCostAppCheckFactory</a> · <a href="../ios/TrueCost.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved">Firebase package pin</a></p></article>
+        <article class="card"><h3>Local deletion</h3><p>Settings clears the three local record collections, resets the active scan, and removes pending commitment reminders. Preferences are stored separately from those records.</p><p class="refs"><a href="../ios/TrueCost/Services/HistoryStore.swift">LocalStore</a> · <a href="../ios/TrueCost/App/AppModel.swift">AppModel.deleteAllData()</a> · <a href="../ios/TrueCost/Services/PersonalInfoRedactor.swift">PersonalInfoRedactor</a></p></article>
+      </div>
+    </section>
+
+    <section class="chapter" id="verification" aria-labelledby="verification-title">
+      <header class="chapter-head">
+        <div><p class="eyebrow">Coverage and verification</p><h2 id="verification-title">Screens and test status</h2></div>
+        <p>All 19 entries in the mobile blueprint map to implemented screens or states. The current app also exposes Ask Meya, Reminders, and Spoken voice as separate surfaces.</p>
+      </header>
+      <div class="grid three screen-map">
+        <article class="card">
+          <h3>Shell and spending</h3>
+          <ul><li>Welcome</li><li>Meya Home</li><li>Add expense</li><li>Expense Activity</li><li>Insights</li><li>Settings</li></ul>
+        </article>
+        <article class="card">
+          <h3>TrueCost</h3>
+          <ul><li>TrueCost Home</li><li>Scan</li><li>Reading</li><li>Confirm details</li><li>Reveal</li><li>Needs your input</li><li>Evidence</li><li>No on-device AI</li></ul>
+        </article>
+        <article class="card">
+          <h3>Audit and commitments</h3>
+          <ul><li>Choose PDF</li><li>Cloud consent</li><li>Audit results</li><li>Subscriptions</li><li>Subscription detail</li></ul>
+        </article>
+      </div>
+      <div class="grid two routes">
+        <article class="lane"><p class="lane-label">Simulator · iPhone Duo · iOS 27.2</p><h3>80 tests passed</h3><p>The suite covers OCR parsing, terms and evidence, cloud error classification, money and scheduling, contract findings, spending summaries, narration content, and WAV decoding.</p><p>Simulator checks also covered offer review and reveal, expense entry and editing, Ask Meya, linking an audit to a subscription, the Gemini consent preview, voice selection, and fallback playback.</p><p class="refs"><a href="../ios/TrueCostTests/">TrueCostTests</a> · <a href="../ios/TrueCostTests/MeyaTests.swift">MeyaTests</a> · <a href="../ios/TrueCostTests/ReadAloudTests.swift">ReadAloudTests</a></p></article>
+        <article class="lane cloud"><p class="lane-label">Verification pending</p><h3>Live cloud and hardware</h3><p>Firebase App Check rejected the simulator’s debug token. The current build’s consent and fallback paths were exercised. Successful live Gemini offer, audit, and narration requests still need an App Check-accepted build. Camera capture, spoken dictation, and delivery of scheduled notifications remain unverified in the latest simulator pass.</p></article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>Meya iOS · implementation reference</span>
+      <a href="product_v2.html">Product blueprint ↗</a>
+      <a href="#top">Back to top ↑</a>
+    </div>
+  </footer>
+</body>
+</html>

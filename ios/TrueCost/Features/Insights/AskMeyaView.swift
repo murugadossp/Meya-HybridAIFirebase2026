@@ -6,6 +6,8 @@ struct AskMeyaView: View {
     @FocusState private var editing: Bool
     @State var input = ""
     @State private var submittedQuestion: String?
+    @State private var playback = ReadAloudPlayback()
+    @State private var isDictating = false
 
     var body: some View {
         ScrollView {
@@ -18,7 +20,8 @@ struct AskMeyaView: View {
                             .accessibilityLabel("Your spending question")
                             .lineLimit(2...4)
                             .focused($editing)
-                        MeyaSpeechButton(text: $input)
+                        MeyaSpeechButton(text: $input, onDictationChange: { isDictating = $0 })
+                            .disabled(playback.state != .idle)
                     }
                     Button("Ask Meya", systemImage: "arrow.up") { ask(input) }
                         .buttonStyle(.tcPrimary)
@@ -40,6 +43,7 @@ struct AskMeyaView: View {
                                 Text("From \(answer.entries.count) confirmed \(answer.entries.count == 1 ? "expense" : "expenses")")
                                     .font(.subheadline).foregroundStyle(MeyaDesign.muted)
                             }
+                            ReadAloudControls(text: answer.spokenSummary, isDictating: isDictating, playback: playback)
                         }
                         .meyaPanel()
                         ExpenseListView(entries: answer.entries)
@@ -70,6 +74,7 @@ struct AskMeyaView: View {
     }
 
     private func ask(_ question: String) {
+        playback.stop()
         editing = false
         input = question
         submittedQuestion = question
