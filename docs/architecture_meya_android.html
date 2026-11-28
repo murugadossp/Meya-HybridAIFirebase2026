@@ -751,14 +751,14 @@
       </div>
     </section>
 
-    <!-- SLIDE 2: FIREBASE AI LOGIC 4 PILLARS -->
+    <!-- SLIDE 2: FIREBASE AI LOGIC 4 PILLARS OVERVIEW (AIRY EXECUTIVE SUMMARY) -->
     <section class="slide" id="firebase-ai" aria-labelledby="firebase-ai-title" hidden>
       <div class="canvas stack-canvas">
         <header class="masthead">
           <div>
-            <p class="eyebrow">Firebase AI Logic stack</p>
+            <p class="eyebrow">Firebase AI Logic stack · Overview</p>
             <h1 id="firebase-ai-title">4 Pillars of Meya AI</h1>
-            <p class="summary">Hybrid on-device/cloud inference, replay-protected App Check, streaming Gemini TTS, and bidirectional Live API.</p>
+            <p class="summary">Four modular Firebase AI Logic pillars — each detailed on the following slides.</p>
           </div>
           <p class="stack">Firebase BoM 35.2.0 / Agent Platform</p>
         </header>
@@ -766,71 +766,221 @@
         <div class="pillars-grid">
           <section class="pillar-card stack-offline" aria-labelledby="pillar-1-title">
             <div>
-              <p class="lane">Pillar 01 · Hybrid Inference</p>
-              <h2 id="pillar-1-title">On-Device Nano → Consent → Cloud Gemini</h2>
-              <ul class="pillar-list">
-                <li><strong>On-Device First:</strong> <code>InferenceMode.ONLY_ON_DEVICE</code> runs Gemini Nano via AICore (<code>firebase-ai-ondevice:16.0.0-beta08</code>) for Private, Smart first-try, and NL expense drafts.</li>
-                <li><strong>Masked Consent Gate:</strong> <code>PersonalInfoRedactor</code> masks PII locally before <code>InferenceMode.ONLY_IN_CLOUD</code> on <code>GenerativeBackend.agentPlatform()</code>.</li>
-                <li><strong>Model Fallback Chain:</strong> <code>gemini-4-hydrogen</code> → <code>gemini-3.8-flash</code> → <code>gemini-3.5-flash-lite</code> (500/503 retry, 404 skip); badge driven from <code>response.inferenceSource</code>.</li>
-              </ul>
+              <p class="lane">Pillar 01 · Slide 3</p>
+              <h2 id="pillar-1-title">Hybrid Inference</h2>
+              <p class="stack-route-note">Runs on-device Gemini Nano first, escalating to Cloud Gemini only with user consent.</p>
+              <div class="chip-row">
+                <span class="chip accent">ONLY_ON_DEVICE</span>
+                <span class="chip">Gemini Nano (AICore)</span>
+                <span class="chip">Gemini 4 / 3.8 Fallback</span>
+              </div>
             </div>
+            <p class="stack-constraint"><a href="#pillar-hybrid">Explore Pillar 01 →</a></p>
           </section>
 
           <section class="pillar-card stack-cloud" aria-labelledby="pillar-2-title">
             <div>
-              <p class="lane">Pillar 02 · Security &amp; App Check</p>
-              <h2 id="pillar-2-title">Play Integrity &amp; Replay Protection</h2>
-              <ul class="pillar-list">
-                <li><strong>Attestation:</strong> <code>PlayIntegrityAppCheckProviderFactory</code> in release builds; <code>DebugAppCheckProviderFactory</code> in debug with git-ignored <code>APP_CHECK_DEBUG_TOKEN</code>.</li>
-                <li><strong>Single-Use Tokens:</strong> <code>useLimitedUseAppCheckTokens = true</code> protects every Cloud extraction, Deep Audit, TTS, and Live API request against token replay.</li>
-                <li><strong>Strict Privacy Boundary:</strong> Never uploads raw bitmaps; Private scans and Cloud-AI-off toggle enforce zero network egress.</li>
-              </ul>
+              <p class="lane">Pillar 02 · Slide 4</p>
+              <h2 id="pillar-2-title">Security &amp; App Check</h2>
+              <p class="stack-route-note">Replay-protected attestation, prompt-injection defense, and pre-cloud PII redaction.</p>
+              <div class="chip-row">
+                <span class="chip accent">Play Integrity</span>
+                <span class="chip">Limited-Use Tokens</span>
+                <span class="chip">Zero Raw Bitmaps</span>
+              </div>
             </div>
+            <p class="stack-constraint"><a href="#pillar-security">Explore Pillar 02 →</a></p>
           </section>
 
           <section class="pillar-card stack-cloud" aria-labelledby="pillar-3-title">
             <div>
-              <p class="lane">Pillar 03 · Streaming Gemini TTS ("Meya Voice")</p>
-              <h2 id="pillar-3-title">5 Voices × 5 Indian Languages via AudioTrack</h2>
-              <ul class="pillar-list">
-                <li><strong>Low-Latency PCM:</strong> <code>gemini-3.8-flash-tts</code> → <code>gemini-3.1-flash-tts-preview</code> streams 24 kHz mono 16-bit PCM directly into Android <code>AudioTrack</code>.</li>
-                <li><strong>Localized Companion:</strong> 5 voices (<code>Aoede</code>, <code>Puck</code>, <code>Kore</code>, <code>Fenrir</code>, <code>Charon</code>) across 5 Indian languages (<code>en-IN</code>, <code>ta-IN</code>, <code>te-IN</code>, <code>hi-IN</code>, <code>kn-IN</code>) + native offline templates.</li>
-                <li><strong>Standing Consent:</strong> One-time <em>Allow Cloud Voice</em> toggle in Settings; Private scans always remain strictly on-device with verified offline Android TTS.</li>
-              </ul>
+              <p class="lane">Pillar 03 · Slide 5</p>
+              <h2 id="pillar-3-title">Streaming Gemini TTS</h2>
+              <p class="stack-route-note">Low-latency 24 kHz PCM spoken summaries across 5 voices and 5 Indian languages.</p>
+              <div class="chip-row">
+                <span class="chip accent">gemini-3.8-flash-tts</span>
+                <span class="chip">EN · தமிழ் · తెలుగు · हिन्दी · ಕನ್ನಡ</span>
+                <span class="chip">AudioTrack</span>
+              </div>
             </div>
+            <p class="stack-constraint"><a href="#meya-voice">Explore Pillar 03 →</a></p>
           </section>
 
           <section class="pillar-card stack-offline" aria-labelledby="pillar-4-title">
             <div>
-              <p class="lane">Pillar 04 · Talk to Meya (Live)</p>
-              <h2 id="pillar-4-title">Bidirectional Live API + 7 Kotlin Tools</h2>
-              <ul class="pillar-list">
-                <li><strong>Real-Time Audio Loop:</strong> <code>MeyaLiveVoiceAgent</code> streams 16 kHz mic ↔ 24 kHz speaker over Firebase AI Logic <code>liveModel</code> with live transcripts &amp; 3-min auto-timeout.</li>
-                <li><strong>Deterministic Grounding:</strong> 7 Kotlin Function Calling tools (<code>⚡ Kotlin tool</code> badge) compute every rupee, renewal, and save locally — AI never guesses math.</li>
-                <li><strong>Private Exclusion:</strong> Private-mode scans are excluded from Live session context so sensitive local offers never reach the cloud.</li>
-              </ul>
+              <p class="lane">Pillar 04 · Slide 6</p>
+              <h2 id="pillar-4-title">Talk to Meya (Live)</h2>
+              <p class="stack-route-note">Bidirectional voice conversation backed by 7 deterministic Kotlin Function Calling tools.</p>
+              <div class="chip-row">
+                <span class="chip accent">Gemini Live API</span>
+                <span class="chip">7 Kotlin Tools</span>
+                <span class="chip">3-Min Auto-Stop</span>
+              </div>
             </div>
+            <p class="stack-constraint"><a href="#live-agent">Explore Pillar 04 →</a></p>
           </section>
         </div>
 
         <footer class="footer stack-facts">
           <section>
             <h2>Consent Granularity</h2>
-            <p>Cloud scans &amp; PDF audits always pause at the masked-text consent sheet; Cloud Voice uses a dedicated one-time toggle in Settings.</p>
+            <p>Cloud scans &amp; PDF audits pause at masked-text consent; Cloud Voice uses a one-time toggle in Settings.</p>
           </section>
           <section>
             <h2>Graceful Local Demo Mode</h2>
-            <p>Conditional Google Services plugin lets all 19 screens compile, pass 30+ unit tests, and run offline before <code>google-services.json</code> is added.</p>
+            <p>Builds and runs all 19 screens + 33 unit tests offline even before <code>google-services.json</code> is added.</p>
           </section>
           <section>
-            <h2>Shared Prompt &amp; Math Parity</h2>
-            <p>Reuses <code>shared/extraction-prompt.txt</code>, integer-paise half-away-from-zero rounding, and deterministic quote verification across Android, iOS &amp; Web.</p>
+            <h2>Cross-Platform Parity</h2>
+            <p>Shared extraction prompt, integer-paise math, and verbatim evidence verification across Android, iOS &amp; Web.</p>
           </section>
         </footer>
       </div>
     </section>
 
-    <!-- SLIDE 3: MEYA VOICE (STREAMING GEMINI TTS) -->
+    <!-- SLIDE 3: PILLAR 01 · HYBRID INFERENCE -->
+    <section class="slide" id="pillar-hybrid" aria-labelledby="pillar-hybrid-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Pillar 01 · HybridOfferExtractor</p>
+            <h1 id="pillar-hybrid-title">Hybrid Inference Pipeline</h1>
+            <p class="summary">On-device Gemini Nano by default, escalating through masked consent to Agent Platform Cloud Gemini.</p>
+          </div>
+          <p class="stack">firebase-ai-ondevice:16.0.0-beta08 · Agent Platform</p>
+        </header>
+
+        <div class="stack-routes">
+          <section class="stack-route stack-offline" aria-labelledby="hybrid-ondevice-title">
+            <div>
+              <p class="lane">On-Device Path · Zero Egress</p>
+              <h2 id="hybrid-ondevice-title">Gemini Nano via Android AICore</h2>
+              <ol class="stack-steps">
+                <li>
+                  <h3>1 · Local Intake &amp; Injection Scrub</h3>
+                  <p>ML Kit OCR + PDFBox extract text locally; <code>PromptInjectionFilter</code> removes adversarial directives.</p>
+                </li>
+                <li>
+                  <h3>2 · Strictly On-Device Inference</h3>
+                  <p><code>InferenceMode.ONLY_ON_DEVICE</code> executes structured JSON extraction on Gemini Nano for Private scans, Smart first-try, and natural-language expense drafts.</p>
+                </li>
+                <li>
+                  <h3>3 · Honest Availability Fallback</h3>
+                  <p>If AICore / Nano is unavailable, Private mode routes to Screen 10 (never leaks to cloud); Smart mode offers the Cloud Consent sheet.</p>
+                </li>
+              </ol>
+            </div>
+            <p class="stack-constraint"><strong>Badge source:</strong> <code>● On-device</code> driven strictly from <code>response.inferenceSource</code>.</p>
+          </section>
+
+          <section class="stack-route stack-cloud" aria-labelledby="hybrid-cloud-title">
+            <div>
+              <p class="lane">Cloud Path · User-Approved Only</p>
+              <h2 id="hybrid-cloud-title">Agent Platform Model Fallback Chain</h2>
+              <ol class="stack-steps">
+                <li>
+                  <h3>1 · Explicit Masked Consent Gate</h3>
+                  <p>Smart fallback, Cloud scans, and multi-page PDF Deep Audits pause at Screen 12 (<code>CloudConsentScreen</code>) with editable redacted text.</p>
+                </li>
+                <li>
+                  <h3>2 · Resilient Model Cascade</h3>
+                  <p><code>InferenceMode.ONLY_IN_CLOUD</code> tries <code>gemini-4-hydrogen</code> → <code>gemini-3.8-flash</code> → <code>gemini-3.5-flash-lite</code> on <code>GenerativeBackend.agentPlatform()</code>.</p>
+                </li>
+                <li>
+                  <h3>3 · Smart Retry &amp; Page Chunking</h3>
+                  <p>Retries transient <code>500/503</code> demand spikes, skips unavailable <code>404</code> models, and merges multi-page contract chunks with conflict tracking.</p>
+                </li>
+              </ol>
+            </div>
+            <p class="stack-constraint"><strong>Honesty guarantee:</strong> Missing or unverified fields stay <code>null</code> (“Needs your input”).</p>
+          </section>
+        </div>
+
+        <footer class="footer">
+          <section>
+            <h2>Why Hybrid Matters</h2>
+            <p>Sensitive everyday offers stay fast and free on-device ($0), while 4+ page contracts get full cloud reasoning only when the user taps <strong>Allow and send</strong>.</p>
+          </section>
+          <section>
+            <h2>Deterministic Post-Processing</h2>
+            <p>Both Nano and Cloud outputs pass through <code>TermsSanitizer</code> + integer-paise <code>Finance.kt</code> before any rupee total renders.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: PILLAR 02 · SECURITY, PRIVACY & APP CHECK -->
+    <section class="slide" id="pillar-security" aria-labelledby="pillar-security-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Pillar 02 · CloudConfig &amp; Privacy Guards</p>
+            <h1 id="pillar-security-title">Security, Privacy &amp; App Check</h1>
+            <p class="summary">Defense-in-depth from on-device PII redaction to replay-protected Firebase App Check attestation.</p>
+          </div>
+          <p class="stack">Play Integrity · Limited-Use Tokens · Zero Raw Bitmaps</p>
+        </header>
+
+        <div class="stack-routes">
+          <section class="stack-route stack-cloud" aria-labelledby="sec-appcheck-title">
+            <div>
+              <p class="lane">Backend Attestation</p>
+              <h2 id="sec-appcheck-title">Firebase App Check + Replay Protection</h2>
+              <ol class="stack-steps">
+                <li>
+                  <h3>1 · Release &amp; Debug Providers</h3>
+                  <p><code>PlayIntegrityAppCheckProviderFactory</code> attests release APKs; <code>DebugAppCheckProviderFactory</code> authenticates emulators via git-ignored <code>APP_CHECK_DEBUG_TOKEN</code>.</p>
+                </li>
+                <li>
+                  <h3>2 · Single-Use Limited Tokens</h3>
+                  <p><code>useLimitedUseAppCheckTokens = true</code> is enabled across Cloud extraction, Deep Audit, Streaming TTS, and Gemini Live to block token replay attacks.</p>
+                </li>
+                <li>
+                  <h3>3 · Zero Secrets in Git</h3>
+                  <p><code>google-services.json</code> and <code>local.properties</code> are git-ignored; conditional Google Services plugin keeps builds green without keys.</p>
+                </li>
+              </ol>
+            </div>
+            <p class="stack-constraint"><strong>Verified live:</strong> Registered emulator debug token authenticated <code>☁ Cloud</code> audits &amp; TTS.</p>
+          </section>
+
+          <section class="stack-route stack-offline" aria-labelledby="sec-privacy-title">
+            <div>
+              <p class="lane">On-Device Privacy Boundary</p>
+              <h2 id="sec-privacy-title">Redaction, Injection Filter &amp; Isolation</h2>
+              <ol class="stack-steps">
+                <li>
+                  <h3>1 · Pre-Cloud PII Redaction</h3>
+                  <p><code>PersonalInfoRedactor</code> strips names, phones, emails, PAN, Aadhaar, and account numbers with visual strikethroughs before any cloud send.</p>
+                </li>
+                <li>
+                  <h3>2 · Prompt-Injection Defense</h3>
+                  <p><code>PromptInjectionFilter</code> removes untrusted instructions embedded in ads or PDFs before either Nano or Cloud models process text.</p>
+                </li>
+                <li>
+                  <h3>3 · Strict Private Mode &amp; Zero Bitmaps</h3>
+                  <p>Raw camera/gallery bitmaps are never uploaded (OCR runs locally). <code>ScanMode.PRIVATE</code> scans are blocked from Cloud AI, Cloud TTS, and Live API tools.</p>
+                </li>
+              </ol>
+            </div>
+            <p class="stack-constraint"><strong>Local storage:</strong> <code>android:allowBackup="false"</code> + atomic DataStore Preferences.</p>
+          </section>
+        </div>
+
+        <footer class="footer">
+          <section>
+            <h2>User Controls Every Cloud Byte</h2>
+            <p>Users can inspect and edit the exact redacted text before tapping <strong>Allow and send</strong>, or disable Cloud AI globally in Settings.</p>
+          </section>
+          <section>
+            <h2>Transparent Attribution</h2>
+            <p>Every screen displays an honest source badge (<code>● On-device</code>, <code>☁ Cloud</code>, or <code>● Local demo</code>) — never misleading labels.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: PILLAR 03 · MEYA VOICE (STREAMING GEMINI TTS) -->
     <section class="slide" id="meya-voice" aria-labelledby="meya-voice-title" hidden>
       <div class="canvas stack-canvas">
         <header class="masthead">
@@ -1172,11 +1322,13 @@
 
     <nav class="controls" aria-label="Slide navigation">
       <a href="#android" aria-current="page">1 · Data Flow</a>
-      <a href="#firebase-ai">2 · 4 AI Pillars</a>
-      <a href="#meya-voice">3 · Meya Voice</a>
-      <a href="#live-agent">4 · Live &amp; Tools</a>
-      <a href="#screens">5 · 19 Screens</a>
-      <a href="#trust-core">6 · Trust Core</a>
+      <a href="#firebase-ai">2 · 4 Pillars</a>
+      <a href="#pillar-hybrid">3 · Hybrid AI</a>
+      <a href="#pillar-security">4 · App Check</a>
+      <a href="#meya-voice">5 · Meya Voice</a>
+      <a href="#live-agent">6 · Live &amp; Tools</a>
+      <a href="#screens">7 · 19 Screens</a>
+      <a href="#trust-core">8 · Trust Core</a>
       <button type="button" id="fullscreen">Full screen</button>
       <button type="button" id="print">Print slides</button>
     </nav>
