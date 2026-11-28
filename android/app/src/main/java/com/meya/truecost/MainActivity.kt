@@ -18,6 +18,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -70,6 +72,9 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MeyaApp(vm: MeyaViewModel = viewModel()) {
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        vm.stopLiveVoice()
+    }
     val persistedState by vm.persisted.collectAsStateWithLifecycle()
     val persisted = persistedState
     if (persisted == null) {

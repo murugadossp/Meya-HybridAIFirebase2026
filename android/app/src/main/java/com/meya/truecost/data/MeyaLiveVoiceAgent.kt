@@ -42,11 +42,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -59,9 +61,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToLong
 
 enum class LiveVoiceStatus {
@@ -131,6 +133,8 @@ class MeyaLiveVoiceAgent(
     private var activeSession: LiveSession? = null
     private var sessionJob: Job? = null
     private var timeoutJob: Job? = null
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val sessionToken = AtomicLong(0L)
 
     fun hasMicPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -175,6 +179,7 @@ class MeyaLiveVoiceAgent(
             return
         }
 
+        val token = sessionToken.incrementAndGet()
         _state.value = LiveVoiceState(
             status = LiveVoiceStatus.CONNECTING,
             voiceName = voice.voiceName,
@@ -212,8 +217,11 @@ class MeyaLiveVoiceAgent(
                 )
             }
 
+            var connectedSession: LiveSession? = null
+            var connectedModel: String? = null
             var lastError: Throwable? = null
             for (modelName in liveModels) {
+                if (!coroutineContext.isActive || sessionToken.get() != token) return@launch
                 try {
                     val liveModel = ai.liveModel(
                         modelName = modelName,
@@ -222,33 +230,68 @@ class MeyaLiveVoiceAgent(
                         systemInstruction = systemPrompt
                     )
                     val session = liveModel.connect()
-                    activeSession = session
+                    if (!coroutineContext.isActive || sessionToken.get() != token) {
+                        runCatching { session.close() }
+                        return@launch
+                    }
+                    connectedSession = session
+                    connectedModel = modelName
+                    break
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    Log.w(TAG, "Gemini Live connect ($modelName) failed: ${e.message}")
+                }
+            }
+
+            val session = connectedSession
+            val modelName = connectedModel
+            if (session == null || modelName == null) {
+                if (sessionToken.get() == token) {
                     _state.update {
                         it.copy(
-                            status = LiveVoiceStatus.ACTIVE,
-                            activeModel = modelName,
-                            errorMessage = null
+                            status = LiveVoiceStatus.ERROR,
+                            errorMessage = lastError?.message ?: "Could not connect to Gemini Live right now."
                         )
                     }
-                    Log.i(TAG, "Connected Gemini Live session on $modelName (${voice.voiceName} · ${language.bcp47})")
+                }
+                return@launch
+            }
 
-                    // Auto-stop after 3 minutes so live audio context billing never runs unattended.
-                    timeoutJob?.cancel()
-                    timeoutJob = scope.launch {
-                        delay(MAX_SESSION_MS)
-                        stop()
-                    }
+            activeSession = session
+            _state.update {
+                it.copy(
+                    status = LiveVoiceStatus.ACTIVE,
+                    activeModel = modelName,
+                    errorMessage = null
+                )
+            }
+            Log.i(TAG, "Connected Gemini Live session on $modelName (${voice.voiceName} · ${language.bcp47})")
 
-                    session.startAudioConversation(
-                        functionCallHandler = { call ->
-                            handleToolCall(
-                                call = call,
-                                data = dataProvider(),
-                                onSaveLiveCommitment = onSaveLiveCommitment,
-                                onSaveLiveExpense = onSaveLiveExpense
-                            )
-                        },
-                        transcriptHandler = { userTx, modelTx ->
+            // Auto-stop after 3 minutes so live audio context billing never runs unattended.
+            timeoutJob?.cancel()
+            timeoutJob = scope.launch {
+                delay(MAX_SESSION_MS)
+                if (sessionToken.get() == token) {
+                    stop()
+                }
+            }
+
+            var endedWithError: Throwable? = null
+            try {
+                session.startAudioConversation(
+                    functionCallHandler = { call ->
+                        handleToolCall(
+                            call = call,
+                            token = token,
+                            data = dataProvider(),
+                            onSaveLiveCommitment = onSaveLiveCommitment,
+                            onSaveLiveExpense = onSaveLiveExpense
+                        )
+                    },
+                    transcriptHandler = { userTx, modelTx ->
+                        if (sessionToken.get() == token) {
                             val uText = userTx?.text?.trim().orEmpty()
                             val mText = modelTx?.text?.trim().orEmpty()
                             if (uText.isNotEmpty() || mText.isNotEmpty()) {
@@ -260,28 +303,41 @@ class MeyaLiveVoiceAgent(
                                 }
                             }
                         }
-                    )
-                    return@launch
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    lastError = e
-                    Log.w(TAG, "Gemini Live ($modelName) failed: ${e.message}")
-                    runCatching { activeSession?.close() }
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                endedWithError = e
+                Log.w(TAG, "Gemini Live ($modelName) session ended with error: ${e.message}")
+            } finally {
+                timeoutJob?.cancel()
+                timeoutJob = null
+                if (activeSession === session) {
                     activeSession = null
                 }
-            }
-
-            _state.update {
-                it.copy(
-                    status = LiveVoiceStatus.ERROR,
-                    errorMessage = lastError?.message ?: "Could not connect to Gemini Live right now."
-                )
+                cleanupScope.launch {
+                    runCatching { session.stopAudioConversation() }
+                    runCatching { session.close() }
+                }
+                if (sessionToken.get() == token) {
+                    if (endedWithError != null) {
+                        _state.update {
+                            it.copy(
+                                status = LiveVoiceStatus.ERROR,
+                                errorMessage = endedWithError.message ?: "Live voice session ended unexpectedly."
+                            )
+                        }
+                    } else {
+                        _state.update { it.copy(status = LiveVoiceStatus.IDLE) }
+                    }
+                }
             }
         }
     }
 
     fun stop() {
+        sessionToken.incrementAndGet()
         timeoutJob?.cancel()
         timeoutJob = null
         val sess = activeSession
@@ -289,21 +345,47 @@ class MeyaLiveVoiceAgent(
         sessionJob?.cancel()
         sessionJob = null
         if (sess != null) {
-            scope.launch(Dispatchers.IO) {
+            cleanupScope.launch {
                 runCatching { sess.stopAudioConversation() }
                 runCatching { sess.close() }
             }
         }
-        _state.update { it.copy(status = LiveVoiceStatus.IDLE) }
+        _state.update {
+            it.copy(
+                status = LiveVoiceStatus.IDLE,
+                activeModel = null,
+                userTranscript = "",
+                meyaTranscript = "",
+                lastToolUsed = null,
+                pendingLiveOffer = null,
+                errorMessage = null
+            )
+        }
     }
 
     fun dismissError() {
         _state.update { it.copy(status = LiveVoiceStatus.IDLE, errorMessage = null) }
     }
 
-    fun markPendingOfferSaved() {
-        _state.update { cur ->
-            cur.copy(pendingLiveOffer = cur.pendingLiveOffer?.copy(saved = true))
+    fun claimPendingOfferForSave(
+        nameOverride: String? = null,
+        categoryOverride: String? = null,
+        startDateOverride: String? = null
+    ): PendingLiveOffer? {
+        while (true) {
+            val current = _state.value
+            val pending = current.pendingLiveOffer ?: return null
+            if (pending.saved) return null
+            if (Finance.commitmentCost(pending.terms).total == null) return null
+            val claimed = pending.copy(
+                offerName = nameOverride?.takeIf { it.isNotBlank() } ?: pending.offerName,
+                category = categoryOverride?.takeIf { it.isNotBlank() } ?: pending.category,
+                startDateIso = startDateOverride?.takeIf { it.isNotBlank() } ?: pending.startDateIso,
+                saved = true
+            )
+            if (_state.compareAndSet(current, current.copy(pendingLiveOffer = claimed))) {
+                return claimed
+            }
         }
     }
 
@@ -370,28 +452,39 @@ class MeyaLiveVoiceAgent(
 
     private fun handleToolCall(
         call: FunctionCallPart,
+        token: Long,
         data: PersistedAppData,
         onSaveLiveCommitment: (name: String, startDate: LocalDate, category: String, pending: PendingLiveOffer) -> Unit,
         onSaveLiveExpense: (amountPaise: Long, category: ExpenseCategory, note: String) -> Unit
     ): FunctionResponsePart {
         Log.i(TAG, "Executing Kotlin tool: ${call.name}(${call.args})")
-        _state.update { it.copy(lastToolUsed = call.name) }
+        if (sessionToken.get() == token) {
+            _state.update { it.copy(lastToolUsed = call.name) }
+        }
 
-        val responseJson: JsonObject = when (call.name) {
-            "get_spending_summary" -> buildSpendingJson(call, data.expenses)
-            "get_active_subscriptions" -> buildSubscriptionsJson(data.commitments)
-            "get_recent_offer_scans" -> buildScansJson(data.scans)
-            "calculate_offer_cost" -> buildCalculatedOfferJson(call)
-            "analyze_spoken_offer" -> buildAnalyzeSpokenOfferJson(call)
-            "confirm_save_subscription" -> buildConfirmSaveSubscriptionJson(call, onSaveLiveCommitment)
-            "log_spoken_expense" -> buildLogSpokenExpenseJson(call, onSaveLiveExpense)
-            else -> buildJsonObject { put("error", "Unknown tool: ${call.name}") }
+        val responseJson: JsonObject = runCatching {
+            when (call.name) {
+                "get_spending_summary" -> buildSpendingJson(call, data.expenses)
+                "get_active_subscriptions" -> buildSubscriptionsJson(data.commitments)
+                "get_recent_offer_scans" -> buildScansJson(data.scans)
+                "calculate_offer_cost" -> buildCalculatedOfferJson(call)
+                "analyze_spoken_offer" -> buildAnalyzeSpokenOfferJson(call, token)
+                "confirm_save_subscription" -> buildConfirmSaveSubscriptionJson(call, token, onSaveLiveCommitment)
+                "log_spoken_expense" -> buildLogSpokenExpenseJson(call, onSaveLiveExpense)
+                else -> buildJsonObject { put("error", "Unknown tool: ${call.name}") }
+            }
+        }.getOrElse { err ->
+            if (err is CancellationException) throw err
+            Log.w(TAG, "Tool ${call.name} failed: ${err.message}", err)
+            buildJsonObject {
+                put("error", err.message ?: "Tool execution failed.")
+            }
         }
         return FunctionResponsePart(name = call.name, response = responseJson, id = call.id)
     }
 
     private fun buildSpendingJson(call: FunctionCallPart, expenses: List<Expense>): JsonObject {
-        val q = call.args["query"]?.jsonPrimitive?.contentOrNull?.ifBlank { "total" } ?: "total"
+        val q = (call.args["query"] as? JsonPrimitive)?.contentOrNull?.ifBlank { "total" } ?: "total"
         val answer = ExpenseAnalytics.answerQuery(q, expenses)
         val weekPaise = ExpenseAnalytics.thisWeekTotalPaise(expenses)
         return buildJsonObject {
@@ -441,7 +534,7 @@ class MeyaLiveVoiceAgent(
                     buildJsonObject {
                         put("name", s.name)
                         put("real_cost_inr", cost.total?.let { Finance.formatINR(it) } ?: "Needs user input")
-                        put("tax_unknown", cost.taxUnknown)
+                        put("tax_unknown", cost.taxUnknown || s.terms.taxExcludedPercent == null)
                         s.terms.cancellationFee?.let { put("cancellation_fee_inr", Finance.plain(it)) }
                         put("auto_renews", s.terms.autoRenews?.toString() ?: "not stated")
                     }
@@ -456,10 +549,10 @@ class MeyaLiveVoiceAgent(
     }
 
     private fun buildCalculatedOfferJson(call: FunctionCallPart): JsonObject {
-        val price = call.args["price_rupees"]?.jsonPrimitive?.doubleOrNull
-        val months = call.args["months"]?.jsonPrimitive?.intOrNull
-        val tax = call.args["tax_percent"]?.jsonPrimitive?.doubleOrNull
-        val fee = call.args["cancellation_fee"]?.jsonPrimitive?.doubleOrNull
+        val price = (call.args["price_rupees"] as? JsonPrimitive)?.doubleOrNull
+        val months = (call.args["months"] as? JsonPrimitive)?.intOrNull
+        val tax = (call.args["tax_percent"] as? JsonPrimitive)?.doubleOrNull
+        val fee = (call.args["cancellation_fee"] as? JsonPrimitive)?.doubleOrNull
         if (price == null || months == null || !price.isFinite() || price <= 0.0 || months <= 0) {
             return buildJsonObject { put("error", "Need positive price_rupees and months.") }
         }
@@ -474,17 +567,17 @@ class MeyaLiveVoiceAgent(
         val cost = Finance.commitmentCost(terms)
         return buildJsonObject {
             put("real_cost_inr", cost.total?.let { Finance.formatINR(it) } ?: "unknown")
-            put("tax_unknown", cost.taxUnknown)
+            put("tax_unknown", cost.taxUnknown || terms.taxExcludedPercent == null)
             put("breakdown", Finance.breakdownText(terms, cost))
             if (cost.tax > 0L) put("tax_inr", Finance.formatINR(cost.tax))
             Finance.earlyCancelCost(terms, months)?.let { put("early_cancel_total_inr", Finance.formatINR(it)) }
         }
     }
 
-    private fun buildAnalyzeSpokenOfferJson(call: FunctionCallPart): JsonObject {
-        val offerName = call.args["offer_name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+    private fun buildAnalyzeSpokenOfferJson(call: FunctionCallPart, token: Long): JsonObject {
+        val offerName = (call.args["offer_name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
             .ifBlank { "Spoken offer" }
-        val offerText = call.args["offer_text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val offerText = (call.args["offer_text"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         if (offerText.isBlank()) {
             return buildJsonObject { put("error", "Need offer_text describing the offer price and terms.") }
         }
@@ -501,6 +594,8 @@ class MeyaLiveVoiceAgent(
                         cloudApproved = false,
                         allowCloudSetting = false
                     )
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
                 }.getOrNull()
             }
         }
@@ -514,14 +609,16 @@ class MeyaLiveVoiceAgent(
             cost = cost,
             saved = false
         )
-        _state.update { it.copy(pendingLiveOffer = pending) }
+        if (sessionToken.get() == token) {
+            _state.update { it.copy(pendingLiveOffer = pending) }
+        }
 
         val breakdown = Finance.breakdownText(terms, cost)
         return buildJsonObject {
             put("offer_name", offerName)
             put("real_cost_inr", cost.total?.let { Finance.formatINR(it) } ?: "Needs user input")
             put("breakdown", breakdown)
-            put("tax_unknown", cost.taxUnknown)
+            put("tax_unknown", cost.taxUnknown || terms.taxExcludedPercent == null)
             put(
                 "cancellation_fee_inr",
                 cost.conditionalFee?.let { Finance.formatINR(it, alwaysShowPaise = false) }
@@ -539,8 +636,17 @@ class MeyaLiveVoiceAgent(
         }
     }
 
+    private fun parseValidStartDate(raw: String?): LocalDate? {
+        val parsed = raw?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: return null
+        val today = LocalDate.now()
+        return parsed.takeIf { !it.isBefore(today.minusYears(5)) && !it.isAfter(today.plusYears(5)) }
+    }
+
     private fun buildConfirmSaveSubscriptionJson(
         call: FunctionCallPart,
+        token: Long,
         onSaveLiveCommitment: (name: String, startDate: LocalDate, category: String, pending: PendingLiveOffer) -> Unit
     ): JsonObject {
         val pending = _state.value.pendingLiveOffer
@@ -549,28 +655,29 @@ class MeyaLiveVoiceAgent(
                 put("message", "No analyzed offer is pending. Call analyze_spoken_offer first.")
             }
 
-        val nameArg = call.args["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        val categoryArg = call.args["category"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        val startDateRaw = call.args["start_date_iso"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        val userConfirmed = call.args["user_confirmed"]?.jsonPrimitive?.booleanOrNull ?: false
+        val nameArg = (call.args["name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        val categoryArg = (call.args["category"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        val startDateRaw = (call.args["start_date_iso"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        val userConfirmed = (call.args["user_confirmed"] as? JsonPrimitive)?.booleanOrNull ?: false
 
         val effectiveName = nameArg.ifBlank { pending.offerName }
         val effectiveCategory = categoryArg.ifBlank { pending.category }
-        val startDate = startDateRaw.takeIf { it.isNotBlank() }
-            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            ?: pending.startDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val startDate = parseValidStartDate(startDateRaw)
+            ?: parseValidStartDate(pending.startDateIso)
             ?: LocalDate.now()
 
         val cost = Finance.commitmentCost(pending.terms)
         if (!userConfirmed) {
-            _state.update { cur ->
-                cur.copy(
-                    pendingLiveOffer = cur.pendingLiveOffer?.copy(
-                        offerName = effectiveName,
-                        category = effectiveCategory,
-                        startDateIso = startDate.toString()
+            if (sessionToken.get() == token) {
+                _state.update { cur ->
+                    cur.copy(
+                        pendingLiveOffer = cur.pendingLiveOffer?.copy(
+                            offerName = effectiveName,
+                            category = effectiveCategory,
+                            startDateIso = startDate.toString()
+                        )
                     )
-                )
+                }
             }
             return buildJsonObject {
                 put("status", "awaiting_confirmation")
@@ -602,21 +709,36 @@ class MeyaLiveVoiceAgent(
             }
         }
 
-        val updatedPending = pending.copy(
-            offerName = effectiveName,
-            category = effectiveCategory,
-            startDateIso = startDate.toString(),
-            saved = true
+        val claimed = claimPendingOfferForSave(
+            nameOverride = effectiveName,
+            categoryOverride = effectiveCategory,
+            startDateOverride = startDate.toString()
         )
-        _state.update { it.copy(pendingLiveOffer = updatedPending) }
-        onSaveLiveCommitment(effectiveName, startDate, effectiveCategory, updatedPending)
+        if (claimed == null) {
+            return if (_state.value.pendingLiveOffer?.saved == true) {
+                buildJsonObject {
+                    put("status", "saved")
+                    put("name", effectiveName)
+                    put("start_date", startDate.toString())
+                    put("note", "Already saved to Subscriptions.")
+                }
+            } else {
+                buildJsonObject {
+                    put("status", "error")
+                    put("message", "No savable pending offer found.")
+                }
+            }
+        }
+
+        val claimedTotal = Finance.commitmentCost(claimed.terms).total ?: cost.total
+        onSaveLiveCommitment(claimed.offerName, startDate, claimed.category, claimed)
 
         return buildJsonObject {
             put("status", "saved")
-            put("name", effectiveName)
-            put("category", effectiveCategory)
+            put("name", claimed.offerName)
+            put("category", claimed.category)
             put("start_date", startDate.toString())
-            put("real_cost_inr", Finance.formatINR(cost.total))
+            put("real_cost_inr", Finance.formatINR(claimedTotal))
         }
     }
 
@@ -624,10 +746,10 @@ class MeyaLiveVoiceAgent(
         call: FunctionCallPart,
         onSaveLiveExpense: (amountPaise: Long, category: ExpenseCategory, note: String) -> Unit
     ): JsonObject {
-        val amountRupees = call.args["amount_rupees"]?.jsonPrimitive?.doubleOrNull
-        val categoryRaw = call.args["category"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        val noteRaw = call.args["note"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        val userConfirmed = call.args["user_confirmed"]?.jsonPrimitive?.booleanOrNull ?: false
+        val amountRupees = (call.args["amount_rupees"] as? JsonPrimitive)?.doubleOrNull
+        val categoryRaw = (call.args["category"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        val noteRaw = (call.args["note"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        val userConfirmed = (call.args["user_confirmed"] as? JsonPrimitive)?.booleanOrNull ?: false
 
         if (amountRupees == null || !amountRupees.isFinite() || amountRupees <= 0.0 || amountRupees > 1_000_000_000.0) {
             return buildJsonObject {
@@ -637,6 +759,12 @@ class MeyaLiveVoiceAgent(
         }
 
         val amountPaise = Finance.roundHalfUp(amountRupees * 100.0).roundToLong()
+        if (amountPaise <= 0L) {
+            return buildJsonObject {
+                put("status", "error")
+                put("message", "Expense amount must be at least ₹0.01.")
+            }
+        }
         val expenseCategory = ExpenseCategory.fromString(categoryRaw.ifBlank { noteRaw })
         val effectiveNote = noteRaw.ifBlank { expenseCategory.label }
         val formattedAmount = Finance.formatINR(amountPaise, alwaysShowPaise = false)

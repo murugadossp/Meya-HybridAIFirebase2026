@@ -653,10 +653,11 @@ private fun LivePendingOfferCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            val taxPct = pending.terms.taxExcludedPercent
             when {
-                pending.cost.taxUnknown -> StatusPill(text = "Tax not stated", isPositive = false)
-                (pending.terms.taxExcludedPercent ?: 0.0) > 0.0 -> StatusPill(
-                    text = "+${Finance.plain(pending.terms.taxExcludedPercent!!)}% GST",
+                pending.cost.taxUnknown || taxPct == null -> StatusPill(text = "Tax not stated", isPositive = false)
+                taxPct > 0.0 -> StatusPill(
+                    text = "+${Finance.plain(taxPct)}% GST",
                     isPositive = false
                 )
                 else -> StatusPill(text = "Tax included", isPositive = true)

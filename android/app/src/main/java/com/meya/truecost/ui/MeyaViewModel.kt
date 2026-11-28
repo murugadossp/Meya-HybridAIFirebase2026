@@ -219,9 +219,9 @@ class MeyaViewModel(
     val isCloudConfigured: Boolean get() = CloudConfig.isConfigured
 
     override fun onCleared() {
-        super.onCleared()
         speechPlayer.release()
         liveVoiceAgent.stop()
+        super.onCleared()
     }
 
     fun startLiveVoice() {
@@ -275,18 +275,17 @@ class MeyaViewModel(
     }
 
     fun confirmSavePendingLiveOffer() {
-        val pending = liveVoiceAgent.state.value.pendingLiveOffer ?: return
-        if (pending.saved) return
-        if (Finance.commitmentCost(pending.terms).total == null) return
-        val startDate = pending.startDateIso
+        val claimed = liveVoiceAgent.claimPendingOfferForSave() ?: return
+        val today = LocalDate.now()
+        val startDate = claimed.startDateIso
             ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            ?: LocalDate.now()
-        liveVoiceAgent.markPendingOfferSaved()
+            ?.takeIf { !it.isBefore(today.minusYears(5)) && !it.isAfter(today.plusYears(5)) }
+            ?: today
         saveLiveOfferAsCommitment(
-            name = pending.offerName,
+            name = claimed.offerName,
             startDate = startDate,
-            category = pending.category,
-            pending = pending
+            category = claimed.category,
+            pending = claimed
         )
     }
 

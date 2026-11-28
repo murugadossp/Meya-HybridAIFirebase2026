@@ -342,7 +342,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       grid-template-rows: 1fr 1fr;
-      gap: 1.15cqw;
+      gap: 0.9cqw;
       min-height: 0;
     }
     .pillar-card {
@@ -350,7 +350,7 @@
       flex-direction: column;
       justify-content: space-between;
       min-width: 0;
-      padding: 1cqw 1.25cqw;
+      padding: 0.82cqw 1.1cqw;
       border-top: 2px solid var(--path-color);
       border-radius: 0 0 0.55cqw 0.55cqw;
       background: var(--path-bg);
@@ -358,17 +358,17 @@
     .pillar-card .lane { color: var(--path-color); font-size: 0.86cqw; }
     .pillar-card h2 { margin-top: 0.2cqw; font-size: 1.52cqw; line-height: 1.12; letter-spacing: -0.03em; }
     .pillar-list {
-      margin-top: 0.5cqw;
+      margin-top: 0.45cqw;
       padding-left: 1.1cqw;
       display: grid;
-      gap: 0.32cqw;
+      gap: 0.25cqw;
       color: var(--muted);
-      font-size: 0.99cqw;
-      line-height: 1.28;
+      font-size: 0.94cqw;
+      line-height: 1.24;
     }
     .pillar-list strong { color: #f7f8f7; font-weight: 600; }
 
-    /* Pills & Tool Chips (Slide 3) */
+    /* Pills (Slide 3) & Tool Chips (Slide 4) */
     .chip-row {
       display: flex;
       flex-wrap: wrap;
@@ -390,24 +390,24 @@
     .tools-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 0.44cqw;
-      margin-top: 0.55cqw;
+      gap: 0.32cqw;
+      margin-top: 0.38cqw;
     }
     .tool-item {
-      padding: 0.42cqw 0.58cqw;
+      padding: 0.32cqw 0.5cqw;
       border: 1px solid #354739;
       border-radius: 0.36cqw;
       background: #101712;
     }
     .tool-item.span-2 { grid-column: 1 / -1; }
-    .tool-item code { color: #a4ed94; font-size: 0.89cqw; font-weight: 600; display: block; }
-    .tool-item p { color: var(--muted); font-size: 0.88cqw; line-height: 1.2; margin-top: 0.12cqw; }
+    .tool-item > code { color: #a4ed94; font-size: 0.85cqw; font-weight: 600; display: block; }
+    .tool-item p { color: var(--muted); font-size: 0.82cqw; line-height: 1.16; margin-top: 0.1cqw; }
 
     /* Live API Dedicated Slide (Slide 4) */
     .live-layout {
       display: grid;
       grid-template-rows: auto minmax(0, 1fr);
-      gap: 0.95cqw;
+      gap: 0.65cqw;
       min-height: 0;
     }
     .live-loop {
@@ -415,7 +415,7 @@
       grid-template-columns: minmax(0, 1fr) 1.5cqw minmax(0, 1.15fr) 1.5cqw minmax(0, 1.15fr) 1.5cqw minmax(0, 1fr);
       align-items: center;
       gap: 0.4cqw;
-      padding: 0.65cqw 0.85cqw;
+      padding: 0.45cqw 0.7cqw;
       border: 1px solid #3d5243;
       border-radius: 0.55cqw;
       background: #141d17;
@@ -425,7 +425,7 @@
       display: flex;
       flex-direction: column;
       justify-content: center;
-      padding: 0.48cqw 0.65cqw;
+      padding: 0.4cqw 0.58cqw;
       border: 1px solid #455047;
       border-radius: 0.36cqw;
       background: #101512;
@@ -435,8 +435,8 @@
     .live-node.cloud p { color: #f1dab6; }
     .live-node.kotlin { border-color: #47734f; background: #1a2d1f; color: #a4ed94; }
     .live-node.kotlin p { color: #c0d9c1; }
-    .live-node h3 { font-size: 1.06cqw; line-height: 1.15; }
-    .live-node p { font-size: 0.88cqw; line-height: 1.22; color: var(--muted); margin-top: 0.14cqw; }
+    .live-node h3 { font-size: 1.02cqw; line-height: 1.15; }
+    .live-node p { font-size: 0.84cqw; line-height: 1.18; color: var(--muted); margin-top: 0.12cqw; }
     .live-arrow {
       border-top: 1px solid var(--device);
       color: var(--device);
@@ -460,25 +460,27 @@
       gap: 1.15cqw;
       min-height: 0;
     }
+    #live-agent .stack-route { padding: 0.75cqw 1cqw; }
+    #live-agent .stack-route h2 { font-size: 1.4cqw; }
     .guardrail-list {
       display: grid;
       flex: 1;
       align-content: space-evenly;
-      gap: 0.55cqw;
-      margin-top: 0.55cqw;
+      gap: 0.38cqw;
+      margin-top: 0.38cqw;
       padding: 0;
       list-style: none;
     }
     .guardrail-item {
-      padding: 0.5cqw 0.68cqw;
+      padding: 0.38cqw 0.56cqw;
       border-left: 2px solid var(--path-color);
       border-radius: 0 0.36cqw 0.36cqw 0;
       background: #1a1610;
     }
-    .guardrail-item h3 { font-size: 1.04cqw; color: #ffcd76; }
-    .guardrail-item p { font-size: 0.91cqw; line-height: 1.26; color: var(--muted); margin-top: 0.16cqw; }
+    .guardrail-item h3 { font-size: 0.96cqw; color: #ffcd76; }
+    .guardrail-item p { font-size: 0.84cqw; line-height: 1.2; color: var(--muted); margin-top: 0.12cqw; }
 
-    /* 19 Screens Grid (Slide 4) */
+    /* 19 Screens Grid (Slide 5) */
     .screens-grid {
       display: grid;
       grid-template-columns: 1.12fr 0.88fr;
@@ -529,7 +531,7 @@
       vertical-align: baseline;
     }
 
-    /* Trust Core 3-column Grid (Slide 5) */
+    /* Trust Core 3-column Grid (Slide 6) */
     .core-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -569,7 +571,7 @@
       .trace-layout { grid-template-columns: 1fr; gap: 22px; }
       .trace-intake { grid-template-rows: auto auto; padding: 0 0 18px; border-right: 0; border-bottom: 1px solid var(--line); }
       .trace-artwork img { width: min(100%, 310px); height: clamp(180px, 62cqw, 285px); }
-      .trace-intake h2, .trace-system h2, .stack-route h2, .pillar-card h2 { font-size: 20px; }
+      .trace-intake h2, .trace-system h2, .stack-route h2, #live-agent .stack-route h2, .pillar-card h2 { font-size: 20px; }
       .trace-flow-header { display: grid; gap: 12px; }
       .trace-prepare { max-width: none; }
       .trace-picker { justify-content: flex-start; gap: 6px; }
@@ -618,7 +620,7 @@
 
         <div class="trace-layout">
           <figure class="trace-intake">
-            <div class="trace-artwork"><img src="architecture-assets/ios-intake.png" alt="Illustration of an Android phone beside a paper contract, with matching highlighted clauses"></div>
+            <div class="trace-artwork"><img src="architecture-assets/ios-intake.png" alt="Illustration of a phone beside a paper contract, with matching highlighted clauses"></div>
             <figcaption>
               <h2>Offer or contract</h2>
               <p>Paste text, capture full-res camera via <code>TakePicture</code> + <code>FileProvider</code>, or import a screenshot, PDF or text file.</p>
@@ -876,7 +878,7 @@
           <div class="live-loop" role="region" aria-label="Bidirectional Gemini Live WebSocket audio and tool loop">
             <div class="live-node">
               <h3>1. Android Mic</h3>
-              <p><code>AudioRecord</code> captures 16 kHz mono 16-bit PCM + live user transcript.</p>
+              <p><code>LiveSession.startAudioConversation()</code> captures 16 kHz PCM + user transcript.</p>
             </div>
             <span class="live-arrow arrow bidir" aria-hidden="true"></span>
             <div class="live-node cloud">
@@ -891,7 +893,7 @@
             <span class="live-arrow arrow" aria-hidden="true"></span>
             <div class="live-node">
               <h3>4. Speaker &amp; Preview</h3>
-              <p><code>AudioTrack</code> plays 24 kHz PCM + live transcript &amp; confirm card.</p>
+              <p><code>LiveSession</code> plays 24 kHz PCM + live transcript &amp; offer preview card.</p>
             </div>
           </div>
 
@@ -937,15 +939,15 @@
               <ul class="guardrail-list">
                 <li class="guardrail-item">
                   <h3>AI Reads, Kotlin Calculates, User Confirms</h3>
-                  <p>Spoken offers and expenses render an on-screen preview card with <code>⚡ Kotlin tool</code> transparency; mutations (<code>confirm_save_subscription</code>, <code>log_spoken_expense</code>) require explicit user confirmation.</p>
+                  <p>Spoken offers render an on-screen preview card with <code>⚡ Kotlin tool</code> transparency; mutations (<code>confirm_save_subscription</code>, <code>log_spoken_expense</code>) require explicit user confirmation (<code>user_confirmed=true</code>).</p>
                 </li>
                 <li class="guardrail-item">
                   <h3>Private Scan Exclusion</h3>
-                  <p>Any scan captured in <code>ScanMode.PRIVATE</code> is filtered out before Live session context or <code>get_recent_offer_scans</code> ever reaches Gemini Live.</p>
+                  <p><code>ScanMode.PRIVATE</code> scans are excluded from Live session context and <code>get_recent_offer_scans</code> before reaching Gemini Live.</p>
                 </li>
                 <li class="guardrail-item">
                   <h3>3-Minute Cost-Safety Auto-Timeout</h3>
-                  <p>Live WebSocket sessions automatically terminate after 3 minutes, releasing <code>AudioRecord</code>, <code>AudioTrack</code>, and cloud streams to protect mic privacy, battery, and API spend.</p>
+                  <p>Live sessions auto-end after 3 minutes, releasing <code>LiveSession</code> audio &amp; cloud streams to protect mic privacy, battery, and API spend.</p>
                 </li>
               </ul>
             </section>
@@ -969,7 +971,7 @@
       </div>
     </section>
 
-    <!-- SLIDE 4: ALL 19 NATIVE JETPACK COMPOSE SCREENS -->
+    <!-- SLIDE 5: ALL 19 NATIVE JETPACK COMPOSE SCREENS -->
     <section class="slide" id="screens" aria-labelledby="screens-title" hidden>
       <div class="canvas stack-canvas">
         <header class="masthead">
@@ -1033,7 +1035,7 @@
       </div>
     </section>
 
-    <!-- SLIDE 5: DETERMINISTIC TRUST CORE & ENGINEERING HARDENING -->
+    <!-- SLIDE 6: DETERMINISTIC TRUST CORE & ENGINEERING HARDENING -->
     <section class="slide" id="trust-core" aria-labelledby="trust-core-title" hidden>
       <div class="canvas stack-canvas">
         <header class="masthead">
