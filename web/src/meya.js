@@ -2,7 +2,7 @@
 // Reuses the core: consent.js for cloud state, ai.js for on-device parsing, expenses.js for the numbers.
 import { CATEGORIES, addExpense, askMeya, formatINR, getExpenses, parseExpenseText, periodSummary, thisWeek, isoDaysAgo } from "./expenses.js";
 import { TERMS_VERSION, cloudAllowed, revokeCloud } from "./consent.js";
-import { extractExpense } from "./ai.js";
+import { extractExpense, playWav, speakText } from "./ai.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -202,6 +202,15 @@ export function initMeya({ onConsentChange: changed }) {
     $("askInput").value = b.dataset.q;
     answerQuestion(b.dataset.q);
   }));
+  $("askListen").addEventListener("click", async () => {
+    $("askListenStatus").textContent = "Preparing audio…";
+    try {
+      playWav(await speakText($("askA").textContent));
+      $("askListenStatus").textContent = "Playing.";
+    } catch (e) {
+      $("askListenStatus").innerHTML = `<span class="err">${esc(e.message)}</span>`;
+    }
+  });
   $("expenseRead").addEventListener("click", readExpense);
   $("expenseSave").addEventListener("click", saveExpense);
 

@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
-import { getAI, getGenerativeModel, AgentPlatformBackend, InferenceMode } from "firebase/ai";
+import { getAI, getGenerativeModel, AgentPlatformBackend, InferenceMode, ResponseModality } from "firebase/ai";
 import offerSchema from "../../shared/offer.schema.json";
 import PROMPT from "../../shared/extraction-prompt.txt?raw";
 import { firebaseConfig, recaptchaSiteKey, CLOUD_MODELS } from "../conf/firebase-config.js";
@@ -311,6 +311,39 @@ export async function extractExpense(text) {
     note: String(parsed.note ?? "").slice(0, 120),
     source: result.response.inferenceSource ?? "unknown",
   };
+}
+
+// Text to speech (Firebase AI Logic, preview). Cloud only: the text is sent to the cloud model,
+// so it needs the same cloud consent as the other cloud features. Returns a WAV blob.
+export const TTS_MODEL = "gemini-3.8-flash-tts";
+const TTS_MAX_CHARS = 1500; // our own cap; the docs don't state a text length limit
+
+export async function speakText(text, { voiceName = "Kore", languageCode = "en-US", style } = {}) {
+  if (!cloudAllowed()) throw new Error("Cloud is off. Turn on cloud in Settings to listen.");
+  const clean = String(text ?? "").trim().slice(0, TTS_MAX_CHARS);
+  if (!clean) throw new Error("Nothing to read.");
+  const model = getGenerativeModel(ai, {
+    model: TTS_MODEL,
+    generationConfig: {
+      responseModalities: [ResponseModality.AUDIO],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } }, languageCode },
+    },
+  });
+  const part = { type: "text", text: clean };
+  if (style) part.speechMetadata = { style };
+  const result = await model.generateContent([part]);
+  const inline = result.response.inlineDataParts?.() ?? [];
+  if (!inline[0]) throw new Error("No audio came back. Try again.");
+  const bytes = Uint8Array.from(atob(inline[0].inlineData.data), (c) => c.charCodeAt(0));
+  return new Blob([bytes], { type: "audio/wav" });
+}
+
+// Plays a WAV blob. Returns the audio element so the caller can stop it.
+export function playWav(blob) {
+  const audio = new Audio(URL.createObjectURL(blob));
+  audio.addEventListener("ended", () => URL.revokeObjectURL(audio.src), { once: true });
+  audio.play();
+  return audio;
 }
 
 async function fileToPart(file) {

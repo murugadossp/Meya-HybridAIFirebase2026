@@ -247,12 +247,14 @@
       <p class="muted" id="edited" style="margin-top:10px"></p>
       <div class="nav-row">
         <button class="btn ghost" data-go="evidence" type="button" style="width:auto">See the evidence</button>
+        <button class="btn ghost" id="listenCost" type="button" style="width:auto">▶ Listen</button>
         <button class="btn ghost" id="toDeepAudit" type="button" style="width:auto">Deep audit · PDF</button>
         <button class="btn ghost" id="toAudit" type="button" style="width:auto" hidden>Check again in cloud</button>
         <button class="btn" id="saveCommitment" type="button" style="width:auto">Save as commitment</button>
         <button class="btn ghost" data-go="scan" type="button" style="width:auto">Scan another</button>
       </div>
       <p class="muted" id="saveStatus" role="status" style="margin-top:10px"></p>
+      <p class="muted" id="listenStatus" role="status" style="margin-top:6px"></p>
     </div>
   </section>
 
@@ -408,6 +410,8 @@
         <div class="lbl">You asked</div>
         <p id="askQ"></p>
         <big id="askA"></big>
+        <div class="nav-row" style="margin-top:6px"><button class="btn ghost" id="askListen" type="button" style="width:auto">▶ Listen</button></div>
+        <p class="muted" id="askListenStatus" role="status" style="margin-top:6px"></p>
         <div class="lbl" style="margin-top:14px">How this was worked out</div>
         <p class="muted" id="askHow"></p>
       </div>

@@ -1,5 +1,5 @@
 import sample from "../../shared/fixtures/gym-offer.json";
-import { auditPdf, extractTerms, prepareDevice } from "./ai.js";
+import { auditPdf, extractTerms, prepareDevice, playWav, speakText } from "./ai.js";
 import { breakdownText, commitmentCost, formatINR, matchEvidence } from "./finance.js";
 import { cloudAllowed, revokeCloud } from "./consent.js";
 import { dateBefore, displayDate, getCommitments, saveCommitments } from "./commitments.js";
@@ -277,6 +277,21 @@ $("saveCommitment").addEventListener("click", () => {
   });
   saveCommitments(rows);
   $("saveStatus").innerHTML = 'Saved to Subscriptions. <a href="#commitments">View it</a>';
+});
+
+// Read the real cost aloud. Cloud only; the text is the total and breakdown already on screen.
+$("listenCost").addEventListener("click", async () => {
+  const text = [`Real cost ${$("total").textContent}.`, $("breakdown").textContent, $("fee").textContent].filter(Boolean).join(" ");
+  $("listenStatus").textContent = "Preparing audio…";
+  $("listenCost").disabled = true;
+  try {
+    playWav(await speakText(text));
+    $("listenStatus").textContent = "Playing.";
+  } catch (e) {
+    $("listenStatus").innerHTML = `<span class="err">${esc(e.message)}</span>`;
+  } finally {
+    $("listenCost").disabled = false;
+  }
 });
 
 // ---- Evidence --------------------------------------------------------------
