@@ -1,5 +1,8 @@
 package com.meya.truecost.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,7 +28,11 @@ import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
+import com.meya.truecost.data.LiveVoiceState
+import com.meya.truecost.data.LiveVoiceStatus
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -135,14 +143,25 @@ fun HomeScreen(
     askAnswer: AskMeyaAnswer?,
     isSpeaking: Boolean,
     speechSourceLabel: String?,
+    liveVoiceState: LiveVoiceState,
     onOpenTrueCost: () -> Unit,
     onOpenAddExpense: () -> Unit,
     onOpenSubscriptions: () -> Unit,
     onOpenInsights: () -> Unit,
     onAskMeya: (String) -> Unit,
     onToggleSpeakAskMeya: () -> Unit,
-    onDismissAskMeya: () -> Unit
+    onDismissAskMeya: () -> Unit,
+    onStartLiveVoice: () -> Unit,
+    onStopLiveVoice: () -> Unit,
+    onDismissLiveVoiceError: () -> Unit,
+    onMicPermissionDenied: () -> Unit
 ) {
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) onStartLiveVoice() else onMicPermissionDenied()
+    }
+    val launchLiveTalk = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
     val insights = remember(expenses) { ExpenseAnalytics.buildInsights(expenses) }
     var query by remember { mutableStateOf("") }
 
@@ -269,13 +288,47 @@ fun HomeScreen(
             radius = 20.dp,
             padding = 16.dp
         ) {
-            Text(
-                text = "✦ Ask Meya",
-                color = MeyaColors.Ink,
-                fontFamily = InterFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "✦ Ask Meya",
+                    color = MeyaColors.Ink,
+                    fontFamily = InterFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
+                )
+                Surface(
+                    color = Color(0xFF1F3822),
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, MeyaColors.Lime.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { launchLiveTalk() }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = "Talk to Meya Live",
+                            tint = MeyaColors.Lime,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Talk live",
+                            color = MeyaColors.Lime,
+                            fontFamily = InterFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = query,
@@ -298,10 +351,14 @@ fun HomeScreen(
                     unfocusedTextColor = MeyaColors.Ink
                 ),
                 trailingIcon = {
-                    IconButton(onClick = { onAskMeya(query) }) {
+                    IconButton(
+                        onClick = {
+                            if (query.isBlank()) launchLiveTalk() else onAskMeya(query)
+                        }
+                    ) {
                         Icon(
                             imageVector = if (query.isBlank()) Icons.Rounded.Mic else Icons.AutoMirrored.Rounded.Send,
-                            contentDescription = "Ask Meya",
+                            contentDescription = if (query.isBlank()) "Talk to Meya Live" else "Ask Meya",
                             tint = MeyaColors.Lime
                         )
                     }
@@ -380,6 +437,137 @@ fun HomeScreen(
                 )
                 PrimaryLimeButton(text = "Done", onClick = onDismissAskMeya)
                 Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (liveVoiceState.status != LiveVoiceStatus.IDLE) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                if (liveVoiceState.status == LiveVoiceStatus.ERROR) onDismissLiveVoiceError()
+                else onStopLiveVoice()
+            },
+            containerColor = MeyaColors.Char
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "✦ Talk to Meya · Live",
+                        color = MeyaColors.Lime,
+                        fontFamily = InterFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                    Surface(
+                        color = Color(0xFF1F3822),
+                        shape = CircleShape
+                    ) {
+                        Text(
+                            text = "☁ ${liveVoiceState.voiceName} · ${liveVoiceState.languageLabel}",
+                            color = MeyaColors.Lime,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (liveVoiceState.status == LiveVoiceStatus.ERROR) MeyaColors.Amber.copy(alpha = 0.18f)
+                            else MeyaColors.Lime.copy(alpha = 0.18f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = "Live voice waveform",
+                        tint = if (liveVoiceState.status == LiveVoiceStatus.ERROR) MeyaColors.Amber else MeyaColors.Lime,
+                        modifier = Modifier.size(40.dp)
+                    )
+                }
+
+                Text(
+                    text = when (liveVoiceState.status) {
+                        LiveVoiceStatus.CONNECTING -> "Connecting to Gemini Live…"
+                        LiveVoiceStatus.ACTIVE -> "Listening — speak naturally"
+                        LiveVoiceStatus.ERROR -> "Couldn't start Live Talk"
+                        LiveVoiceStatus.IDLE -> ""
+                    },
+                    color = MeyaColors.White,
+                    fontFamily = SpaceGroteskFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 20.sp
+                )
+
+                liveVoiceState.errorMessage?.let { err ->
+                    Text(
+                        text = err,
+                        color = MeyaColors.Amber,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                }
+
+                liveVoiceState.lastToolUsed?.let { toolName ->
+                    Surface(
+                        color = Color(0xFF1B271D),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, Color(0xFF3B4D3E))
+                    ) {
+                        Text(
+                            text = "⚡ Kotlin tool: $toolName",
+                            color = MeyaColors.Lime,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                if (liveVoiceState.userTranscript.isNotBlank()) {
+                    MeyaCard(radius = 16.dp, padding = 12.dp) {
+                        Text("YOU", color = MeyaColors.Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Text(liveVoiceState.userTranscript, color = MeyaColors.White, fontSize = 14.sp)
+                    }
+                }
+
+                if (liveVoiceState.meyaTranscript.isNotBlank()) {
+                    MeyaCard(radius = 16.dp, padding = 12.dp) {
+                        Text("MEYA", color = MeyaColors.Lime, fontSize = 10.sp, letterSpacing = 1.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Text(liveVoiceState.meyaTranscript, color = MeyaColors.White, fontSize = 14.sp)
+                    }
+                }
+
+                Text(
+                    text = "All rupee math runs locally in Kotlin via Function Calling. Private scans are excluded. Auto-stops after 3 min.",
+                    color = MeyaColors.Grey,
+                    fontSize = 11.sp
+                )
+
+                PrimaryLimeButton(
+                    text = if (liveVoiceState.status == LiveVoiceStatus.ERROR) "Close" else "End live talk",
+                    onClick = {
+                        if (liveVoiceState.status == LiveVoiceStatus.ERROR) onDismissLiveVoiceError()
+                        else onStopLiveVoice()
+                    }
+                )
+                Spacer(Modifier.height(14.dp))
             }
         }
     }

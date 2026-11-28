@@ -81,6 +81,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val isSpeaking by vm.isSpeaking.collectAsStateWithLifecycle()
     val speechSourceLabel by vm.speechSourceLabel.collectAsStateWithLifecycle()
+    val liveVoiceState by vm.liveVoiceState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(ui.statusBanner) {
@@ -143,6 +144,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
     fun navigateToTab(target: String) {
         if (currentRoute == Routes.TRUECOST_READING) vm.cancelActiveWork()
         vm.stopSpeaking()
+        vm.stopLiveVoice()
         navController.navigate(target) {
             popUpTo(Routes.HOME) { saveState = true }
             launchSingleTop = true
@@ -221,13 +223,20 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         askAnswer = ui.askMeyaAnswer,
                         isSpeaking = isSpeaking,
                         speechSourceLabel = speechSourceLabel,
+                        liveVoiceState = liveVoiceState,
                         onOpenTrueCost = { navController.navigate(Routes.TRUECOST_HOME) },
                         onOpenAddExpense = { navController.navigate(Routes.ADD_EXPENSE) },
                         onOpenSubscriptions = { navigateToTab(Routes.SUBSCRIPTIONS) },
                         onOpenInsights = { navController.navigate(Routes.INSIGHTS) },
                         onAskMeya = vm::askMeya,
                         onToggleSpeakAskMeya = vm::toggleSpeakAskMeya,
-                        onDismissAskMeya = vm::dismissAskMeya
+                        onDismissAskMeya = vm::dismissAskMeya,
+                        onStartLiveVoice = vm::startLiveVoice,
+                        onStopLiveVoice = vm::stopLiveVoice,
+                        onDismissLiveVoiceError = vm::dismissLiveVoiceError,
+                        onMicPermissionDenied = {
+                            vm.showBanner("Microphone permission is needed for Talk to Meya (Live).")
+                        }
                     )
                 }
 

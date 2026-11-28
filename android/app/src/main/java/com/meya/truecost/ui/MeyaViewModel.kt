@@ -15,6 +15,8 @@ import com.meya.truecost.data.DocumentScanner
 import com.meya.truecost.data.ExtractionException
 import com.meya.truecost.data.HybridOfferExtractor
 import com.meya.truecost.data.LocalStore
+import com.meya.truecost.data.LiveVoiceState
+import com.meya.truecost.data.MeyaLiveVoiceAgent
 import com.meya.truecost.data.MeyaSpeechPlayer
 import com.meya.truecost.data.PersistedAppData
 import com.meya.truecost.data.ReminderScheduler
@@ -133,6 +135,7 @@ class MeyaViewModel(
     private val extractor = HybridOfferExtractor(application)
     private val scanner = DocumentScanner(application)
     private val speechPlayer = MeyaSpeechPlayer(application, viewModelScope)
+    private val liveVoiceAgent = MeyaLiveVoiceAgent(application, viewModelScope)
     private var activeWorkJob: Job? = null
     private var intakeImportJob: Job? = null
     private var pdfLoadJob: Job? = null
@@ -211,11 +214,32 @@ class MeyaViewModel(
 
     val isSpeaking: StateFlow<Boolean> = speechPlayer.isSpeaking
     val speechSourceLabel: StateFlow<String?> = speechPlayer.activeSourceLabel
+    val liveVoiceState: StateFlow<LiveVoiceState> = liveVoiceAgent.state
     val isCloudConfigured: Boolean get() = CloudConfig.isConfigured
 
     override fun onCleared() {
         super.onCleared()
         speechPlayer.release()
+        liveVoiceAgent.stop()
+    }
+
+    fun startLiveVoice() {
+        speechPlayer.stop()
+        liveVoiceAgent.start(
+            voice = currentData.selectedVoice,
+            language = currentData.selectedLanguage,
+            allowCloudAi = currentData.allowCloudAi,
+            allowCloudVoice = currentData.allowCloudVoice,
+            dataProvider = { currentData }
+        )
+    }
+
+    fun stopLiveVoice() {
+        liveVoiceAgent.stop()
+    }
+
+    fun dismissLiveVoiceError() {
+        liveVoiceAgent.dismissError()
     }
 
     fun hasNotificationPermission(): Boolean {
