@@ -35,5 +35,8 @@ enum MeyaVoicePreferences {
         set { UserDefaults.standard.set(newValue, forKey: liveConsentSeenKey) }
     }
 
+    /// One approval covers Live Talk too: approving a summary, or the Live disclosure, is enough.
+    static var liveConsentGiven: Bool { liveConsentSeen || cloudConsentSeen }
+
     private static let liveConsentSeenKey = "meya.voice.liveConsentSeen"
 }

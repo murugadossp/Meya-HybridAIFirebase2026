@@ -43,7 +43,7 @@ struct MeyaLiveTalkSheet: View {
                     .meyaPage()
                 } else if !model.liveTalkAllowed {
                     unavailable
-                } else if !MeyaVoicePreferences.liveConsentSeen {
+                } else if !MeyaVoicePreferences.liveConsentGiven {
                     disclosure
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
@@ -60,7 +60,7 @@ struct MeyaLiveTalkSheet: View {
         }
         .task {
             // The first session waits for the disclosure. Later ones start as soon as the sheet opens.
-            guard model.liveTalkAllowed, MeyaVoicePreferences.liveConsentSeen else { return }
+            guard model.liveTalkAllowed, MeyaVoicePreferences.liveConsentGiven else { return }
             await startSession()
         }
         .onDisappear { model.endLiveTalk() }
