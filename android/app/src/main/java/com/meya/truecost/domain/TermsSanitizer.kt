@@ -43,12 +43,20 @@ object TermsSanitizer {
             val stated = rxTest("(^|[^0-9.])$number\\s*(%|per ?cent)", quote)
             val included = rxTest("includ|inclusive", quote)
             val excluded = rxTest("plus|\\+|exclusive|excluding|excl\\.|extra|additional|not included|on top", quote)
-            val valid = if (percent == 0.0) included else (stated && excluded)
+            val valid = if (percent == 0.0) (included && !excluded) else (stated && excluded)
             if (!valid) out = out.copy(taxExcludedPercent = null)
         }
 
-        if (out.currency != null && !rxTest("₹|rs\\.?\\s?\\d|rupee|inr|us\\$|usd|a\\$|aud|€|£|eur|gbp", out.quoteFor(TermField.CURRENCY))) {
-            out = out.copy(currency = null)
+        out.currency?.let { cur ->
+            val curPattern = when (cur) {
+                Currency.INR -> "₹|rs\\.?\\s?\\d|rupee|inr"
+                Currency.USD -> "us\\$|usd"
+                Currency.AUD -> "a\\$|aud"
+                Currency.OTHER -> "€|£|eur|gbp"
+            }
+            if (!rxTest(curPattern, out.quoteFor(TermField.CURRENCY))) {
+                out = out.copy(currency = null)
+            }
         }
 
         out.billingPeriod?.let { period ->
@@ -86,11 +94,14 @@ object TermsSanitizer {
                 }
             }
 
-            rxGroups("(\\d+)[- ]months?\\s+(contract|minimum|commitment|term)", sourceText)?.let { groups ->
-                val months = groups[1].toIntOrNull()
-                if (months != null && months != out.minimumCommitmentMonths) {
-                    out = out.copy(minimumCommitmentMonths = months)
-                    out = replaceEvidence(out, TermField.MINIMUM_COMMITMENT_MONTHS, groups[0])
+            // Commitment length: recover unambiguous minimum-term wording only when not already verified.
+            if (out.minimumCommitmentMonths == null) {
+                rxGroups("(\\d+)[- ]months?\\s+(?:minimum|commitment|lock[- ]?in)", sourceText)?.let { groups ->
+                    val months = groups[1].toIntOrNull()
+                    if (months != null) {
+                        out = out.copy(minimumCommitmentMonths = months)
+                        out = replaceEvidence(out, TermField.MINIMUM_COMMITMENT_MONTHS, groups[0])
+                    }
                 }
             }
 
@@ -113,11 +124,13 @@ object TermsSanitizer {
                         filtered.add(TermEvidence(TermField.INTRO_MONTHS.rawValue, groups[0]))
                         out = out.copy(introPrice = price, introMonths = months, evidence = filtered)
 
-                        rxGroups("then\\s*₹\\s*([\\d,]+)", sourceText)?.let { thenGroups ->
-                            val standard = thenGroups[1].replace(",", "").toDoubleOrNull()
-                            if (standard != null) {
-                                out = out.copy(advertisedPrice = standard)
-                                out = replaceEvidence(out, TermField.ADVERTISED_PRICE, thenGroups[0])
+                        if (out.advertisedPrice == null) {
+                            rxGroups("then\\s*₹\\s*([\\d,]+(?:\\.\\d+)?)", sourceText)?.let { thenGroups ->
+                                val standard = thenGroups[1].replace(",", "").toDoubleOrNull()
+                                if (standard != null) {
+                                    out = out.copy(advertisedPrice = standard)
+                                    out = replaceEvidence(out, TermField.ADVERTISED_PRICE, thenGroups[0])
+                                }
                             }
                         }
                     }
@@ -201,7 +214,7 @@ object TermsSanitizer {
         return terms.copy(evidence = next)
     }
 
-    private val numberTokenRegex = Regex("(?<![\\d.])\\d{1,3}(?:,\\d{2,3})*(?:\\.\\d+)?(?![\\d.])|(?<![\\d.])\\d+(?:\\.\\d+)?(?![\\d.])")
+    private val numberTokenRegex = Regex("(?<![\\d.])\\d{1,3}(?:,\\d{2,3})*(?:\\.\\d+)?(?!\\d)(?!\\.\\d)|(?<![\\d.])\\d+(?:\\.\\d+)?(?!\\d)(?!\\.\\d)")
 
     private fun quoteContainsAmount(quote: String, expected: Double): Boolean {
         if (quote.isBlank()) return false

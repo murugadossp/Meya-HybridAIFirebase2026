@@ -90,6 +90,20 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
         }
     }
 
+    // Observe rotation-safe navigation events emitted by ViewModel coroutines.
+    LaunchedEffect(ui.pendingNavEvent) {
+        val ev = ui.pendingNavEvent ?: return@LaunchedEffect
+        vm.consumeNavEvent(ev.id)
+        when {
+            ev.popBack -> navController.popBackStack()
+            ev.route != null -> navController.navigate(ev.route) {
+                if (ev.popReading) popUpTo(Routes.TRUECOST_READING) { inclusive = true }
+                if (ev.popConsent) popUpTo(Routes.CLOUD_CONSENT) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route ?: Routes.WELCOME
 

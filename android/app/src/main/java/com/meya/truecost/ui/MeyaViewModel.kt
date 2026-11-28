@@ -88,6 +88,14 @@ data class ActiveScanSession(
     val errorMessage: String? = null
 )
 
+data class NavEvent(
+    val id: String = UUID.randomUUID().toString(),
+    val route: String? = null,
+    val popReading: Boolean = false,
+    val popConsent: Boolean = false,
+    val popBack: Boolean = false
+)
+
 data class MeyaUiState(
     val activeScan: ActiveScanSession = ActiveScanSession(),
     val readingPreview: ActiveScanSession? = null,
@@ -104,7 +112,8 @@ data class MeyaUiState(
         note = "Vegetables"
     ),
     val askMeyaAnswer: AskMeyaAnswer? = null,
-    val statusBanner: String? = null
+    val statusBanner: String? = null,
+    val pendingNavEvent: NavEvent? = null
 )
 
 class MeyaViewModel(application: Application) : AndroidViewModel(application) {
@@ -161,6 +170,14 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { store.setSelectedVoice(voice) }
     }
 
+    fun consumeNavEvent(eventId: String) {
+        _ui.update { if (it.pendingNavEvent?.id == eventId) it.copy(pendingNavEvent = null) else it }
+    }
+
+    private fun emitNav(route: String? = null, popReading: Boolean = false, popConsent: Boolean = false, popBack: Boolean = false) {
+        _ui.update { it.copy(pendingNavEvent = NavEvent(route = route, popReading = popReading, popConsent = popConsent, popBack = popBack)) }
+    }
+
     fun toggleSpeakReveal() {
         if (speechPlayer.isSpeaking.value) {
             speechPlayer.stop()
@@ -169,10 +186,12 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
         val scan = _ui.value.activeScan
         val cost = Finance.commitmentCost(scan.terms)
         val script = SpeechScriptBuilder.forReveal(scan.offerName, scan.terms, cost)
+        // Private scans never leave the device — force offline Android voice for Private mode.
+        val allowCloudSpeech = currentData.allowCloudAi && scan.mode != ScanMode.PRIVATE
         speechPlayer.speak(
             plainScript = script,
             voice = currentData.selectedVoice,
-            allowCloudAi = currentData.allowCloudAi
+            allowCloudAi = allowCloudSpeech
         )
     }
 
@@ -256,6 +275,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                     offerName = record.name,
                     category = record.category,
                     rawText = record.text,
+                    mode = record.mode,
                     terms = record.terms,
                     source = record.source,
                     seconds = record.seconds,
@@ -290,7 +310,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
             errorMessage = null
         )
         _ui.update { it.copy(activeScan = initialSession, readingPreview = initialSession) }
-        onNavigate(Routes.TRUECOST_READING, false)
+        emitNav(route = Routes.TRUECOST_READING, popConsent = cloudApproved)
 
         activeWorkJob = viewModelScope.launch {
             _ui.update {
@@ -320,12 +340,13 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                     text = text,
                     terms = outcome.terms,
                     source = outcome.source,
+                    mode = mode,
                     seconds = outcome.seconds,
                     fromScreenshot = fromScreenshot
                 )
                 store.updateScans { listOf(record) + it }
                 _ui.update { it.copy(activeScan = completed, readingPreview = null, linkedAuditOffer = record) }
-                onNavigate(Routes.TRUECOST_CONFIRM, true)
+                emitNav(route = Routes.TRUECOST_CONFIRM, popReading = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ExtractionException.NeedsCloudConsent) {
@@ -346,7 +367,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     )
                 }
-                onNavigate(Routes.CLOUD_CONSENT, true)
+                emitNav(route = Routes.CLOUD_CONSENT, popReading = true)
             } catch (e: ExtractionException.OnDeviceUnavailable) {
                 _ui.update {
                     it.copy(
@@ -354,7 +375,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                         activeScan = it.activeScan.copy(errorMessage = e.message)
                     )
                 }
-                onNavigate(Routes.TRUECOST_FALLBACK, true)
+                emitNav(route = Routes.TRUECOST_FALLBACK, popReading = true)
             } catch (e: Exception) {
                 _ui.update {
                     it.copy(
@@ -363,7 +384,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                         statusBanner = e.message ?: "Scan failed"
                     )
                 }
-                onErrorPop()
+                emitNav(popBack = true)
             }
         }
     }
@@ -503,19 +524,22 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     fun saveActiveScanAsCommitment(name: String, startDate: LocalDate, category: String = "Fitness") {
         val scan = _ui.value.activeScan
         val canRemind = currentData.remindersEnabled && hasNotificationPermission()
-        val auditNoticeDays = _ui.value.auditResult?.takeIf {
-            it.auditedOfferId == scan.id
-        }?.renewalNoticeDays
+        val matchingAudit = _ui.value.auditResult?.takeIf { it.auditedOfferId == scan.id }
+        val mergedTerms = if (scan.terms.autoRenews == null && matchingAudit?.terms?.autoRenews == true) {
+            scan.terms.copy(autoRenews = true)
+        } else {
+            scan.terms
+        }
         val commitment = TrackedCommitment(
             id = "sub-${UUID.randomUUID().toString().take(8)}",
             name = name.ifBlank { scan.offerName },
             category = category,
             text = scan.rawText,
-            terms = scan.terms,
+            terms = mergedTerms,
             source = scan.source,
             startDateIso = startDate.toString(),
             remindersOn = canRemind,
-            renewalNoticeDays = auditNoticeDays
+            renewalNoticeDays = matchingAudit?.renewalNoticeDays
         )
         viewModelScope.launch {
             store.updateCommitments { listOf(commitment) + it }
@@ -647,7 +671,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
         }
-        onNavigate(Routes.TRUECOST_READING, false)
+        emitNav(route = Routes.TRUECOST_READING, popConsent = true)
         activeWorkJob = viewModelScope.launch {
             try {
                 // Reconstruct per-page slices using the page break marker to preserve original page provenance.
@@ -692,19 +716,20 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                             statusBanner = lastError?.message ?: "Deep audit failed in Cloud AI."
                         )
                     }
-                    onErrorPop()
+                    emitNav(popBack = true)
                     return@launch
                 }
 
                 val linked = _ui.value.linkedAuditOffer
                 val findings = ContractAuditor.findings(merged, approvedDoc, linked?.terms).toMutableList()
 
-                // Extract renewal/cancellation notice days only when the clause ties notice to cancellation or non-renewal.
+                // Extract affirmative renewal/cancellation notice days (rejecting "do not need / no notice / without notice").
                 val noticeRegex = Regex(
                     "[^.\\n]*(?:cancelled?\\s+(\\d+)\\s+days?\\s+before\\s+(?:expiry|renewal)|(\\d+)\\s+days?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:to\\s+cancel|before\\s+(?:expiry|renewal)|of\\s+(?:cancellation|non[- ]?renewal)))[^.\\n]*",
                     RegexOption.IGNORE_CASE
                 )
-                val noticeMatch = noticeRegex.find(approvedText)
+                val negatedNoticeRegex = Regex("\\b(?:do not need|don't need|no notice|not required|without notice|need not)\\b", RegexOption.IGNORE_CASE)
+                val noticeMatch = noticeRegex.findAll(approvedText).firstOrNull { !negatedNoticeRegex.containsMatchIn(it.value) }
                 val extractedNoticeDays = noticeMatch?.let {
                     (it.groupValues[1].ifEmpty { it.groupValues[2] }).toIntOrNull()
                 }
@@ -723,23 +748,32 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
 
-                if (isSampleContract && linked != null) {
-                    val maintMatch = Regex("[^.\\n]*annual facility maintenance fee of ₹1,500[^.\\n]*", RegexOption.IGNORE_CASE)
-                        .find(approvedText)
-                    if (maintMatch != null && findings.none { it.title.contains("maintenance", ignoreCase = true) }) {
-                        val quote = maintMatch.value.trim()
-                        findings.add(
-                            AuditFinding(
-                                id = "extra-maintenance",
-                                field = null,
-                                title = "₹1,500 yearly maintenance fee",
-                                detail = "Not mentioned in the advertised offer.",
-                                quote = quote,
-                                page = ContractAuditor.pageOf(quote, approvedDoc) ?: 2,
-                                comparison = AdComparison.NotInAd
-                            )
+                // Extract affirmative extra fees (maintenance / facility / joining / annual fee) from ANY uploaded contract.
+                val extraFeeRegex = Regex(
+                    "[^.\\n]*(?:annual|yearly|facility|maintenance|joining|registration)\\s+(?:facility\\s+)?(?:maintenance\\s+)?fee\\s+(?:of\\s+)?(?:₹|rs\\.?\\s?|us\\$|a\\$)\\s*([\\d,]+(?:\\.\\d+)?)[^.\\n]*",
+                    RegexOption.IGNORE_CASE
+                )
+                val waivedFeeRegex = Regex("\\b(?:no|waived|free|₹\\s*0|zero)\\b", RegexOption.IGNORE_CASE)
+                val extraFeeMatch = extraFeeRegex.findAll(approvedText).firstOrNull { !waivedFeeRegex.containsMatchIn(it.value) }
+                if (extraFeeMatch != null && findings.none { it.title.contains("maintenance", ignoreCase = true) }) {
+                    val amt = extraFeeMatch.groupValues[1]
+                    val quote = extraFeeMatch.value.trim()
+                    val mentionedInAd = linked?.text?.contains(amt) == true && linked.text.contains("maintenance", ignoreCase = true)
+                    findings.add(
+                        AuditFinding(
+                            id = "extra-maintenance",
+                            field = null,
+                            title = "₹$amt extra contract fee",
+                            detail = if (mentionedInAd) "Also mentioned in the ad." else "Not mentioned in the advertised offer.",
+                            quote = quote,
+                            page = ContractAuditor.pageOf(quote, approvedDoc),
+                            comparison = when {
+                                linked == null -> AdComparison.NoAd
+                                mentionedInAd -> AdComparison.MatchesAd
+                                else -> AdComparison.NotInAd
+                            }
                         )
-                    }
+                    )
                 }
 
                 val result = AuditResult(
@@ -758,7 +792,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                     renewalNoticeDays = extractedNoticeDays
                 )
                 _ui.update { it.copy(readingPreview = null, auditResult = result) }
-                onNavigate(Routes.AUDIT_RESULTS, true)
+                emitNav(route = Routes.AUDIT_RESULTS, popReading = true)
             } catch (e: CancellationException) {
                 throw e
             }
@@ -800,16 +834,12 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
         val today = LocalDate.now()
         val items = mutableListOf<Pair<LocalDate, String>>()
 
-        // 1. Renewal / cancel-by deadline reminder
-        val cancelBy = schedule.cancelBy
-        if (cancelBy != null) {
-            val deadline = if (target.renewalNoticeDays != null) {
-                cancelBy.minusDays(target.renewalNoticeDays.toLong())
-            } else {
-                cancelBy.minusDays(3)
-            }
-            if (!deadline.isBefore(today)) {
-                items.add(deadline to "Cancel-by deadline approaching for ${target.name}.")
+        // 1. Renewal / cancel-by deadline reminder (scheduled 3 days BEFORE the effective deadline so the user can act)
+        val effectiveDeadline = target.effectiveCancelBy
+        if (effectiveDeadline != null) {
+            val alertDate = effectiveDeadline.minusDays(3).let { if (it.isBefore(today)) today else it }
+            if (!effectiveDeadline.isBefore(today)) {
+                items.add(alertDate to "Cancel by $effectiveDeadline to avoid renewal of ${target.name}.")
             }
         }
 

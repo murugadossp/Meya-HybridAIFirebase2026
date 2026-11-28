@@ -68,13 +68,14 @@ object SpeechScriptBuilder {
     }
 
     fun forAuditResults(result: AuditResult): String = buildString {
+        // Use a generic document label so customer names embedded in a PDF filename never leave the phone for TTS.
         val isStandalone = result.linkedOfferSummary == null
         if (isStandalone) {
             val count = result.findings.size
             if (count == 0) {
-                append("Meya finished auditing ${result.fileName} and found no structured financial terms. ")
+                append("Meya finished auditing this contract and found no structured financial terms. ")
             } else {
-                append("In ${result.fileName}, Meya found $count contract term${if (count == 1) "" else "s"}. ")
+                append("In this contract, Meya found $count contract term${if (count == 1) "" else "s"}. ")
                 result.findings.take(3).forEach { f ->
                     val pg = f.page?.let { " on page $it" }.orEmpty()
                     append("${f.title}$pg. ")
@@ -83,9 +84,9 @@ object SpeechScriptBuilder {
         } else {
             val newCount = result.newCount
             if (newCount == 0) {
-                append("Meya finished auditing ${result.fileName} and found no extra terms beyond the scanned ad. ")
+                append("Meya finished auditing this contract and found no extra terms beyond the scanned ad. ")
             } else {
-                append("In ${result.fileName}, Meya found $newCount term${if (newCount == 1) "" else "s"} not in the ad. ")
+                append("In this contract, Meya found $newCount term${if (newCount == 1) "" else "s"} not in the ad. ")
                 result.findings.filter { it.isNewInformation }.take(3).forEach { f ->
                     val pg = f.page?.let { " on page $it" }.orEmpty()
                     append("${f.title}$pg. ")

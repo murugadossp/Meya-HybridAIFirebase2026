@@ -109,6 +109,7 @@ data class ScanRecord(
     val text: String,
     val terms: OfferTerms,
     val source: InferenceSourceKind,
+    val mode: ScanMode = ScanMode.PRIVATE,
     val seconds: Double = 0.0,
     val fromScreenshot: Boolean = false,
     val timestampEpochMs: Long = System.currentTimeMillis()

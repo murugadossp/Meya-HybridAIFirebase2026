@@ -420,9 +420,13 @@ fun TrueCostRevealScreen(
 
         if (simulateCancel) {
             val totalStr = cost.total?.let { Finance.formatINR(it) } ?: "the full commitment"
-            val feeStr = terms.cancellationFee?.let { "₹${Finance.plain(it)}" } ?: "a cancellation fee"
+            val cancelMsg = when (val fee = terms.cancellationFee) {
+                null -> "$totalStr is the full ${cost.months} months. No early-cancellation fee was stated in the offer, so Meya does not assume one."
+                0.0 -> "$totalStr is the full ${cost.months} months. The offer states there is no early-cancellation fee."
+                else -> "$totalStr is the full ${cost.months} months. Cancelling early adds a ₹${Finance.plain(fee)} fee; what you would pay in total depends on when you cancel, so Meya does not guess it."
+            }
             Text(
-                text = "$totalStr is the full ${cost.months} months. Cancelling early adds a $feeStr fee; what you would pay in total depends on when you cancel, so Meya does not guess it.",
+                text = cancelMsg,
                 color = MeyaColors.Amber,
                 fontSize = 12.sp,
                 lineHeight = 18.sp

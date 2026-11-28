@@ -467,7 +467,14 @@ fun AddExpenseScreen(
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = sentence,
-                onValueChange = { sentence = it },
+                onValueChange = { updated ->
+                    sentence = updated
+                    // Clear stale parsed values when user edits the sentence so old amounts aren't accidentally saved.
+                    if (updated != draft.rawInput) {
+                        amountText = ""
+                        note = ""
+                    }
+                },
                 placeholder = { Text("Spent ₹350 on vegetables today") },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = Color(0xFF253228),

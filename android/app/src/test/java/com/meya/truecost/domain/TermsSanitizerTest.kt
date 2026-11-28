@@ -106,4 +106,52 @@ class TermsSanitizerTest {
         val clean = TermsSanitizer.sanitize(wrong, source)
         assertNull(clean.autoRenews)
     }
+
+    @Test
+    fun `rejects INR currency when quote only shows USD`() {
+        val source = "US$45 per month subscription."
+        val wrongCurrency = OfferTerms(
+            currency = Currency.INR,
+            advertisedPrice = 45.0,
+            billingPeriod = BillingPeriod.MONTHLY,
+            evidence = listOf(
+                TermEvidence("currency", "US$45 per month"),
+                TermEvidence("advertised_price", "US$45 per month"),
+                TermEvidence("billing_period", "US$45 per month")
+            )
+        )
+        val clean = TermsSanitizer.sanitize(wrongCurrency, source)
+        assertNull(clean.currency)
+    }
+
+    @Test
+    fun `accepts sentence-ending period after verified price and preserves 3-month minimum over 12-month renewal`() {
+        val source = "The one-time price is ₹499. Minimum commitment of 3 months. Then renews for a 12-month term."
+        val input = OfferTerms(
+            currency = Currency.INR,
+            advertisedPrice = 499.0,
+            billingPeriod = BillingPeriod.ONE_TIME,
+            minimumCommitmentMonths = 3,
+            evidence = listOf(
+                TermEvidence("currency", "₹499."),
+                TermEvidence("advertised_price", "₹499."),
+                TermEvidence("billing_period", "one-time"),
+                TermEvidence("minimum_commitment_months", "Minimum commitment of 3 months.")
+            )
+        )
+        val clean = TermsSanitizer.sanitize(input, source)
+        assertEquals(499.0, clean.advertisedPrice)
+        assertEquals(3, clean.minimumCommitmentMonths)
+    }
+
+    @Test
+    fun `rejects zero tax when quote says GST is not included`() {
+        val source = "₹999/month. GST is not included."
+        val wrongTax = OfferTerms(
+            taxExcludedPercent = 0.0,
+            evidence = listOf(TermEvidence("tax_excluded_percent", "GST is not included."))
+        )
+        val clean = TermsSanitizer.sanitize(wrongTax, source)
+        assertNull(clean.taxExcludedPercent)
+    }
 }
