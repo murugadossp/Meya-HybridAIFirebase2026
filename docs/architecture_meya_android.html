@@ -576,6 +576,34 @@
       min-height: 0;
     }
 
+    /* Backup B6: Cross-Platform Image & OCR Table */
+    .ocr-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid var(--line);
+      border-radius: 0.7cqw;
+      overflow: hidden;
+      background: #141715;
+    }
+    .ocr-table th, .ocr-table td {
+      text-align: left;
+      padding: 0.85cqw 1.05cqw;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    .ocr-table th {
+      font: 650 0.88cqw / 1.2 ui-monospace, "SF Mono", Consolas, monospace;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: #191d1a;
+    }
+    .ocr-table td { font-size: 1.02cqw; line-height: 1.35; color: var(--muted); }
+    .ocr-table td strong { color: #f7f8f7; }
+    .ocr-table tr:last-child td { border-bottom: 0; }
+    .ocr-table tr.is-android td { background: rgba(107, 230, 91, 0.06); }
+    .ocr-table tr.is-android td:first-child strong { color: var(--device); }
+
     /* Controls */
     .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
     .controls a, .controls button {
@@ -1245,7 +1273,7 @@
               <li><span class="screen-num">14</span><span class="screen-desc"><strong>Subscriptions</strong> — Active-only monthly paise total, cancel-by alert badge, category tabs, renewals.</span></li>
               <li><span class="screen-num">15</span><span class="screen-desc"><strong>Subscription detail</strong> — Next payment, verified renewal notice, paid so far, contract quotes, WorkManager reminders.</span></li>
               <li><span class="screen-num">16</span><span class="screen-desc"><strong>Add Expense</strong> — Strictly on-device NL entry + local fallback, finite-guarded amount, category, note.</span></li>
-              <li><span class="screen-num">17</span><span class="screen-desc"><strong>Expense · Activity</strong> — <code>THIS WEEK</code> integer-paise total, confirmed expense cards, atomic delete.</span></li>
+              <li><span class="screen-num">17</span><span class="screen-desc"><strong>Expense · Activity</strong> — <code>THIS WEEK</code> integer-paise total, confirmed cards, native Share (WhatsApp/Messages) &amp; atomic delete.</span></li>
               <li><span class="screen-num">18</span><span class="screen-desc"><strong>Insights</strong> — Compose Canvas 4-week spline + delta chip, donut chart, exact totals, <code>✦ Meya noticed</code>.</span></li>
             </ol>
           </section>
@@ -1259,6 +1287,96 @@
           <section>
             <h2>Dark-First Material 3 Design System</h2>
             <p><code>#080C09</code> / <code>#101112</code> surfaces, <code>#6BE65B</code> lime &amp; <code>#F2B84B</code> amber accents, bundled <code>SpaceGrotesk</code> + <code>Inter</code> fonts, and edge-to-edge <code>MeyaBottomBar</code>.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <!-- BACKUP B6: IMAGE & OCR PRIVACY ACROSS PLATFORMS -->
+    <section class="slide" id="image-ocr" aria-labelledby="image-ocr-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Cross-Platform Image Pipeline <span class="backup-badge">Backup B6</span></p>
+            <h1 id="image-ocr-title">Why Text-Only OCR Beats Raw Image Uploads</h1>
+            <p class="summary">Android matches iOS’s privacy-first OCR architecture — enabling strikethrough PII redaction and offline Gemini Nano.</p>
+          </div>
+          <p class="stack">TakePicture · ML Kit OCR · bitmap = null</p>
+        </header>
+
+        <div style="display: grid; grid-template-rows: auto 1fr; gap: 1.2cqw; min-height: 0;">
+          <table class="ocr-table" aria-label="Cross-platform image processing comparison">
+            <thead>
+              <tr>
+                <th style="width: 18%;">Platform</th>
+                <th style="width: 48%;">How Images Are Processed</th>
+                <th style="width: 34%;">Privacy &amp; PII Redaction</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="is-android">
+                <td><strong>Android</strong><br><span style="font-size: 0.85cqw; color: var(--device);">This build</span></td>
+                <td>Full-res <code>TakePicture</code> / Gallery → <strong>on-device ML Kit OCR</strong> → <strong>text only</strong> (<code>bitmap = null</code>) to Gemini Nano or redacted text to Cloud.</td>
+                <td>Full <strong>strikethrough PII redaction</strong> before any cloud send; works 100% offline in Private mode.</td>
+              </tr>
+              <tr>
+                <td><strong>iOS</strong></td>
+                <td>On-device Vision OCR → <strong>text only</strong> to Apple Foundation Model (or redacted text to Cloud).</td>
+                <td>Full text PII redaction before cloud; raw photos stay on device.</td>
+              </tr>
+              <tr>
+                <td><strong>Web</strong></td>
+                <td>Browser lacks native Vision/ML Kit OCR → sends image directly to Cloud multimodal Gemini (with consent).</td>
+                <td>Cannot auto-redact PII inside raw image pixels before upload.</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="stack-routes">
+            <section class="stack-route stack-offline">
+              <div>
+                <p class="lane">Accuracy Safeguards on Android</p>
+                <h2>Full-Res Capture + Human-in-the-Loop</h2>
+                <ol class="stack-steps">
+                  <li>
+                    <h3>Full-Resolution Camera Capture</h3>
+                    <p>Uses <code>TakePicture</code> + <code>FileProvider</code> (not low-res thumbnails) so small tax &amp; fee print stays crisp for ML Kit OCR.</p>
+                  </li>
+                  <li>
+                    <h3>Auto-Expanded Confirm Screen</h3>
+                    <p>When <code>fromScreenshot == true</code>, Screen 06 auto-expands every extracted field so users immediately spot and fix any OCR slip.</p>
+                  </li>
+                </ol>
+              </div>
+            </section>
+
+            <section class="stack-route stack-cloud">
+              <div>
+                <p class="lane">Why Text-Only Matters for Fintech</p>
+                <h2>4 Guarantees Enabled by Local OCR</h2>
+                <ol class="stack-steps">
+                  <li>
+                    <h3>Pre-Cloud Strikethrough Redaction</h3>
+                    <p><code>PersonalInfoRedactor</code> masks names, phones, emails, PAN &amp; Aadhaar on OCR text before Cloud Consent.</p>
+                  </li>
+                  <li>
+                    <h3>Prompt-Injection &amp; Verbatim Grounding</h3>
+                    <p><code>PromptInjectionFilter</code> scrubs adversarial text and <code>TermsSanitizer</code> verifies every digit against verbatim quotes.</p>
+                  </li>
+                </ol>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <footer class="footer">
+          <section>
+            <h2>Zero Raw Bitmaps in Cloud</h2>
+            <p><code>MeyaViewModel</code> enforces <code>bitmap = null</code> on every cloud call — only user-approved redacted text leaves the phone.</p>
+          </section>
+          <section>
+            <h2>Future Escape Hatch</h2>
+            <p>For heavily stylized posters, an editable OCR preview lets users fix a single digit locally without ever uploading raw images.</p>
           </section>
         </footer>
       </div>
@@ -1363,6 +1481,7 @@
       <a href="#meya-voice" class="backup-link">B3 · Meya Voice</a>
       <a href="#live-agent" class="backup-link">B4 · Live &amp; Tools</a>
       <a href="#screens" class="backup-link">B5 · 19 Screens</a>
+      <a href="#image-ocr" class="backup-link">B6 · Image &amp; OCR</a>
       <span class="nav-divider" aria-hidden="true"></span>
       <button type="button" id="fullscreen">Full screen</button>
       <button type="button" id="print">Print slides</button>
