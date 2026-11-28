@@ -29,7 +29,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         Text("Where your data goes").font(.headline)
                         DataRouteRow(feature: "Expenses and Ask Meya", route: .onPhone,
-                                     detail: "Saved and answered on this phone. Nothing is sent.")
+                                     detail: "Expenses are saved and questions answered on this phone. Reading an answer aloud with Gemini voice sends that answer text.")
                         DataRouteRow(feature: "Offer scans", route: model.defaultMode == .private ? .onPhone : .cloud,
                                      detail: "Private scans stay on this phone. Cloud scans send the masked text to Gemini after you approve it.")
                         DataRouteRow(feature: "Contract check", route: .onPhone,
@@ -39,7 +39,7 @@ struct SettingsView: View {
                         DataRouteRow(feature: "Read aloud with Gemini voice", route: .cloud,
                                      detail: "Sends the summary text to Gemini to make the voice. Needs your approval.")
                         DataRouteRow(feature: "Talk to Meya", route: .cloud,
-                                     detail: "Streams your voice to Gemini. Meya can read cloud-scanned offers and subscriptions. Each session ends after 3 minutes. Needs your approval.")
+                                     detail: "Streams your voice to Gemini. Meya can read your spending totals, saved subscriptions and cloud-scanned offers. Each session ends after 3 minutes. Needs your approval.")
                     }
                     .meyaPanel()
 

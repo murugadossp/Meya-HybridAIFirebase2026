@@ -164,14 +164,14 @@ final class MeyaLiveTools {
         return ["subscriptions": .array(items)]
     }
 
-    /// Only cloud scans go to the Live session. Private scans are never sent.
+    /// Only cloud scans go to the Live session, and without their titles: a title can echo the user's own text.
     private func recentScans() -> JSONObject {
         guard let model else { return [:] }
         let items: [JSONValue] = model.history
             .filter { $0.source == .cloud }
             .prefix(5)
             .map { record in
-                var entry: JSONObject = ["name": .string(record.name), "source": .string("cloud")]
+                var entry: JSONObject = ["source": .string("cloud")]
                 if let total = record.cost.total { entry["total_paise"] = .number(Double(total)) }
                 if let period = record.terms.billingPeriod { entry["billing"] = .string(period.rawValue) }
                 return .object(entry)
