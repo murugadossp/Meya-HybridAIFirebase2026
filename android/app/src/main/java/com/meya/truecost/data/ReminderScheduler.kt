@@ -92,7 +92,7 @@ object ReminderScheduler {
         wm.cancelAllWorkByTag(tag)
 
         val nowMs = System.currentTimeMillis()
-        items.distinctBy { it.first }.sortedBy { it.first }.take(6).forEachIndexed { idx, (targetDate, body) ->
+        items.distinctBy { it.first }.sortedBy { it.first }.take(24).forEachIndexed { idx, (targetDate, body) ->
             val targetMs = targetDate.atTime(9, 0)
                 .atZone(ZoneId.systemDefault())
                 .toInstant()

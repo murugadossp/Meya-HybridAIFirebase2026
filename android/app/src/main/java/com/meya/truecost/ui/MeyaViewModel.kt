@@ -504,7 +504,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
         val scan = _ui.value.activeScan
         val canRemind = currentData.remindersEnabled && hasNotificationPermission()
         val auditNoticeDays = _ui.value.auditResult?.takeIf {
-            _ui.value.linkedAuditOffer?.id == scan.id
+            it.auditedOfferId == scan.id
         }?.renewalNoticeDays
         val commitment = TrackedCommitment(
             id = "sub-${UUID.randomUUID().toString().take(8)}",
@@ -699,9 +699,9 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                 val linked = _ui.value.linkedAuditOffer
                 val findings = ContractAuditor.findings(merged, approvedDoc, linked?.terms).toMutableList()
 
-                // Extract renewal notice days from approved contract text so reminders honor real deadlines.
+                // Extract renewal/cancellation notice days only when the clause ties notice to cancellation or non-renewal.
                 val noticeRegex = Regex(
-                    "[^.\\n]*(?:cancelled?\\s+(\\d+)\\s+days?\\s+before|(\\d+)\\s+days?\\s+(?:prior\\s+)?(?:written\\s+)?notice)[^.\\n]*",
+                    "[^.\\n]*(?:cancelled?\\s+(\\d+)\\s+days?\\s+before\\s+(?:expiry|renewal)|(\\d+)\\s+days?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:to\\s+cancel|before\\s+(?:expiry|renewal)|of\\s+(?:cancellation|non[- ]?renewal)))[^.\\n]*",
                     RegexOption.IGNORE_CASE
                 )
                 val noticeMatch = noticeRegex.find(approvedText)
@@ -752,6 +752,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                     chunkCount = chunks.size,
                     source = source,
                     linkedOfferSummary = linked?.let { "Compared against the ${it.name} offer you scanned" },
+                    auditedOfferId = linked?.id,
                     failedChunks = failedChunks,
                     unauditedPages = unauditedPages.sorted(),
                     renewalNoticeDays = extractedNoticeDays
@@ -812,14 +813,14 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // 2. Upcoming payment reminders (up to 6 future installments)
+        // 2. Upcoming payment reminders (up to 24 installments covering multi-year plans)
         for (i in 0 until schedule.paymentCount) {
             val payDate = schedule.dateOf(i)
             val remindDate = payDate.minusDays(2)
             if (remindDate.isAfter(today)) {
                 items.add(remindDate to "Payment ${i + 1} of ${schedule.paymentCount} (${Finance.formatINR(schedule.amounts[i])}) due on $payDate.")
             }
-            if (items.size >= 6) break
+            if (items.size >= 24) break
         }
 
         if (items.isNotEmpty()) {

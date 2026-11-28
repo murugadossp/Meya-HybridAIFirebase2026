@@ -118,7 +118,7 @@ fun SubscriptionsScreen(
     }
     val cancelSoonCount = remember(commitments) {
         commitments.count { c ->
-            val cb = c.schedule?.cancelBy ?: return@count false
+            val cb = c.effectiveCancelBy ?: return@count false
             DayCount.days(cb) in 0..14
         }
     }
@@ -205,7 +205,7 @@ fun SubscriptionsScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             filtered.forEach { item ->
                 val schedule = item.schedule
-                val cancelBy = schedule?.cancelBy
+                val cancelBy = item.effectiveCancelBy
                 val next = schedule?.nextPayment()
                 val urgent = cancelBy != null && DayCount.days(cancelBy) in 0..14
                 val icon = when (item.category) {

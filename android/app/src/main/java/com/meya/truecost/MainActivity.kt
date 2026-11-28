@@ -111,7 +111,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
 
     val hasUpcomingReminder = remember(persisted.commitments) {
         persisted.commitments.any { c ->
-            val cb = c.schedule?.cancelBy ?: return@any false
+            val cb = c.effectiveCancelBy ?: return@any false
             DayCount.days(cb) in 0..14
         }
     }
@@ -122,6 +122,8 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
     }
 
     fun navigateToTab(target: String) {
+        if (currentRoute == Routes.TRUECOST_READING) vm.cancelActiveWork()
+        vm.stopSpeaking()
         navController.navigate(target) {
             popUpTo(Routes.HOME) { saveState = true }
             launchSingleTop = true
@@ -378,7 +380,16 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         onEditText = vm::updateConsentEditedText,
                         onAllowAndSend = {
                             vm.approveCloudConsent(
-                                onNavigate = ::navigateFromScan,
+                                onNavigate = { route, popReading ->
+                                    navController.navigate(route) {
+                                        if (popReading) {
+                                            popUpTo(Routes.TRUECOST_READING) { inclusive = true }
+                                        } else {
+                                            popUpTo(Routes.CLOUD_CONSENT) { inclusive = true }
+                                        }
+                                        launchSingleTop = true
+                                    }
+                                },
                                 onErrorPop = { navController.popBackStack() }
                             )
                         },

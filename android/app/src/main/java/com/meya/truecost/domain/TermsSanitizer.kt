@@ -147,26 +147,36 @@ object TermsSanitizer {
             )
         }
 
-        // Value-in-quote verification: a matching substring alone isn't enough; the quote must contain the extracted number.
+        // Value-in-quote verification: parse complete numeric tokens so ₹1 never matches ₹1,500 and ₹999 matches ₹999.00.
         out.advertisedPrice?.let { v ->
-            if (!rxTest(amountPattern(v), out.quoteFor(TermField.ADVERTISED_PRICE))) {
+            if (!quoteContainsAmount(out.quoteFor(TermField.ADVERTISED_PRICE), v)) {
                 out = out.copy(advertisedPrice = null)
             }
         }
         out.introPrice?.let { v ->
-            if (!rxTest(amountPattern(v), out.quoteFor(TermField.INTRO_PRICE))) {
+            if (!quoteContainsAmount(out.quoteFor(TermField.INTRO_PRICE), v)) {
                 out = out.copy(introPrice = null)
+            }
+        }
+        out.introMonths?.let { m ->
+            val q = out.quoteFor(TermField.INTRO_MONTHS)
+            val firstMonthWord = m == 1 && rxTest("\\bfirst\\s+month\\b", q)
+            if (!firstMonthWord && !quoteContainsAmount(q, m.toDouble())) {
+                out = out.copy(introMonths = null)
             }
         }
         out.minimumCommitmentMonths?.let { m ->
             val q = out.quoteFor(TermField.MINIMUM_COMMITMENT_MONTHS)
-            val yearWord = if (m % 12 == 0) "|\\b${m / 12}\\s*[- ]?years?\\b|\\bone[- ]year\\b" else ""
-            if (!rxTest("${amountPattern(m.toDouble())}$yearWord", q)) {
+            val yearWord = m % 12 == 0 && (
+                (m == 12 && rxTest("\\bone[- ]year\\b", q)) ||
+                    quoteContainsAmount(q, (m / 12).toDouble())
+                )
+            if (!yearWord && !quoteContainsAmount(q, m.toDouble())) {
                 out = out.copy(minimumCommitmentMonths = null)
             }
         }
         out.cancellationFee?.takeIf { it > 0.0 }?.let { v ->
-            if (!rxTest(amountPattern(v), out.quoteFor(TermField.CANCELLATION_FEE))) {
+            if (!quoteContainsAmount(out.quoteFor(TermField.CANCELLATION_FEE), v)) {
                 out = out.copy(cancellationFee = null)
             }
         }
@@ -189,6 +199,16 @@ object TermsSanitizer {
     private fun replaceEvidence(terms: OfferTerms, field: TermField, quote: String): OfferTerms {
         val next = terms.evidence.filterNot { it.field == field.rawValue } + TermEvidence(field.rawValue, quote)
         return terms.copy(evidence = next)
+    }
+
+    private val numberTokenRegex = Regex("(?<![\\d.])\\d{1,3}(?:,\\d{2,3})*(?:\\.\\d+)?(?![\\d.])|(?<![\\d.])\\d+(?:\\.\\d+)?(?![\\d.])")
+
+    private fun quoteContainsAmount(quote: String, expected: Double): Boolean {
+        if (quote.isBlank()) return false
+        return numberTokenRegex.findAll(quote).any { m ->
+            val parsed = m.value.replace(",", "").toDoubleOrNull() ?: return@any false
+            kotlin.math.abs(parsed - expected) < 1e-6
+        }
     }
 
     private fun amountPattern(value: Double): String {

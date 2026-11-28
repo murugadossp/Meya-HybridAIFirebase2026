@@ -68,14 +68,28 @@ object SpeechScriptBuilder {
     }
 
     fun forAuditResults(result: AuditResult): String = buildString {
-        val newCount = result.newCount
-        if (newCount == 0) {
-            append("Meya finished auditing ${result.fileName} and found no extra terms beyond the scanned ad. ")
+        val isStandalone = result.linkedOfferSummary == null
+        if (isStandalone) {
+            val count = result.findings.size
+            if (count == 0) {
+                append("Meya finished auditing ${result.fileName} and found no structured financial terms. ")
+            } else {
+                append("In ${result.fileName}, Meya found $count contract term${if (count == 1) "" else "s"}. ")
+                result.findings.take(3).forEach { f ->
+                    val pg = f.page?.let { " on page $it" }.orEmpty()
+                    append("${f.title}$pg. ")
+                }
+            }
         } else {
-            append("In ${result.fileName}, Meya found $newCount term${if (newCount == 1) "" else "s"} not in the ad. ")
-            result.findings.filter { it.isNewInformation }.take(3).forEach { f ->
-                val pg = f.page?.let { " on page $it" }.orEmpty()
-                append("${f.title}$pg. ")
+            val newCount = result.newCount
+            if (newCount == 0) {
+                append("Meya finished auditing ${result.fileName} and found no extra terms beyond the scanned ad. ")
+            } else {
+                append("In ${result.fileName}, Meya found $newCount term${if (newCount == 1) "" else "s"} not in the ad. ")
+                result.findings.filter { it.isNewInformation }.take(3).forEach { f ->
+                    val pg = f.page?.let { " on page $it" }.orEmpty()
+                    append("${f.title}$pg. ")
+                }
             }
         }
         if (result.isIncomplete) {

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meya.truecost.domain.AdComparison
 import com.meya.truecost.domain.AuditResult
 import com.meya.truecost.domain.Finance
 import com.meya.truecost.domain.LoadedDocument
@@ -475,6 +476,21 @@ fun AuditResultsScreen(
                         finding.page?.let { pg ->
                             Text("Page $pg", color = MeyaColors.Grey, fontSize = 12.sp)
                         }
+                    }
+                    when (val cmp = finding.comparison) {
+                        AdComparison.NotInAd -> {
+                            Spacer(Modifier.height(6.dp))
+                            StatusPill("Not in ad", isPositive = false)
+                        }
+                        is AdComparison.Differs -> {
+                            Spacer(Modifier.height(6.dp))
+                            StatusPill("Differs · ad said ${cmp.adSaid}", isPositive = false)
+                        }
+                        AdComparison.MatchesAd -> {
+                            Spacer(Modifier.height(6.dp))
+                            StatusPill("Matches ad", isPositive = true)
+                        }
+                        AdComparison.NoAd -> Unit
                     }
                     if (finding.quote.isNotBlank()) {
                         Spacer(Modifier.height(10.dp))

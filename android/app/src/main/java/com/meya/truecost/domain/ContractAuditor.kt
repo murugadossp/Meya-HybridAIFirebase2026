@@ -79,6 +79,7 @@ data class AuditResult(
     val chunkCount: Int,
     val source: InferenceSourceKind,
     val linkedOfferSummary: String? = null,
+    val auditedOfferId: String? = null,
     val failedChunks: Int = 0,
     val unauditedPages: List<Int> = emptyList(),
     val renewalNoticeDays: Int? = null

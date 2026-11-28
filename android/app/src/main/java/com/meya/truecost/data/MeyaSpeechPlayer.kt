@@ -63,6 +63,8 @@ class MeyaSpeechPlayer(
     private var activeTrack: AudioTrack? = null
     private var localTts: TextToSpeech? = null
     private var localTtsReady = false
+    @Volatile
+    private var playbackToken: Long = 0L
 
     fun speak(
         plainScript: String,
@@ -71,6 +73,7 @@ class MeyaSpeechPlayer(
     ) {
         stop()
         if (plainScript.isBlank()) return
+        val token = ++playbackToken
 
         activeJob = scope.launch {
             _isSpeaking.value = true
@@ -83,15 +86,18 @@ class MeyaSpeechPlayer(
                     )
                     if (streamed) return@launch
                 }
-                // Private / Offline / Unconfigured fallback: on-device Android TextToSpeech
+                if (token != playbackToken) return@launch
+                // Private / Offline / Unconfigured fallback: strictly offline Android TextToSpeech voice
                 _activeSourceLabel.value = "● On-device voice"
-                speakOnDevice(plainScript)
+                speakOnDevice(plainScript, token)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Speech playback failed: ${e.message}")
-                _isSpeaking.value = false
-                _activeSourceLabel.value = null
+                if (token == playbackToken) {
+                    _isSpeaking.value = false
+                    _activeSourceLabel.value = null
+                }
             }
         }
     }
@@ -172,10 +178,16 @@ class MeyaSpeechPlayer(
         false
     }
 
-    private fun speakOnDevice(text: String) {
+    private fun speakOnDevice(text: String, token: Long) {
+        if (token != playbackToken) return
         val utteranceId = UUID.randomUUID().toString()
         val existing = localTts
         if (existing != null && localTtsReady) {
+            if (!selectOfflineVoice(existing)) {
+                _isSpeaking.value = false
+                _activeSourceLabel.value = null
+                return
+            }
             existing.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             return
         }
@@ -183,21 +195,31 @@ class MeyaSpeechPlayer(
         created = TextToSpeech(context.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 localTtsReady = true
-                created?.language = Locale("en", "IN")
-                created?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                val engine = created ?: return@TextToSpeech
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
                     override fun onDone(id: String?) {
-                        _isSpeaking.value = false
-                        _activeSourceLabel.value = null
+                        if (token == playbackToken) {
+                            _isSpeaking.value = false
+                            _activeSourceLabel.value = null
+                        }
                     }
                     @Deprecated("Deprecated in Android API")
                     override fun onError(id: String?) {
-                        _isSpeaking.value = false
-                        _activeSourceLabel.value = null
+                        if (token == playbackToken) {
+                            _isSpeaking.value = false
+                            _activeSourceLabel.value = null
+                        }
                     }
                 })
-                created?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-            } else {
+                if (token != playbackToken) return@TextToSpeech
+                if (!selectOfflineVoice(engine)) {
+                    _isSpeaking.value = false
+                    _activeSourceLabel.value = null
+                    return@TextToSpeech
+                }
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            } else if (token == playbackToken) {
                 _isSpeaking.value = false
                 _activeSourceLabel.value = null
             }
@@ -205,7 +227,20 @@ class MeyaSpeechPlayer(
         localTts = created
     }
 
+    /** Selects an offline-only Android TTS voice so local fallback never contacts a network TTS service. */
+    private fun selectOfflineVoice(engine: TextToSpeech): Boolean {
+        val offlineVoice = runCatching {
+            engine.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == "en" }
+        }.getOrNull()
+        if (offlineVoice != null) {
+            engine.voice = offlineVoice
+            return true
+        }
+        return false
+    }
+
     fun stop() {
+        playbackToken++
         activeJob?.cancel()
         activeJob = null
         runCatching {

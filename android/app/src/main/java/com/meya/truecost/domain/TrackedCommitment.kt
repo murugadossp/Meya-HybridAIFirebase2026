@@ -33,6 +33,13 @@ data class TrackedCommitment(
 
     val schedule: CommitmentSchedule?
         get() = CommitmentSchedule.create(terms, startDate)
+
+    /** Notice-adjusted cancellation deadline used consistently across Home bell, Subscriptions list, and Detail. */
+    val effectiveCancelBy: LocalDate?
+        get() {
+            val cb = schedule?.cancelBy ?: return null
+            return renewalNoticeDays?.let { cb.minusDays(it.toLong()) } ?: cb
+        }
 }
 
 /**

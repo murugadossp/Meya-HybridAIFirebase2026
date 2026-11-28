@@ -30,12 +30,9 @@ The app builds and runs all 19 screens without `google-services.json` (using on-
 
 ## Build & Test
 
-Open `android/` in **Android Studio** (JDK 17, Android SDK 35) — Android Studio syncs Gradle automatically.
-
-To run from the command line, first generate the Gradle wrapper (once Gradle / JDK 17 is installed) or use Android Studio's bundled Gradle:
+Open `android/` in **Android Studio** (AGP 9.5.3, Gradle 9.6.0, Kotlin 2.4.0, compileSdk 35/37) or run the checked-in Gradle wrapper directly:
 
 ```bash
 cd android
-gradle wrapper --gradle-version 8.11.1
 ./gradlew testDebugUnitTest assembleDebug
 ```
