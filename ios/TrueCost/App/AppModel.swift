@@ -59,6 +59,11 @@ final class AppModel {
     /// The Talk to Meya session while its sheet is open. Owned here, so views only observe it.
     var liveTalk: MeyaLiveVoiceAgent?
 
+    /// Live Talk sends audio to Gemini, so it needs cloud AI and Gemini voice both on, and the app's Gemini config.
+    var liveTalkAllowed: Bool {
+        cloudAllowed && MeyaVoicePreferences.allowCloudVoice && CloudConfig.isConfigured
+    }
+
     @MainActor func startLiveTalk() {
         guard liveTalk == nil else { return }
         liveTalk = MeyaLiveVoiceAgent(model: self)

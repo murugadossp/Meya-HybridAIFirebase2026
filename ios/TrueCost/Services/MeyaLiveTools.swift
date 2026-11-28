@@ -11,6 +11,15 @@ final class MeyaLiveTools {
     private(set) var pendingOffer: PendingLiveOffer?
     private var awaitingConfirmation = false
     private var userWordsSinceAsk = ""
+    /// The expense Meya read back. A save writes exactly this, never the model's later arguments.
+    private var stagedExpense: StagedExpense?
+
+    struct StagedExpense: Equatable {
+        var paise: Int
+        var category: ExpenseCategory
+        var note: String
+        var summary: String
+    }
 
     init(model: AppModel) {
         self.model = model
@@ -54,14 +63,10 @@ final class MeyaLiveTools {
         ),
         FunctionDeclaration(
             name: "confirm_save_subscription",
-            description: "Saves the staged offer as a subscription. Set user_confirmed to true only after the user clearly says yes.",
+            description: "Saves the staged offer exactly as read back. Set user_confirmed to true only after the user clearly says yes.",
             parameters: [
-                "name": .string(description: "Subscription name"),
-                "category": .string(description: "Optional category, such as Fitness or Streaming"),
-                "start_date_iso": .string(description: "Start date as YYYY-MM-DD"),
                 "user_confirmed": .boolean(description: "True only after the user confirmed"),
-            ],
-            optionalParameters: ["name", "category", "start_date_iso"]
+            ]
         ),
         FunctionDeclaration(
             name: "log_spoken_expense",
@@ -85,7 +90,7 @@ final class MeyaLiveTools {
     /// The user tapped "Confirm & Save". A tap is a clear yes, so no spoken word is needed.
     func savePendingOfferFromTap() async {
         guard let offer = pendingOffer, !offer.isSaved else { return }
-        _ = await save(offer, name: offer.name, start: Calendar.current.startOfDay(for: .now))
+        _ = await save(offer, start: Calendar.current.startOfDay(for: .now))
     }
 
     func run(name: String, args: JSONObject) async -> JSONObject {
@@ -104,8 +109,8 @@ final class MeyaLiveTools {
     private func spendingSummary(query: String?) -> JSONObject {
         guard let model else { return [:] }
         let entries = model.expenses
-        let week = SpendingQuestion.answer("this week", from: entries)
-        let fourWeeks = SpendingQuestion.answer("last four weeks", from: entries)
+        let week = SpendingQuestion.answer("How much did I spend this week?", from: entries)
+        let fourWeeks = SpendingQuestion.answer("How much did I spend in the last four weeks?", from: entries)
         let spent = fourWeeks?.entries ?? []
         let total = Expense.total(spent)
 
@@ -140,9 +145,10 @@ final class MeyaLiveTools {
         return result
     }
 
+    /// Only cloud-read offers go to the Live session, the same rule as recent scans.
     private func subscriptions() -> JSONObject {
         guard let model else { return [:] }
-        let items: [JSONValue] = model.commitments.map { item in
+        let items: [JSONValue] = model.commitments.filter { $0.source == .cloud }.map { item in
             var entry: JSONObject = ["name": .string(item.name), "category": .string(item.category.rawValue)]
             if let schedule = item.schedule {
                 entry["finished"] = .bool(schedule.isFinished)
@@ -225,7 +231,8 @@ final class MeyaLiveTools {
         let record = ScanRecord(name: name, text: text, terms: sanitized, source: .onDevice, seconds: 0)
         let breakdown = Finance.breakdownText(sanitized, cost)
         pendingOffer = PendingLiveOffer(name: name, record: record, cost: cost, breakdown: breakdown)
-        awaitingConfirmation = false
+        // The first yes after the read-back counts, so start listening for it now.
+        askForConfirmation()
 
         var result: JSONObject = ["status": .string("staged"), "name": .string(name)]
         if let total = cost.total { result["total_paise"] = .number(Double(total)) }
@@ -235,8 +242,12 @@ final class MeyaLiveTools {
         return result
     }
 
+    /// The subscription saves exactly the offer that was read back. The model can't change its name or date.
     private func confirmSubscription(_ args: JSONObject) async -> JSONObject {
         guard let offer = pendingOffer, !offer.isSaved else { return ["status": .string("no_pending_offer")] }
+        guard offer.cost.total != nil else {
+            return ["status": .string("incomplete"), "missing": .array(offer.cost.missing.map { .string($0) })]
+        }
         guard Self.flag(args, "user_confirmed"), userAffirmed() else {
             askForConfirmation()
             return [
@@ -244,22 +255,37 @@ final class MeyaLiveTools {
                 "instruction": .string("Ask the user to confirm saving this subscription out loud."),
             ]
         }
-        let start = Self.text(args, "start_date_iso").flatMap(LiveDayFormat.date) ?? Calendar.current.startOfDay(for: .now)
-        return await save(offer, name: Self.text(args, "name") ?? offer.name, start: start)
+        return await save(offer, start: Calendar.current.startOfDay(for: .now))
     }
 
-    private func save(_ offer: PendingLiveOffer, name: String, start: Date) async -> JSONObject {
+    private func save(_ offer: PendingLiveOffer, start: Date) async -> JSONObject {
         guard let model else { return [:] }
-        model.track(offer.record, name: name, startDate: start)
-        if let index = model.commitments.lastIndex(where: { $0.text == offer.record.text && $0.terms == offer.record.terms }) {
-            model.commitments[index].remindersOn = true
-            await ReminderScheduler.schedule(model.commitments[index])
+        guard offer.cost.total != nil else {
+            return ["status": .string("incomplete"), "missing": .array(offer.cost.missing.map { .string($0) })]
         }
-        pendingOffer?.isSaved = true
+        guard !model.isTracking(offer.record) else {
+            // Already saved: leave the existing record and its reminder setting untouched.
+            pendingOffer?.isSaved = true
+            awaitingConfirmation = false
+            return ["status": .string("already_saved"), "name": .string(offer.name)]
+        }
+        model.track(offer.record, name: offer.name, startDate: start)
+        guard let index = model.commitments.lastIndex(where: { $0.text == offer.record.text && $0.terms == offer.record.terms }) else {
+            return ["status": .string("save_failed")]
+        }
+        model.commitments[index].remindersOn = true
+        let saved = model.commitments[index]
+        // Mark the offer saved before waiting, so a newer offer staged meanwhile isn't marked by mistake.
+        if pendingOffer?.record.text == offer.record.text && pendingOffer?.record.terms == offer.record.terms {
+            pendingOffer?.isSaved = true
+        }
         awaitingConfirmation = false
-        return ["status": .string("saved"), "name": .string(name)]
+        await ReminderScheduler.schedule(saved)
+        return ["status": .string("saved"), "name": .string(offer.name)]
     }
 
+    /// Stages the expense on the first call. A confirmed call saves only the staged amount, category and note.
+    /// If the model changed any of them, the change is read back again instead of saved.
     private func logExpense(_ args: JSONObject) -> JSONObject {
         guard let model else { return [:] }
         guard let amount = Self.number(args, "amount_rupees"), amount.isFinite, amount > 0, amount <= 1_000_000_000 else {
@@ -267,22 +293,27 @@ final class MeyaLiveTools {
         }
         let paise = Int((amount * 100).rounded())
         let category = Self.category(Self.text(args, "category")) ?? .other
-        let summary = "\(Money.format(paise)) for \(category.rawValue)"
-        guard Self.flag(args, "user_confirmed"), userAffirmed() else {
+        let note = Self.text(args, "note") ?? ""
+        let requested = StagedExpense(paise: paise, category: category, note: note,
+                                      summary: "\(Money.format(paise)) for \(category.rawValue)")
+        let confirmed = Self.flag(args, "user_confirmed")
+        guard confirmed, stagedExpense == requested, userAffirmed(), let staged = stagedExpense else {
+            if stagedExpense != requested { stagedExpense = requested }
             askForConfirmation()
             return [
                 "status": .string("awaiting_confirmation"),
-                "summary": .string(summary),
+                "summary": .string(requested.summary),
                 "instruction": .string("Read this back and ask the user to confirm."),
             ]
         }
         do {
-            try model.saveExpense(Expense(amountPaise: paise, category: category, date: .now, note: Self.text(args, "note") ?? ""))
+            try model.saveExpense(Expense(amountPaise: staged.paise, category: staged.category, date: .now, note: staged.note))
         } catch {
             return ["status": .string("save_failed")]
         }
+        stagedExpense = nil
         awaitingConfirmation = false
-        return ["status": .string("saved"), "summary": .string(summary)]
+        return ["status": .string("saved"), "summary": .string(staged.summary)]
     }
 
     private func askForConfirmation() {
@@ -290,16 +321,23 @@ final class MeyaLiveTools {
         userWordsSinceAsk = ""
     }
 
+    /// A yes counts only when the user said one and nothing negating it, such as "don't save it".
     private func userAffirmed() -> Bool {
         guard awaitingConfirmation else { return false }
         let words = userWordsSinceAsk.lowercased()
             .components(separatedBy: CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters))
+        if words.contains(where: { Self.negations.contains($0) }) { return false }
         return words.contains { Self.affirmations.contains($0) }
     }
 
     private static let affirmations: Set<String> = [
         "yes", "yeah", "yep", "yup", "confirm", "confirmed", "sure", "ok", "okay", "correct", "save",
         "haan", "ha", "avunu", "sare", "hauda", "ஆம்", "ஆமா", "సరే", "అవును", "हाँ", "हां", "ठीक", "ಹೌದು", "ಸರಿ",
+    ]
+
+    private static let negations: Set<String> = [
+        "no", "not", "dont", "don't", "never", "cancel", "stop", "wait", "nahi", "vendam", "illa", "kadu", "లేదు", "వద్దు",
+        "नहीं", "ना", "இல்லை", "வேண்டாம்", "ಇಲ್ಲ", "ಬೇಡ",
     ]
 
     private static func category(_ raw: String?) -> ExpenseCategory? {

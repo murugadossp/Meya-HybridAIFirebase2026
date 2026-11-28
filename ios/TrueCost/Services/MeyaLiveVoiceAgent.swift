@@ -63,7 +63,13 @@ final class MeyaLiveVoiceAgent {
                 await session.close()
                 return
             }
-            try configureAudio(session: session)
+            do {
+                try configureAudio(session: session)
+            } catch {
+                // The socket is already open, so close it before reporting the failure.
+                await session.close()
+                throw error
+            }
             live = session
             phase = .listening
             startReceiving(session)

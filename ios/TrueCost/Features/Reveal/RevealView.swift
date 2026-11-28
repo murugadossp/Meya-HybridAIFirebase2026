@@ -28,7 +28,8 @@ struct RevealView: View {
 
                 totalCard
 
-                if let total = session.cost.total {
+                // The script doesn't say "before tax", so an unknown-tax total isn't read aloud.
+                if let total = session.cost.total, !session.cost.taxUnknown {
                     ReadAloudControls(
                         script: SpeechScriptBuilder.forReveal(
                             totalPaise: total, months: session.cost.months > 0 ? session.cost.months : nil,

@@ -86,6 +86,31 @@ struct LiveToolsTests {
         }
     }
 
+    @Test func aNegatedReplyNeverCountsAsAYes() async {
+        await withTools { tools, model in
+            let before = model.expenses.count
+            let args: JSONObject = ["amount_rupees": .number(350), "category": .string("Groceries"), "user_confirmed": .bool(true)]
+            _ = await tools.run(name: "log_spoken_expense", args: args)
+            // "save" is in the yes list, but "don't" negates it.
+            tools.noteUserSpeech("no, don't save it")
+            #expect(text(await tools.run(name: "log_spoken_expense", args: args), "status") == "awaiting_confirmation")
+            #expect(model.expenses.count == before)
+        }
+    }
+
+    @Test func aChangedAmountIsReadBackAgainInsteadOfSaved() async {
+        await withTools { tools, model in
+            let before = model.expenses.count
+            let stated: JSONObject = ["amount_rupees": .number(350), "category": .string("Groceries")]
+            _ = await tools.run(name: "log_spoken_expense", args: stated)
+            tools.noteUserSpeech("yes")
+            // The model now confirms a different amount than the one read back.
+            let changed: JSONObject = ["amount_rupees": .number(5_000), "category": .string("Groceries"), "user_confirmed": .bool(true)]
+            #expect(text(await tools.run(name: "log_spoken_expense", args: changed), "status") == "awaiting_confirmation")
+            #expect(model.expenses.count == before)
+        }
+    }
+
     @Test func invalidExpenseAmountIsRejectedBeforeAnyConfirmation() async {
         await withTools { tools, _ in
             let result = await tools.run(name: "log_spoken_expense", args: ["amount_rupees": .number(-20)])

@@ -41,6 +41,10 @@ struct MeyaLiveTalkSheet: View {
                         .buttonStyle(.tcPrimary)
                     }
                     .meyaPage()
+                } else if !model.liveTalkAllowed {
+                    unavailable
+                } else if !MeyaVoicePreferences.liveConsentSeen {
+                    disclosure
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
                 }
@@ -55,13 +59,52 @@ struct MeyaLiveTalkSheet: View {
             }
         }
         .task {
-            model.startLiveTalk()
-            await model.liveTalk?.start()
+            // The first session waits for the disclosure. Later ones start as soon as the sheet opens.
+            guard model.liveTalkAllowed, MeyaVoicePreferences.liveConsentSeen else { return }
+            await startSession()
         }
         .onDisappear { model.endLiveTalk() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.liveTalk?.end(reason: "Talk ended when Meya went to the background.") }
         }
+    }
+
+    private func startSession() async {
+        model.startLiveTalk()
+        await model.liveTalk?.start()
+    }
+
+    private var unavailable: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Talk live is off", systemImage: "waveform.slash")
+                .font(.headline)
+            Text("Turn on cloud AI and Gemini voice in Settings to talk with Meya. Your microphone stays off until then.")
+                .font(.subheadline).foregroundStyle(MeyaDesign.muted)
+        }
+        .meyaPanel()
+        .meyaPage()
+    }
+
+    /// Shown once before the first Live session: the microphone audio and the summaries Meya can read go to Gemini.
+    private var disclosure: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Before you talk", systemImage: "hand.raised")
+                .font(.headline)
+            Text("Talk to Meya streams your voice to Google’s Gemini service through Firebase AI Logic while you talk. Meya can also read your saved subscriptions and cloud-scanned offers to answer. Private scans never leave this phone.")
+                .font(.subheadline).foregroundStyle(MeyaDesign.muted)
+            Text("Each session ends after 3 minutes.")
+                .font(.footnote).foregroundStyle(MeyaDesign.muted)
+            Button("Allow and start talking", systemImage: "waveform") {
+                MeyaVoicePreferences.liveConsentSeen = true
+                Task { await startSession() }
+            }
+            .buttonStyle(.tcPrimary)
+            Button("Not now") { dismiss() }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .buttonStyle(.bordered)
+        }
+        .meyaPanel()
+        .meyaPage()
     }
 
     private func revealAction(_ offer: PendingLiveOffer) -> (() -> Void)? {

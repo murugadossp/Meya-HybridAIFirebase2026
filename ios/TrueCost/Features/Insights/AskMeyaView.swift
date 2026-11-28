@@ -21,10 +21,10 @@ struct AskMeyaView: View {
                             .accessibilityLabel("Your spending question")
                             .lineLimit(2...4)
                             .focused($editing)
-                        MeyaSpeechButton(text: $input, onDictationChange: { isDictating = $0 }, onTalkWhenEmpty: {
+                        MeyaSpeechButton(text: $input, onDictationChange: { isDictating = $0 }, onTalkWhenEmpty: model.liveTalkAllowed ? {
                             editing = false
                             showTalk = true
-                        })
+                        } : nil)
                             .disabled(playback.state != .idle)
                     }
                     Button("Ask Meya", systemImage: "arrow.up") { ask(input) }

@@ -23,9 +23,17 @@ enum MeyaVoicePreferences {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: languageKey) }
     }
 
-    /// The user has agreed once that spoken summaries and Live Talk may use Gemini.
+    /// The user has agreed once that spoken summaries may use Gemini.
     static var cloudConsentSeen: Bool {
         get { UserDefaults.standard.bool(forKey: consentSeenKey) }
         set { UserDefaults.standard.set(newValue, forKey: consentSeenKey) }
     }
+
+    /// Live Talk streams microphone audio, so it has its own disclosure before the first session.
+    static var liveConsentSeen: Bool {
+        get { UserDefaults.standard.bool(forKey: liveConsentSeenKey) }
+        set { UserDefaults.standard.set(newValue, forKey: liveConsentSeenKey) }
+    }
+
+    private static let liveConsentSeenKey = "meya.voice.liveConsentSeen"
 }

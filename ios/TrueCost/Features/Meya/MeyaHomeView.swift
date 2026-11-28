@@ -84,15 +84,17 @@ struct MeyaHomeView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Ask Meya about your spending")
-                    Button {
-                        showTalk = true
-                    } label: {
-                        Label("Talk live", systemImage: "waveform")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                    if model.liveTalkAllowed {
+                        Button {
+                            showTalk = true
+                        } label: {
+                            Label("Talk live", systemImage: "waveform")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityHint("Speak to Meya and hear the answer")
                     }
-                    .buttonStyle(.bordered)
-                    .accessibilityHint("Speak to Meya and hear the answer")
                 }
                 .meyaPanel(padding: 14)
             }
