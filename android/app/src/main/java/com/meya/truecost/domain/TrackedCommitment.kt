@@ -81,7 +81,8 @@ class CommitmentSchedule private constructor(
             var taxedBefore = 0.0
             for (amt in base) {
                 cumulative += amt
-                val taxedNow = roundHalfUp(cumulative * (100.0 + tax) / 100.0)
+                // Share exact Finance tax rounding (base + roundHalfUp(base * tax / 100)) so installment sum == reveal total.
+                val taxedNow = cumulative + Finance.roundHalfUp(cumulative * tax / 100.0)
                 result.add((taxedNow - taxedBefore).roundToLong())
                 taxedBefore = taxedNow
             }
@@ -126,6 +127,7 @@ class CommitmentSchedule private constructor(
     companion object {
         fun create(terms: OfferTerms, start: LocalDate): CommitmentSchedule? {
             if (Finance.commitmentCost(terms).total == null) return null
+            if ((terms.minimumCommitmentMonths ?: 0) > Finance.MAX_COMMITMENT_MONTHS) return null
             return CommitmentSchedule(terms, start)
         }
     }

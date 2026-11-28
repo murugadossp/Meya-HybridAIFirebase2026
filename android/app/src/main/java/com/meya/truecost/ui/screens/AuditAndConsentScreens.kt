@@ -67,6 +67,7 @@ import com.meya.truecost.ui.theme.SpaceGroteskFamily
 @Composable
 fun AuditChoosePdfScreen(
     selectedPdf: LoadedDocument?,
+    isPdfLoading: Boolean,
     linkedOffer: ScanRecord?,
     onBack: () -> Unit,
     onPickPdf: (android.net.Uri) -> Unit,
@@ -125,7 +126,11 @@ fun AuditChoosePdfScreen(
                 IconCircleBadge(icon = Icons.Rounded.Description)
                 Text("Choose the contract PDF", color = MeyaColors.White, fontWeight = FontWeight.Medium, fontSize = 15.sp)
                 Text(
-                    text = selectedPdf?.let { "${it.fileName} · ${it.pageCount} pages" } ?: "Tap to select a PDF file",
+                    text = when {
+                        isPdfLoading -> "Reading PDF pages…"
+                        selectedPdf != null -> "${selectedPdf.fileName} · ${selectedPdf.pageCount} pages"
+                        else -> "Tap to select a PDF file"
+                    },
                     color = MeyaColors.Grey,
                     fontSize = 12.sp
                 )
@@ -168,7 +173,11 @@ fun AuditChoosePdfScreen(
         )
 
         Spacer(Modifier.weight(1f))
-        PrimaryLimeButton(text = "Continue", onClick = onContinue)
+        PrimaryLimeButton(
+            text = if (isPdfLoading) "Loading PDF…" else "Continue",
+            enabled = selectedPdf != null && !isPdfLoading,
+            onClick = onContinue
+        )
     }
 }
 
@@ -357,7 +366,42 @@ fun AuditResultsScreen(
                     fontSize = 22.sp
                 )
             }
-            SourceBadge(BadgeKind.CLOUD)
+            SourceBadge(result?.source?.let(BadgeKind::fromSource) ?: BadgeKind.CLOUD)
+        }
+
+        if (result?.isIncomplete == true) {
+            com.meya.truecost.ui.components.WarningCard {
+                Text(
+                    text = "⚠ Partial audit (${result.failedChunks} section${if (result.failedChunks == 1) "" else "s"} failed)",
+                    color = MeyaColors.Amber,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(4.dp))
+                val pageList = result.unauditedPages.joinToString(", ") { "Page $it" }
+                Text(
+                    text = "Some parts could not be checked ($pageList). Review those pages directly in the original PDF.",
+                    color = MeyaColors.Grey,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        if (result?.conflicts?.isNotEmpty() == true) {
+            com.meya.truecost.ui.components.WarningCard {
+                Text(
+                    text = "⚠ Conflicting terms found across contract sections",
+                    color = MeyaColors.Amber,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Check the original contract for: ${result.conflicts.joinToString(", ") { it.rawValue.replace('_', ' ') }}.",
+                    color = MeyaColors.Grey,
+                    fontSize = 12.sp
+                )
+            }
         }
 
         // Hero summary card

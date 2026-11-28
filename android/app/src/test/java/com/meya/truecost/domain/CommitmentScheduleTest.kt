@@ -24,4 +24,17 @@ class CommitmentScheduleTest {
         assertEquals(cost.total, schedule.totalPaise)
         assertEquals(LocalDate.of(2027, 11, 5), schedule.cancelBy)
     }
+
+    @Test
+    fun `schedule tax rounding matches Finance reveal total on half-paise edge case`() {
+        val terms = OfferTerms(
+            currency = Currency.INR,
+            advertisedPrice = 15.0,
+            billingPeriod = BillingPeriod.ONE_TIME,
+            taxExcludedPercent = 5.1
+        )
+        val schedule = CommitmentSchedule.create(terms, LocalDate.of(2026, 11, 5))
+        assertNotNull(schedule)
+        assertEquals(Finance.commitmentCost(terms).total, schedule!!.totalPaise)
+    }
 }

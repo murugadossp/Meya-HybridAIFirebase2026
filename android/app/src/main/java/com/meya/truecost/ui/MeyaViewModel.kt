@@ -1,8 +1,12 @@
 package com.meya.truecost.ui
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.meya.truecost.data.CloudConfig
@@ -30,6 +34,7 @@ import com.meya.truecost.domain.PersonalInfoRedactor
 import com.meya.truecost.domain.ScanMode
 import com.meya.truecost.domain.ScanRecord
 import com.meya.truecost.domain.TermField
+import com.meya.truecost.domain.TermsSanitizer
 import com.meya.truecost.domain.TextChunker
 import com.meya.truecost.domain.TrackedCommitment
 import kotlinx.coroutines.CancellationException
@@ -62,7 +67,8 @@ data class PendingCloudConsent(
     val mode: ScanMode,
     val offerName: String,
     val fromScreenshot: Boolean = false,
-    val document: LoadedDocument? = null
+    val document: LoadedDocument? = null,
+    val isSampleContract: Boolean = false
 )
 
 data class ActiveScanSession(
@@ -82,8 +88,11 @@ data class ActiveScanSession(
 
 data class MeyaUiState(
     val activeScan: ActiveScanSession = ActiveScanSession(),
+    val readingPreview: ActiveScanSession? = null,
     val pendingConsent: PendingCloudConsent? = null,
     val selectedPdf: LoadedDocument? = SampleData.fitZoneSampleContract,
+    val isSamplePdf: Boolean = true,
+    val isPdfLoading: Boolean = false,
     val linkedAuditOffer: ScanRecord? = SampleData.initialScans.first(),
     val auditResult: AuditResult? = null,
     val expenseDraft: ExpenseDraft = ExpenseDraft(
@@ -118,9 +127,22 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
 
     val isCloudConfigured: Boolean get() = CloudConfig.isConfigured
 
+    fun hasNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            getApplication(),
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun showBanner(message: String) {
+        _ui.update { it.copy(statusBanner = message) }
+    }
+
     fun cancelActiveWork() {
         activeWorkJob?.cancel()
         activeWorkJob = null
+        _ui.update { it.copy(readingPreview = null) }
     }
 
     fun cancelCloudConsent() {
@@ -140,7 +162,20 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setRemindersEnabled(enabled: Boolean) {
-        viewModelScope.launch { store.setRemindersEnabled(enabled) }
+        viewModelScope.launch {
+            if (enabled && !hasNotificationPermission()) {
+                _ui.update { it.copy(statusBanner = "Notification permission is blocked. Enable notifications in Android Settings.") }
+                store.setRemindersEnabled(false)
+                return@launch
+            }
+            store.setRemindersEnabled(enabled)
+            val app = getApplication<Application>()
+            if (!enabled) {
+                currentData.commitments.forEach { ReminderScheduler.cancelReminder(app, it.id) }
+            } else {
+                currentData.commitments.filter { it.remindersOn }.forEach { scheduleForCommitment(it) }
+            }
+        }
     }
 
     fun clearBanner() {
@@ -178,23 +213,25 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         cancelActiveWork()
         val scanId = "scan-${UUID.randomUUID().toString().take(8)}"
-        _ui.update {
-            it.copy(
-                activeScan = ActiveScanSession(
-                    id = scanId,
-                    offerName = offerName,
-                    rawText = text,
-                    mode = mode,
-                    fromScreenshot = fromScreenshot,
-                    readingStep = 1,
-                    errorMessage = null
-                )
-            )
-        }
+        val initialSession = ActiveScanSession(
+            id = scanId,
+            offerName = offerName,
+            rawText = text,
+            mode = mode,
+            fromScreenshot = fromScreenshot,
+            readingStep = 1,
+            errorMessage = null
+        )
+        _ui.update { it.copy(activeScan = initialSession, readingPreview = initialSession) }
         onNavigate(Routes.TRUECOST_READING, false)
 
         activeWorkJob = viewModelScope.launch {
-            _ui.update { it.copy(activeScan = it.activeScan.copy(readingStep = 2)) }
+            _ui.update {
+                it.copy(
+                    activeScan = it.activeScan.copy(readingStep = 2),
+                    readingPreview = it.readingPreview?.copy(readingStep = 2)
+                )
+            }
             try {
                 val outcome = extractor.extractOffer(
                     rawText = text,
@@ -203,17 +240,13 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                     allowCloudSetting = currentData.allowCloudAi,
                     bitmap = null
                 )
-                _ui.update {
-                    it.copy(
-                        activeScan = it.activeScan.copy(
-                            terms = outcome.terms,
-                            source = outcome.source,
-                            seconds = outcome.seconds,
-                            readingStep = 3,
-                            removedInjections = outcome.removedInjections
-                        )
-                    )
-                }
+                val completed = _ui.value.activeScan.copy(
+                    terms = outcome.terms,
+                    source = outcome.source,
+                    seconds = outcome.seconds,
+                    readingStep = 3,
+                    removedInjections = outcome.removedInjections
+                )
                 val record = ScanRecord(
                     id = scanId,
                     name = offerName,
@@ -223,8 +256,8 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                     seconds = outcome.seconds,
                     fromScreenshot = fromScreenshot
                 )
-                store.saveScans(listOf(record) + currentData.scans)
-                _ui.update { it.copy(linkedAuditOffer = record) }
+                store.updateScans { listOf(record) + it }
+                _ui.update { it.copy(activeScan = completed, readingPreview = null, linkedAuditOffer = record) }
                 onNavigate(Routes.TRUECOST_CONFIRM, true)
             } catch (e: CancellationException) {
                 throw e
@@ -232,6 +265,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                 val redaction = PersonalInfoRedactor.redact(e.cleanedText)
                 _ui.update {
                     it.copy(
+                        readingPreview = null,
                         pendingConsent = PendingCloudConsent(
                             purpose = ConsentPurpose.OFFER_SCAN,
                             title = offerName,
@@ -247,11 +281,17 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 onNavigate(Routes.CLOUD_CONSENT, true)
             } catch (e: ExtractionException.OnDeviceUnavailable) {
-                _ui.update { it.copy(activeScan = it.activeScan.copy(errorMessage = e.message)) }
+                _ui.update {
+                    it.copy(
+                        readingPreview = null,
+                        activeScan = it.activeScan.copy(errorMessage = e.message)
+                    )
+                }
                 onNavigate(Routes.TRUECOST_FALLBACK, true)
             } catch (e: Exception) {
                 _ui.update {
                     it.copy(
+                        readingPreview = null,
                         activeScan = it.activeScan.copy(errorMessage = e.message ?: "Scan failed"),
                         statusBanner = e.message ?: "Scan failed"
                     )
@@ -340,24 +380,46 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Persists user edits on Confirm / Needs Input to activeScan, linkedAuditOffer, and DataStore. */
+    /**
+     * Persists user edits on Confirm / Needs Input and clears stale source evidence for any
+     * field whose value was changed by the user so Evidence never mislabels edited values as Source matched.
+     */
     fun updateActiveTerms(updated: OfferTerms) {
-        val activeId = _ui.value.activeScan.id
+        val current = _ui.value.activeScan
+        val old = current.terms
+        val changedFields = TermField.entries.filter { field ->
+            fieldValue(old, field) != fieldValue(updated, field)
+        }.map { it.rawValue }.toSet()
+
+        val cleanedEvidence = updated.evidence.filterNot { it.field in changedFields }
+        val finalTerms = updated.copy(evidence = cleanedEvidence)
+
         _ui.update { state ->
             val nextLinked = state.linkedAuditOffer?.let {
-                if (it.id == activeId) it.copy(terms = updated) else it
+                if (it.id == current.id) it.copy(terms = finalTerms) else it
             }
             state.copy(
-                activeScan = state.activeScan.copy(terms = updated),
+                activeScan = state.activeScan.copy(terms = finalTerms),
                 linkedAuditOffer = nextLinked
             )
         }
         viewModelScope.launch {
-            val updatedScans = currentData.scans.map {
-                if (it.id == activeId) it.copy(terms = updated) else it
+            store.updateScans { scans ->
+                scans.map { if (it.id == current.id) it.copy(terms = finalTerms) else it }
             }
-            store.saveScans(updatedScans)
         }
+    }
+
+    private fun fieldValue(t: OfferTerms, field: TermField): Any? = when (field) {
+        TermField.CURRENCY -> t.currency
+        TermField.ADVERTISED_PRICE -> t.advertisedPrice
+        TermField.BILLING_PERIOD -> t.billingPeriod
+        TermField.MINIMUM_COMMITMENT_MONTHS -> t.minimumCommitmentMonths
+        TermField.INTRO_PRICE -> t.introPrice
+        TermField.INTRO_MONTHS -> t.introMonths
+        TermField.TAX_EXCLUDED_PERCENT -> t.taxExcludedPercent
+        TermField.CANCELLATION_FEE -> t.cancellationFee
+        TermField.AUTO_RENEWS -> t.autoRenews
     }
 
     fun routeAfterConfirm(): String {
@@ -367,6 +429,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveActiveScanAsCommitment(name: String, startDate: LocalDate, category: String = "Fitness") {
         val scan = _ui.value.activeScan
+        val canRemind = currentData.remindersEnabled && hasNotificationPermission()
         val commitment = TrackedCommitment(
             id = "sub-${UUID.randomUUID().toString().take(8)}",
             name = name.ifBlank { scan.offerName },
@@ -375,10 +438,11 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
             terms = scan.terms,
             source = scan.source,
             startDateIso = startDate.toString(),
-            remindersOn = currentData.remindersEnabled
+            remindersOn = canRemind
         )
         viewModelScope.launch {
-            store.saveCommitments(listOf(commitment) + currentData.commitments)
+            store.updateCommitments { listOf(commitment) + it }
+            if (canRemind) scheduleForCommitment(commitment)
             _ui.update { it.copy(statusBanner = "Saved ${commitment.name} to Subscriptions.") }
         }
     }
@@ -387,16 +451,37 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
         _ui.update {
             it.copy(
                 linkedAuditOffer = linkedOffer,
-                selectedPdf = it.selectedPdf ?: SampleData.fitZoneSampleContract
+                selectedPdf = it.selectedPdf ?: SampleData.fitZoneSampleContract,
+                isSamplePdf = it.selectedPdf == null || it.isSamplePdf,
+                isPdfLoading = false
             )
         }
     }
 
     fun loadPdfFromUri(uri: Uri) {
+        // Clear stale selection while importing so Continue stays disabled until the new PDF loads.
+        _ui.update { it.copy(selectedPdf = null, isSamplePdf = false, isPdfLoading = true) }
         viewModelScope.launch {
             runCatching { scanner.readPdf(uri) }
-                .onSuccess { doc -> _ui.update { it.copy(selectedPdf = doc, statusBanner = "Loaded ${doc.fileName} (${doc.pageCount} pages)") } }
-                .onFailure { err -> _ui.update { it.copy(statusBanner = err.message ?: "Could not read PDF") } }
+                .onSuccess { doc ->
+                    _ui.update {
+                        it.copy(
+                            selectedPdf = doc,
+                            isSamplePdf = false,
+                            isPdfLoading = false,
+                            statusBanner = "Loaded ${doc.fileName} (${doc.pageCount} pages)"
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _ui.update {
+                        it.copy(
+                            selectedPdf = null,
+                            isPdfLoading = false,
+                            statusBanner = err.message ?: "Could not read PDF"
+                        )
+                    }
+                }
         }
     }
 
@@ -407,7 +492,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
-        val doc = _ui.value.selectedPdf ?: SampleData.fitZoneSampleContract
+        val doc = _ui.value.selectedPdf ?: return
         val redaction = PersonalInfoRedactor.redact(doc.fullText)
         _ui.update {
             it.copy(
@@ -420,7 +505,8 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                     editedText = redaction.clean,
                     mode = ScanMode.CLOUD,
                     offerName = doc.fileName,
-                    document = doc
+                    document = doc,
+                    isSampleContract = _ui.value.isSamplePdf
                 )
             )
         }
@@ -455,6 +541,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                 runDeepAudit(
                     doc = consent.document ?: SampleData.fitZoneSampleContract,
                     approvedText = consent.editedText,
+                    isSampleContract = consent.isSampleContract,
                     onNavigate = onNavigate,
                     onErrorPop = onErrorPop
                 )
@@ -465,13 +552,17 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     private fun runDeepAudit(
         doc: LoadedDocument,
         approvedText: String,
+        isSampleContract: Boolean,
         onNavigate: (String, Boolean) -> Unit,
         onErrorPop: () -> Unit
     ) {
         cancelActiveWork()
+        // Keep audit progress in dedicated readingPreview so activeScan is never mutated or overwritten.
         _ui.update {
             it.copy(
-                activeScan = it.activeScan.copy(
+                readingPreview = ActiveScanSession(
+                    id = "audit-preview",
+                    offerName = doc.fileName,
                     rawText = approvedText.take(400),
                     mode = ScanMode.CLOUD,
                     readingStep = 2
@@ -488,6 +579,8 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                 val conflicts = mutableListOf<TermField>()
                 var source = InferenceSourceKind.CLOUD
                 var succeededChunks = 0
+                var failedChunks = 0
+                val unauditedPages = mutableListOf<Int>()
                 var lastError: Throwable? = null
 
                 for (chunk in chunks) {
@@ -504,35 +597,44 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        failedChunks++
+                        unauditedPages.add(chunk.firstPage)
                         lastError = e
                     }
                 }
 
                 if (succeededChunks == 0) {
                     _ui.update {
-                        it.copy(statusBanner = lastError?.message ?: "Deep audit failed in Cloud AI.")
+                        it.copy(
+                            readingPreview = null,
+                            statusBanner = lastError?.message ?: "Deep audit failed in Cloud AI."
+                        )
                     }
                     onErrorPop()
                     return@launch
                 }
 
                 val linked = _ui.value.linkedAuditOffer
-                val findings = ContractAuditor.findings(merged, doc, linked?.terms).toMutableList()
+                val findings = ContractAuditor.findings(merged, approvedDoc, linked?.terms).toMutableList()
 
-                val maintMatch = Regex("[^.\\n]*maintenance fee[^.\\n]*", RegexOption.IGNORE_CASE).find(doc.fullText)
-                if (maintMatch != null && findings.none { it.title.contains("maintenance", ignoreCase = true) }) {
-                    val quote = maintMatch.value.trim()
-                    findings.add(
-                        AuditFinding(
-                            id = "extra-maintenance",
-                            field = null,
-                            title = "₹1,500 yearly maintenance fee",
-                            detail = "Not mentioned in the advertised offer.",
-                            quote = quote,
-                            page = ContractAuditor.pageOf(quote, doc) ?: 2,
-                            comparison = AdComparison.NotInAd
+                // Restrict sample maintenance-fee highlight strictly to the built-in FitZone sample flow when still present in approvedText.
+                if (isSampleContract && linked != null) {
+                    val maintMatch = Regex("[^.\\n]*annual facility maintenance fee of ₹1,500[^.\\n]*", RegexOption.IGNORE_CASE)
+                        .find(approvedText)
+                    if (maintMatch != null && findings.none { it.title.contains("maintenance", ignoreCase = true) }) {
+                        val quote = maintMatch.value.trim()
+                        findings.add(
+                            AuditFinding(
+                                id = "extra-maintenance",
+                                field = null,
+                                title = "₹1,500 yearly maintenance fee",
+                                detail = "Not mentioned in the advertised offer.",
+                                quote = quote,
+                                page = ContractAuditor.pageOf(quote, doc) ?: 2,
+                                comparison = AdComparison.NotInAd
+                            )
                         )
-                    )
+                    }
                 }
 
                 val result = AuditResult(
@@ -544,9 +646,11 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                     wordCount = doc.wordCount,
                     chunkCount = chunks.size,
                     source = source,
-                    linkedOfferSummary = linked?.let { "Compared against the ${it.name} offer you scanned" }
+                    linkedOfferSummary = linked?.let { "Compared against the ${it.name} offer you scanned" },
+                    failedChunks = failedChunks,
+                    unauditedPages = unauditedPages.distinct().sorted()
                 )
-                _ui.update { it.copy(auditResult = result) }
+                _ui.update { it.copy(readingPreview = null, auditResult = result) }
                 onNavigate(Routes.AUDIT_RESULTS, true)
             } catch (e: CancellationException) {
                 throw e
@@ -555,30 +659,44 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleCommitmentReminder(commitmentId: String) {
-        val list = currentData.commitments
-        val target = list.firstOrNull { it.id == commitmentId } ?: return
+        val target = currentData.commitments.firstOrNull { it.id == commitmentId } ?: return
         val nextOn = !target.remindersOn
-        val updated = list.map { if (it.id == commitmentId) it.copy(remindersOn = nextOn) else it }
+        if (nextOn && !hasNotificationPermission()) {
+            _ui.update {
+                it.copy(statusBanner = "Notifications are blocked. Allow notifications to turn on reminders.")
+            }
+            return
+        }
         viewModelScope.launch {
-            store.saveCommitments(updated)
+            store.updateCommitments { list ->
+                list.map { if (it.id == commitmentId) it.copy(remindersOn = nextOn) else it }
+            }
             val app = getApplication<Application>()
             if (nextOn) {
-                val reminderDate = target.schedule?.cancelBy?.minusDays(target.renewalNoticeDays?.toLong() ?: 3L)
-                    ?: target.schedule?.nextPayment()?.date?.minusDays(2)
-                    ?: LocalDate.now().plusDays(1)
-                ReminderScheduler.scheduleReminder(
-                    context = app,
-                    commitmentId = target.id,
-                    title = "${target.name} reminder",
-                    body = "Upcoming renewal or payment date for ${target.name}.",
-                    targetDate = reminderDate
-                )
+                scheduleForCommitment(target)
                 _ui.update { it.copy(statusBanner = "Reminder scheduled for ${target.name}.") }
             } else {
                 ReminderScheduler.cancelReminder(app, target.id)
                 _ui.update { it.copy(statusBanner = "Reminder turned off for ${target.name}.") }
             }
         }
+    }
+
+    private fun scheduleForCommitment(target: TrackedCommitment) {
+        val schedule = target.schedule
+        val deadline = when {
+            target.terms.autoRenews == true && schedule?.endDate != null && target.renewalNoticeDays != null ->
+                schedule.endDate!!.minusDays(target.renewalNoticeDays.toLong())
+            schedule?.cancelBy != null -> schedule.cancelBy!!.minusDays(3)
+            else -> schedule?.nextPayment()?.date?.minusDays(2) ?: LocalDate.now().plusDays(1)
+        }
+        ReminderScheduler.scheduleReminder(
+            context = getApplication(),
+            commitmentId = target.id,
+            title = "${target.name} reminder",
+            body = "Upcoming renewal or payment date for ${target.name}.",
+            targetDate = deadline
+        )
     }
 
     fun parseExpenseSentence(sentence: String) {
@@ -597,14 +715,14 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
             note = note.ifBlank { category.label }
         )
         viewModelScope.launch {
-            store.saveExpenses(listOf(newExpense) + currentData.expenses)
+            store.updateExpenses { listOf(newExpense) + it }
             _ui.update { it.copy(statusBanner = "Saved ${Finance.formatINR(amountPaise, false)} · ${category.label}") }
         }
     }
 
     fun deleteExpense(id: String) {
         viewModelScope.launch {
-            store.saveExpenses(currentData.expenses.filterNot { it.id == id })
+            store.updateExpenses { list -> list.filterNot { it.id == id } }
         }
     }
 

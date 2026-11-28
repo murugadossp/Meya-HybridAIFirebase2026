@@ -61,4 +61,21 @@ class TermsSanitizerTest {
         assertEquals(18.0, clean.taxExcludedPercent)
         assertTrue(clean.evidence.any { it.field == "tax_excluded_percent" })
     }
+
+    @Test
+    fun `rejects extracted price when quote contains a different amount`() {
+        val source = "₹999/month membership"
+        val wrongPrice = OfferTerms(
+            currency = Currency.INR,
+            advertisedPrice = 99.0,
+            billingPeriod = BillingPeriod.MONTHLY,
+            evidence = listOf(
+                TermEvidence("currency", "₹999/month"),
+                TermEvidence("advertised_price", "₹999/month"),
+                TermEvidence("billing_period", "₹999/month")
+            )
+        )
+        val clean = TermsSanitizer.sanitize(wrongPrice, source)
+        assertNull(clean.advertisedPrice)
+    }
 }

@@ -87,15 +87,30 @@ class LocalStore(private val context: Context) {
         context.meyaDataStore.edit { it[Keys.REMINDERS_ENABLED] = enabled }
     }
 
-    suspend fun saveScans(scans: List<ScanRecord>) {
-        context.meyaDataStore.edit { it[Keys.SCANS_JSON] = json.encodeToString(scans) }
+    suspend fun updateScans(transform: (List<ScanRecord>) -> List<ScanRecord>) {
+        context.meyaDataStore.edit { prefs ->
+            val current = prefs[Keys.SCANS_JSON]?.let {
+                runCatching { json.decodeFromString<List<ScanRecord>>(it) }.getOrNull()
+            } ?: SampleData.initialScans
+            prefs[Keys.SCANS_JSON] = json.encodeToString(transform(current))
+        }
     }
 
-    suspend fun saveCommitments(commitments: List<TrackedCommitment>) {
-        context.meyaDataStore.edit { it[Keys.COMMITMENTS_JSON] = json.encodeToString(commitments) }
+    suspend fun updateCommitments(transform: (List<TrackedCommitment>) -> List<TrackedCommitment>) {
+        context.meyaDataStore.edit { prefs ->
+            val current = prefs[Keys.COMMITMENTS_JSON]?.let {
+                runCatching { json.decodeFromString<List<TrackedCommitment>>(it) }.getOrNull()
+            } ?: SampleData.initialCommitments()
+            prefs[Keys.COMMITMENTS_JSON] = json.encodeToString(transform(current))
+        }
     }
 
-    suspend fun saveExpenses(expenses: List<Expense>) {
-        context.meyaDataStore.edit { it[Keys.EXPENSES_JSON] = json.encodeToString(expenses) }
+    suspend fun updateExpenses(transform: (List<Expense>) -> List<Expense>) {
+        context.meyaDataStore.edit { prefs ->
+            val current = prefs[Keys.EXPENSES_JSON]?.let {
+                runCatching { json.decodeFromString<List<Expense>>(it) }.getOrNull()
+            } ?: SampleData.initialExpenses()
+            prefs[Keys.EXPENSES_JSON] = json.encodeToString(transform(current))
+        }
     }
 }

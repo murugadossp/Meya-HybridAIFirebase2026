@@ -59,12 +59,16 @@ import com.meya.truecost.ui.theme.SpaceGroteskFamily
 enum class BadgeKind(val label: String, val isLime: Boolean) {
     ON_DEVICE("● On-device", true),
     ON_DEVICE_OFFLINE("● On-device · offline", true),
+    LOCAL_DEMO("● Local demo", true),
     CLOUD("☁ Cloud", false),
     UNAVAILABLE("○ On-device unavailable", false);
 
     companion object {
-        fun fromSource(source: InferenceSourceKind): BadgeKind =
-            if (source == InferenceSourceKind.ON_DEVICE) ON_DEVICE else CLOUD
+        fun fromSource(source: InferenceSourceKind): BadgeKind = when (source) {
+            InferenceSourceKind.ON_DEVICE -> ON_DEVICE
+            InferenceSourceKind.CLOUD -> CLOUD
+            InferenceSourceKind.LOCAL_DEMO -> LOCAL_DEMO
+        }
     }
 }
 

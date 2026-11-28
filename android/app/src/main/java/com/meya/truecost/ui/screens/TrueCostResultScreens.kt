@@ -208,13 +208,7 @@ fun TrueCostConfirmScreen(
                 Spacer(Modifier.height(12.dp))
                 NumericField("Advertised price (₹)", priceInput) { v ->
                     priceInput = v
-                    onUpdateTerms(
-                        terms.copy(
-                            currency = terms.currency ?: Currency.INR,
-                            billingPeriod = terms.billingPeriod ?: BillingPeriod.MONTHLY,
-                            advertisedPrice = v.toDoubleOrNull()
-                        )
-                    )
+                    onUpdateTerms(terms.copy(advertisedPrice = v.toDoubleOrNull()))
                 }
                 Spacer(Modifier.height(8.dp))
                 NumericField("Minimum commitment (months)", monthsInput) { v ->
@@ -330,8 +324,12 @@ fun TrueCostRevealScreen(
                 fontSize = 42.sp
             )
             Text(
-                text = Finance.breakdownText(terms, cost),
-                color = MeyaColors.Grey,
+                text = if (cost.taxUnknown) {
+                    "${Finance.breakdownText(terms, cost)} · before tax (tax not stated)"
+                } else {
+                    Finance.breakdownText(terms, cost)
+                },
+                color = if (cost.taxUnknown) MeyaColors.Amber else MeyaColors.Grey,
                 fontSize = 12.sp
             )
             Spacer(Modifier.height(14.dp))
@@ -564,14 +562,26 @@ fun TrueCostNeedsInputScreen(
             Spacer(Modifier.height(8.dp))
             NumericField("₹ per month", priceText) { v ->
                 priceText = v
-                onUpdateTerms(
-                    terms.copy(
-                        currency = terms.currency ?: Currency.INR,
-                        billingPeriod = terms.billingPeriod ?: BillingPeriod.MONTHLY,
-                        advertisedPrice = v.toDoubleOrNull()
-                    )
-                )
+                onUpdateTerms(terms.copy(advertisedPrice = v.toDoubleOrNull()))
             }
+            Spacer(Modifier.height(10.dp))
+            Text("Currency", color = MeyaColors.Grey, fontSize = 11.sp)
+            Spacer(Modifier.height(4.dp))
+            val curOptions = listOf(Currency.INR, Currency.USD, Currency.AUD)
+            SegmentedChoice(
+                options = curOptions.map { it.wireName },
+                selectedIndex = curOptions.indexOf(terms.currency).let { if (it < 0) -1 else it },
+                onSelect = { idx -> onUpdateTerms(terms.copy(currency = curOptions[idx])) }
+            )
+            Spacer(Modifier.height(10.dp))
+            Text("Billing period", color = MeyaColors.Grey, fontSize = 11.sp)
+            Spacer(Modifier.height(4.dp))
+            val periodOptions = listOf(BillingPeriod.MONTHLY, BillingPeriod.YEARLY, BillingPeriod.ONE_TIME)
+            SegmentedChoice(
+                options = listOf("Monthly", "Yearly", "One-time"),
+                selectedIndex = periodOptions.indexOf(terms.billingPeriod).let { if (it < 0) -1 else it },
+                onSelect = { idx -> onUpdateTerms(terms.copy(billingPeriod = periodOptions[idx])) }
+            )
         }
 
         MeyaCard(radius = 22.dp, padding = 16.dp) {

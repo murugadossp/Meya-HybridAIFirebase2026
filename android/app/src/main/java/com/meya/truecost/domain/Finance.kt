@@ -29,8 +29,9 @@ data class EvidenceMatch(
  */
 object Finance {
     private const val MAX_SAFE: Double = 9_007_199_254_740_991.0
+    const val MAX_COMMITMENT_MONTHS: Int = 600 // 50-year ceiling prevents runaway schedules
 
-    private fun roundHalfUp(x: Double): Double =
+    internal fun roundHalfUp(x: Double): Double =
         if (x >= 0.0) kotlin.math.floor(x + 0.5) else kotlin.math.ceil(x - 0.5)
 
     private fun paise(rupees: Double): Double = roundHalfUp(rupees * 100.0)
@@ -57,6 +58,9 @@ object Finance {
         val months = t.minimumCommitmentMonths ?: 0
         if (period != BillingPeriod.ONE_TIME && months < 1) {
             return CommitmentCost(total = null, missing = listOf("commitment length"))
+        }
+        if (months > MAX_COMMITMENT_MONTHS) {
+            return CommitmentCost(total = null, missing = listOf("realistic commitment length (max $MAX_COMMITMENT_MONTHS months)"))
         }
         if (t.introPrice != null && (t.introMonths == null || t.introMonths < 0)) {
             return CommitmentCost(total = null, missing = listOf("intro period"))

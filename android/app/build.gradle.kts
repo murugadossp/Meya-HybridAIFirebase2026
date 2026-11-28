@@ -43,6 +43,9 @@ android {
     buildTypes {
         debug {
             manifestPlaceholders["firebaseAppCheckDebugSecret"] = appCheckDebugToken
+            if (appCheckDebugToken.isNotEmpty()) {
+                resValue("string", "firebase_app_check_debug_token", appCheckDebugToken)
+            }
         }
         release {
             isMinifyEnabled = false

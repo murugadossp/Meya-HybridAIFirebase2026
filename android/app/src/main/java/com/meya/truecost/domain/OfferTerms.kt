@@ -97,7 +97,8 @@ enum class ScanMode(val label: String, val description: String) {
 @Serializable
 enum class InferenceSourceKind {
     ON_DEVICE,
-    CLOUD
+    CLOUD,
+    LOCAL_DEMO
 }
 
 @Serializable

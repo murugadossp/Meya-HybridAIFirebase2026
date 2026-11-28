@@ -145,6 +145,30 @@ object TermsSanitizer {
             )
         }
 
+        // Value-in-quote verification: a matching substring alone isn't enough; the quote must contain the extracted number.
+        out.advertisedPrice?.let { v ->
+            if (!rxTest(amountPattern(v), out.quoteFor(TermField.ADVERTISED_PRICE))) {
+                out = out.copy(advertisedPrice = null)
+            }
+        }
+        out.introPrice?.let { v ->
+            if (!rxTest(amountPattern(v), out.quoteFor(TermField.INTRO_PRICE))) {
+                out = out.copy(introPrice = null)
+            }
+        }
+        out.minimumCommitmentMonths?.let { m ->
+            val q = out.quoteFor(TermField.MINIMUM_COMMITMENT_MONTHS)
+            val yearWord = if (m % 12 == 0) "|\\b${m / 12}\\s*[- ]?years?\\b|\\bone[- ]year\\b" else ""
+            if (!rxTest("${amountPattern(m.toDouble())}$yearWord", q)) {
+                out = out.copy(minimumCommitmentMonths = null)
+            }
+        }
+        out.cancellationFee?.takeIf { it > 0.0 }?.let { v ->
+            if (!rxTest(amountPattern(v), out.quoteFor(TermField.CANCELLATION_FEE))) {
+                out = out.copy(cancellationFee = null)
+            }
+        }
+
         // Clear any field without supporting evidence
         for (field in TermField.entries) {
             if (out.hasValue(field) && out.evidence.none { it.field == field.rawValue }) {

@@ -371,6 +371,7 @@ fun TrueCostScanScreen(
     onSubmitText: (text: String, mode: ScanMode, name: String) -> Unit,
     onImageSelected: (android.net.Uri, ScanMode) -> Unit,
     onCameraBitmap: (android.graphics.Bitmap, ScanMode) -> Unit,
+    onCameraError: (String) -> Unit,
     onTextFileSelected: (android.net.Uri, ScanMode) -> Unit,
     onOpenAuditPdf: () -> Unit
 ) {
@@ -411,7 +412,10 @@ fun TrueCostScanScreen(
             icon = Icons.Rounded.CameraAlt,
             title = "Scan with camera",
             subtitle = "ML Kit OCR reads it on your phone",
-            onClick = { cameraLauncher.launch(null) }
+            onClick = {
+                runCatching { cameraLauncher.launch(null) }
+                    .onFailure { onCameraError("No camera app available on this device. Try importing a photo or pasting text.") }
+            }
         )
         ScanOptionRow(
             icon = Icons.Rounded.Image,

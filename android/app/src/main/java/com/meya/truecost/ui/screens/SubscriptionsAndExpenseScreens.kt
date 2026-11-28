@@ -1,5 +1,9 @@
 package com.meya.truecost.ui.screens
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -333,14 +337,18 @@ fun SubscriptionDetailScreen(
             }
         }
 
-        // Renewal notice warning card
+        // Renewal notice warning card (only when auto-renews is confirmed; never invent a 30-day notice)
         val endDate = schedule?.endDate
-        if (endDate != null) {
-            val noticeDays = commitment.renewalNoticeDays ?: 30
-            val noticeDate = endDate.minusDays(noticeDays.toLong())
+        if (commitment.terms.autoRenews == true && endDate != null) {
+            val noticeDays = commitment.renewalNoticeDays
+            val deadlineDate = if (noticeDays != null) endDate.minusDays(noticeDays.toLong()) else endDate
             WarningCard {
                 Text(
-                    text = "Renewal notice by ${noticeDate.format(fullDateFmt)}",
+                    text = if (noticeDays != null) {
+                        "Renewal notice by ${deadlineDate.format(fullDateFmt)}"
+                    } else {
+                        "Cancel before ${deadlineDate.format(fullDateFmt)}"
+                    },
                     color = MeyaColors.Amber,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp
@@ -349,8 +357,13 @@ fun SubscriptionDetailScreen(
                 val feeClause = commitment.terms.cancellationFee?.takeIf { it > 0 }?.let {
                     " Stated early-cancellation fee ₹${Finance.plain(it)}. GST on the fee is not stated."
                 }.orEmpty()
+                val noticeLine = if (noticeDays != null) {
+                    "Notice $noticeDays days before expiry (${endDate.format(fullDateFmt)})."
+                } else {
+                    "Offer states automatic renewal on ${endDate.format(fullDateFmt)} (advance notice period not stated)."
+                }
                 Text(
-                    text = "Notice $noticeDays days before expiry (${endDate.format(fullDateFmt)}).$feeClause",
+                    text = "$noticeLine$feeClause",
                     color = MeyaColors.Grey,
                     fontSize = 13.sp,
                     lineHeight = 19.sp
@@ -388,9 +401,20 @@ fun SubscriptionDetailScreen(
             }
         }
 
+        val notifPermissionLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            if (granted) onToggleReminder(commitment.id)
+        }
         PrimaryLimeButton(
             text = if (commitment.remindersOn) "Reminder active ✓ (tap to turn off)" else "Remind me before renewal",
-            onClick = { onToggleReminder(commitment.id) }
+            onClick = {
+                if (!commitment.remindersOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    onToggleReminder(commitment.id)
+                }
+            }
         )
         GhostOutlineButton(
             text = "See the original terms",
@@ -519,7 +543,12 @@ fun AddExpenseScreen(
 
         Text("Please confirm the amount and category before adding this expense.", color = MeyaColors.Muted, fontSize = 12.sp)
 
-        val paise = amountText.replace(",", "").toDoubleOrNull()?.let { (it * 100.0).roundToLong() }
+        val parsedRupees = amountText.replace(",", "").toDoubleOrNull()
+        val paise = if (parsedRupees != null && parsedRupees.isFinite() && parsedRupees > 0.0 && parsedRupees <= 1_000_000_000.0) {
+            (parsedRupees * 100.0).roundToLong()
+        } else {
+            null
+        }
         PrimaryLimeButton(
             text = "Confirm expense",
             enabled = paise != null && paise > 0L,
@@ -919,6 +948,11 @@ fun SettingsScreen(
             )
         }
 
+        val settingsNotifLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            onToggleReminders(granted)
+        }
         MeyaCard(fill = Color(0xFF1B271D), border = BorderStroke(1.dp, Color(0xFF3B4D3E)), radius = 16.dp, padding = 16.dp) {
             Text("REMINDERS", color = MeyaColors.Muted, fontSize = 10.sp, letterSpacing = 1.sp)
             Row(
@@ -929,7 +963,13 @@ fun SettingsScreen(
                 Text("Notifications before payments & cancel-by dates", color = MeyaColors.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 Switch(
                     checked = remindersEnabled,
-                    onCheckedChange = onToggleReminders,
+                    onCheckedChange = { wantOn ->
+                        if (wantOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            settingsNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            onToggleReminders(wantOn)
+                        }
+                    },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color(0xFF0A180B),
                         checkedTrackColor = MeyaColors.Lime

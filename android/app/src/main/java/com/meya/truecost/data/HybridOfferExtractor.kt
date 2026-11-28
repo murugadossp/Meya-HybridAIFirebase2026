@@ -8,8 +8,8 @@ import com.google.firebase.ai.InferenceMode
 import com.google.firebase.ai.InferenceSource
 import com.google.firebase.ai.OnDeviceConfig
 import com.google.firebase.ai.ai
-import com.google.firebase.ai.annotations.PublicPreviewAPI
 import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
@@ -193,7 +193,13 @@ class HybridOfferExtractor(private val context: Context) {
         }
         if (!CloudConfig.isConfigured) {
             if (useSampleFallbackWhenUnconfigured) {
-                return fallbackLocalDemoExtraction(cleanText, startedNs, filtered.removed, source = InferenceSourceKind.CLOUD)
+                // Never mislabel local regex fallback as Cloud AI when google-services.json is absent.
+                return fallbackLocalDemoExtraction(
+                    cleanText = cleanText,
+                    startedNs = startedNs,
+                    removedInjections = filtered.removed,
+                    source = InferenceSourceKind.LOCAL_DEMO
+                )
             }
             throw ExtractionException.CloudNotConfigured()
         }
@@ -396,13 +402,34 @@ class HybridOfferExtractor(private val context: Context) {
                 .find(cleanText)?.value?.let { evidence.add(TermEvidence("currency", it)) }
         }
 
-        val priceMatch = Regex("(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)(?:\\s*/\\s*(month|year|mo|yr)|\\s+(?:per|a)\\s+(month|year))?", RegexOption.IGNORE_CASE)
+        val firstMonthIntro = Regex(
+            "(?:first\\s+month\\s*(?:₹|rs\\.?\\s?)|(?:₹|rs\\.?\\s?)\\s*([\\d,]+(?:\\.\\d+)?)\\s*(?:/\\s*month|per month)?\\s*for\\s+the\\s+first\\s+(\\d+)\\s+months?)([\\d,]+(?:\\.\\d+)?)?",
+            RegexOption.IGNORE_CASE
+        ).find(cleanText)
+        val thenPriceMatch = Regex("then\\s*(?:₹|rs\\.?\\s?)\\s*([\\d,]+(?:\\.\\d+)?)(?:\\s*/\\s*(?:month|year)|\\s+(?:per|a)\\s+(?:month|year))?", RegexOption.IGNORE_CASE)
             .find(cleanText)
-        val priceVal = priceMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
-        val isFirstMonthOnly = Regex("first\\s+month", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) &&
-            !Regex("then\\s*₹", RegexOption.IGNORE_CASE).containsMatchIn(cleanText)
+        val isFirstMonthOnly = Regex("first\\s+month", RegexOption.IGNORE_CASE).containsMatchIn(cleanText)
 
-        val advertisedPrice = if (isFirstMonthOnly) null else priceVal
+        var introPrice: Double? = null
+        var introMonths: Int? = null
+        if (firstMonthIntro != null) {
+            val amountStr = firstMonthIntro.groupValues[1].ifEmpty { firstMonthIntro.groupValues[3] }
+            introPrice = amountStr.replace(",", "").toDoubleOrNull()
+            introMonths = firstMonthIntro.groupValues[2].toIntOrNull() ?: 1
+            if (introPrice != null) {
+                evidence.add(TermEvidence("intro_price", firstMonthIntro.value))
+                evidence.add(TermEvidence("intro_months", firstMonthIntro.value))
+            }
+        }
+
+        val priceMatch = if (thenPriceMatch != null) {
+            thenPriceMatch
+        } else {
+            Regex("(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)(?:\\s*/\\s*(month|year|mo|yr)|\\s+(?:per|a)\\s+(month|year))?", RegexOption.IGNORE_CASE)
+                .find(cleanText)
+        }
+        val priceVal = priceMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
+        val advertisedPrice = if (isFirstMonthOnly && thenPriceMatch == null) null else priceVal
         if (advertisedPrice != null && priceMatch != null) {
             evidence.add(TermEvidence("advertised_price", priceMatch.value))
         }
@@ -451,6 +478,8 @@ class HybridOfferExtractor(private val context: Context) {
             advertisedPrice = advertisedPrice,
             billingPeriod = billingPeriod,
             minimumCommitmentMonths = months,
+            introPrice = introPrice,
+            introMonths = introMonths,
             taxExcludedPercent = tax,
             cancellationFee = fee,
             autoRenews = autoRenews,

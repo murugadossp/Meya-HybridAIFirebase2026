@@ -12,6 +12,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -251,6 +252,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                                 onErrorPop = { navController.popBackStack() }
                             )
                         },
+                        onCameraError = vm::showBanner,
                         onTextFileSelected = { uri, mode ->
                             vm.scanFromTextUri(
                                 uri = uri,
@@ -268,8 +270,11 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
 
                 // 05 · TrueCost Reading
                 composable(Routes.TRUECOST_READING) {
+                    DisposableEffect(Unit) {
+                        onDispose { vm.cancelActiveWork() }
+                    }
                     TrueCostReadingScreen(
-                        session = ui.activeScan,
+                        session = ui.readingPreview ?: ui.activeScan,
                         onClose = {
                             vm.cancelActiveWork()
                             navController.popBackStack()
@@ -341,6 +346,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                 composable(Routes.AUDIT_CHOOSE_PDF) {
                     AuditChoosePdfScreen(
                         selectedPdf = ui.selectedPdf,
+                        isPdfLoading = ui.isPdfLoading,
                         linkedOffer = ui.linkedAuditOffer,
                         onBack = { navController.popBackStack() },
                         onPickPdf = vm::loadPdfFromUri,

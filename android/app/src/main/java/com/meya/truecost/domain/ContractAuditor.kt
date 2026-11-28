@@ -73,9 +73,12 @@ data class AuditResult(
     val wordCount: Int,
     val chunkCount: Int,
     val source: InferenceSourceKind,
-    val linkedOfferSummary: String? = null
+    val linkedOfferSummary: String? = null,
+    val failedChunks: Int = 0,
+    val unauditedPages: List<Int> = emptyList()
 ) {
     val newCount: Int get() = findings.count { it.isNewInformation }
+    val isIncomplete: Boolean get() = failedChunks > 0
 }
 
 object ContractAuditor {
