@@ -23,7 +23,7 @@ object TermsSanitizer {
         }
         out = out.copy(evidence = evidence)
 
-        // Deterministic guards (require affirmative wording; reject pre- and post-term negated auto-renew)
+        // Deterministic guards (require affirmative wording; reject pre-, post-term, and modal/optional auto-renew)
         val autoQuote = out.quoteFor(TermField.AUTO_RENEWS)
         val preNegatedRenew = rxTest(
             "\\b(?:does not|doesn't|do not|don't|will not|won't|never|no|not|non[- ]?|without|disable[ds]?|turn(?:ed)?\\s+off|opt(?:ed)?\\s+out\\s+of)\\s+(?:automatically\\s+|auto[- ]?)?renew(?:al|s|ing)?",
@@ -33,11 +33,15 @@ object TermsSanitizer {
             "(?:auto[- ]?renew(?:al|s|ing)?|automatic(?:ally)?\\s+renew(?:al|s|ing)?)\\b[^.\\n]{0,35}\\b(?:disabled|off|inactive|not\\s+enabled|not\\s+active|not\\s+applicable|unavailable|excluded|opt[- ]?in\\s+only|cannot|won't|will\\s+not)",
             autoQuote
         )
+        val modalOrOptionalRenew = rxTest(
+            "\\b(?:may|might|could|can|optional(?:ly)?|if\\s+you\\s+(?:choose|opt\\s+in|enable)|if\\s+enabled|upon\\s+request)\\b",
+            autoQuote
+        )
         val affirmativeRenew = rxTest(
             "(?:renews?\\s+automatically|automatically\\s+renews?|auto[- ]?renews?(?!\\s+(?:is\\s+)?(?:off|disabled))|auto[- ]?renewal\\s+(?:is\\s+)?(?:enabled|on|active|applies))",
             autoQuote
         )
-        if (out.autoRenews != true || preNegatedRenew || postNegatedRenew || !affirmativeRenew) {
+        if (out.autoRenews != true || preNegatedRenew || postNegatedRenew || modalOrOptionalRenew || !affirmativeRenew) {
             out = out.copy(autoRenews = null)
         }
         val introWording = "intro|introductory|first\\s+(month|\\d+)|discount"
@@ -50,8 +54,10 @@ object TermsSanitizer {
 
         out.taxExcludedPercent?.let { percent ->
             val quote = out.quoteFor(TermField.TAX_EXCLUDED_PERCENT)
-            val number = Regex.escape(Finance.plain(percent))
-            val stated = rxTest("(^|[^0-9.])$number\\s*(%|per ?cent)", quote)
+            val stated = Regex("(?<![\\d.])(\\d+(?:\\.\\d+)?)\\s*(?:%|per ?cent)", RegexOption.IGNORE_CASE)
+                .findAll(quote)
+                .mapNotNull { it.groupValues[1].toDoubleOrNull() }
+                .any { kotlin.math.abs(it - percent) < 1e-6 }
             val taxWord = rxTest("\\b(gst|tax|taxes|vat|cgst|sgst|igst)\\b", quote)
             val included = rxTest("includ|inclusive", quote)
             val excluded = rxTest("plus|\\+|exclusive|excluding|excl\\.|extra|additional|not included|on top", quote)
@@ -106,13 +112,15 @@ object TermsSanitizer {
                 }
             }
 
-            // Commitment length: recover unambiguous minimum-term wording only when not already verified.
+            // Commitment length: recover unambiguous minimum-term wording only when not negated in its clause.
             if (out.minimumCommitmentMonths == null) {
-                rxGroups("(\\d+)[- ]months?\\s+(?:minimum|commitment|lock[- ]?in)", sourceText)?.let { groups ->
-                    val months = groups[1].toIntOrNull()
+                val clauseRegex = Regex("[^.\\n]*?(\\d+)[- ]months?\\s+(?:minimum|commitment|lock[- ]?in)[^.\\n]*", RegexOption.IGNORE_CASE)
+                val negatedCommit = Regex("\\b(?:no|not|without|zero|none|waived|free\\s+of)\\b", RegexOption.IGNORE_CASE)
+                clauseRegex.findAll(sourceText).firstOrNull { !negatedCommit.containsMatchIn(it.value) }?.let { match ->
+                    val months = match.groupValues[1].toIntOrNull()
                     if (months != null) {
                         out = out.copy(minimumCommitmentMonths = months)
-                        out = replaceEvidence(out, TermField.MINIMUM_COMMITMENT_MONTHS, groups[0])
+                        out = replaceEvidence(out, TermField.MINIMUM_COMMITMENT_MONTHS, match.value.trim())
                     }
                 }
             }

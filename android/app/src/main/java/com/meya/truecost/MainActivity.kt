@@ -393,11 +393,21 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                     )
                 }
 
-                // 10 · TrueCost No on-device AI fallback
+                // 10 · TrueCost No on-device AI fallback (recover if process was killed and no retryable scan exists)
                 composable(Routes.TRUECOST_FALLBACK) {
+                    LaunchedEffect(ui.hasRetryableFailedScan) {
+                        if (!ui.hasRetryableFailedScan) {
+                            vm.showBanner("Previous scan was interrupted. Please start again.")
+                            navController.popBackStack(Routes.TRUECOST_SCAN, false)
+                        }
+                    }
                     TrueCostFallbackScreen(
                         errorDetail = ui.activeScan.errorMessage,
                         onContinueSmart = {
+                            if (!ui.hasRetryableFailedScan) {
+                                navController.popBackStack(Routes.TRUECOST_SCAN, false)
+                                return@TrueCostFallbackScreen
+                            }
                             val retryText = ui.activeScan.rawText
                             val retryName = ui.activeScan.offerName
                             val retryFromScreenshot = ui.activeScan.fromScreenshot

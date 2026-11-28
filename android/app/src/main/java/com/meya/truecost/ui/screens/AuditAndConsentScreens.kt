@@ -338,7 +338,11 @@ fun CloudConsentScreen(
                     text = if (showEditor) "Hide text editor" else "Review and edit the exact text",
                     onClick = { showEditor = !showEditor }
                 )
-                PrimaryLimeButton(text = "Allow and send", onClick = onAllowAndSend)
+                PrimaryLimeButton(
+                    text = "Allow and send",
+                    enabled = !consent?.editedText.isNullOrBlank(),
+                    onClick = onAllowAndSend
+                )
                 val cancelLabel = if (consent?.purpose == ConsentPurpose.OFFER_SCAN) "Cancel scan" else "Cancel audit"
                 GhostOutlineButton(text = cancelLabel, onClick = onCancel, outlined = false)
             }

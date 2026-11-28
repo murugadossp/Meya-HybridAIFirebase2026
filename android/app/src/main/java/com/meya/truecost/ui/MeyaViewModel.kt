@@ -100,8 +100,10 @@ data class NavEvent(
 data class MeyaUiState(
     val activeScan: ActiveScanSession = ActiveScanSession(),
     val readingPreview: ActiveScanSession? = null,
+    val hasRetryableFailedScan: Boolean = false,
     val pendingConsent: PendingCloudConsent? = null,
     val selectedPdf: LoadedDocument? = SampleData.fitZoneSampleContract,
+    val selectedPdfOfferId: String? = "scan-fitzone",
     val isSamplePdf: Boolean = true,
     val isPdfLoading: Boolean = false,
     val linkedAuditOffer: ScanRecord? = SampleData.initialScans.first(),
@@ -133,6 +135,8 @@ class MeyaViewModel(
     private val speechPlayer = MeyaSpeechPlayer(application, viewModelScope)
     private var activeWorkJob: Job? = null
     private var intakeImportJob: Job? = null
+    private var pdfLoadJob: Job? = null
+    private var pdfLoadSeq: Long = 0L
     private var expenseParseSeq: Long = 0L
 
     /** Nullable until DataStore emits its first persisted snapshot, preventing NavHost startDestination flips. */
@@ -250,12 +254,11 @@ class MeyaViewModel(
         val scan = resolveSession(scanId)
         val cost = Finance.commitmentCost(scan.terms)
         val script = SpeechScriptBuilder.forReveal(scan.offerName, scan.terms, cost)
-        // Only send speech to Cloud TTS if the user already explicitly approved cloud send for this scan.
-        val allowCloudSpeech = currentData.allowCloudAi && scan.source == InferenceSourceKind.CLOUD
+        // Keep financial summary speech strictly on-device so edited/derived scripts never leave the phone without a separate consent sheet.
         speechPlayer.speak(
             plainScript = script,
             voice = currentData.selectedVoice,
-            allowCloudAi = allowCloudSpeech
+            allowCloudAi = false
         )
     }
 
@@ -281,12 +284,11 @@ class MeyaViewModel(
         }
         val result = _ui.value.auditResult ?: return
         val script = SpeechScriptBuilder.forAuditResults(result)
-        // Deep Audit results are cloud-consented only when result.source == CLOUD.
-        val allowCloudSpeech = currentData.allowCloudAi && result.source == InferenceSourceKind.CLOUD
+        // Keep derived audit speech summaries strictly on-device unless explicitly approved via a separate speech consent flow.
         speechPlayer.speak(
             plainScript = script,
             voice = currentData.selectedVoice,
-            allowCloudAi = allowCloudSpeech
+            allowCloudAi = false
         )
     }
 
@@ -388,7 +390,7 @@ class MeyaViewModel(
             readingStep = 1,
             errorMessage = null
         )
-        _ui.update { it.copy(activeScan = initialSession, readingPreview = initialSession) }
+        _ui.update { it.copy(activeScan = initialSession, readingPreview = initialSession, hasRetryableFailedScan = false) }
         emitNav(route = Routes.TRUECOST_READING, popConsent = cloudApproved)
 
         activeWorkJob = viewModelScope.launch {
@@ -451,6 +453,7 @@ class MeyaViewModel(
                 _ui.update {
                     it.copy(
                         readingPreview = null,
+                        hasRetryableFailedScan = true,
                         activeScan = it.activeScan.copy(errorMessage = e.message)
                     )
                 }
@@ -648,18 +651,21 @@ class MeyaViewModel(
     }
 
     fun prepareDeepAudit(linkedOffer: ScanRecord?) {
+        pdfLoadJob?.cancel()
+        pdfLoadSeq++
         _ui.update { state ->
-            val contextChanged = state.linkedAuditOffer?.id != linkedOffer?.id
+            val targetOfferId = linkedOffer?.id
+            val pdfMatchesOffer = state.selectedPdf != null && state.selectedPdfOfferId == targetOfferId
             val defaultSample = linkedOffer == null || linkedOffer.id == "scan-fitzone"
             val nextPdf = when {
-                contextChanged -> if (defaultSample) SampleData.fitZoneSampleContract else null
-                state.selectedPdf != null -> state.selectedPdf
+                pdfMatchesOffer -> state.selectedPdf
                 defaultSample -> SampleData.fitZoneSampleContract
                 else -> null
             }
             state.copy(
                 linkedAuditOffer = linkedOffer,
                 selectedPdf = nextPdf,
+                selectedPdfOfferId = if (nextPdf != null) targetOfferId else null,
                 isSamplePdf = nextPdf == SampleData.fitZoneSampleContract,
                 isPdfLoading = false
             )
@@ -667,9 +673,12 @@ class MeyaViewModel(
     }
 
     fun selectSamplePdf() {
+        pdfLoadJob?.cancel()
+        pdfLoadSeq++
         _ui.update {
             it.copy(
                 selectedPdf = SampleData.fitZoneSampleContract,
+                selectedPdfOfferId = it.linkedAuditOffer?.id,
                 isSamplePdf = true,
                 isPdfLoading = false
             )
@@ -677,13 +686,18 @@ class MeyaViewModel(
     }
 
     fun loadPdfFromUri(uri: Uri) {
-        _ui.update { it.copy(selectedPdf = null, isSamplePdf = false, isPdfLoading = true) }
-        viewModelScope.launch {
+        pdfLoadJob?.cancel()
+        val seq = ++pdfLoadSeq
+        val offerId = _ui.value.linkedAuditOffer?.id
+        _ui.update { it.copy(selectedPdf = null, selectedPdfOfferId = null, isSamplePdf = false, isPdfLoading = true) }
+        pdfLoadJob = viewModelScope.launch {
             runCatching { scanner.readPdf(uri) }
                 .onSuccess { doc ->
+                    if (seq != pdfLoadSeq) return@onSuccess
                     _ui.update {
                         it.copy(
                             selectedPdf = doc,
+                            selectedPdfOfferId = offerId,
                             isSamplePdf = false,
                             isPdfLoading = false,
                             statusBanner = "Loaded ${doc.fileName} (${doc.pageCount} pages)"
@@ -691,9 +705,12 @@ class MeyaViewModel(
                     }
                 }
                 .onFailure { err ->
+                    if (err is CancellationException) throw err
+                    if (seq != pdfLoadSeq) return@onFailure
                     _ui.update {
                         it.copy(
                             selectedPdf = null,
+                            selectedPdfOfferId = null,
                             isPdfLoading = false,
                             statusBanner = err.message ?: "Could not read PDF"
                         )
@@ -743,6 +760,25 @@ class MeyaViewModel(
         onErrorPop: () -> Unit
     ) {
         val consent = _ui.value.pendingConsent ?: return
+        if (consent.editedText.isBlank()) {
+            _ui.update { it.copy(statusBanner = "Add text before sending to Cloud AI.") }
+            return
+        }
+        if (consent.purpose == ConsentPurpose.DEEP_AUDIT) {
+            val doc = consent.document ?: SampleData.fitZoneSampleContract
+            if (doc.pageCount > 1) {
+                val presentHeaders = PAGE_HEADER_REGEX.findAll(consent.editedText)
+                    .mapNotNull { it.groupValues[1].toIntOrNull() }
+                    .filter { it in 1..doc.pageCount }
+                    .toSet()
+                if (presentHeaders.size != doc.pageCount) {
+                    _ui.update {
+                        it.copy(statusBanner = "Keep all --- Page N --- headers intact (clear text inside a page instead) so page citations stay accurate.")
+                    }
+                    return
+                }
+            }
+        }
         _ui.update { it.copy(pendingConsent = null) }
         when (consent.purpose) {
             ConsentPurpose.OFFER_SCAN -> {
@@ -865,18 +901,36 @@ class MeyaViewModel(
                     "\\b(?:do not need|don't need|no notice|not required|without notice|need not|optional|not mandatory|not compulsory|voluntary|courtesy|recommended)\\b",
                     RegexOption.IGNORE_CASE
                 )
-                val noticeMatch = noticeRegex.findAll(approvedText).firstOrNull { !negatedNoticeRegex.containsMatchIn(it.value) }
-                val extractedNoticeDays = noticeMatch?.let {
-                    (it.groupValues[1].ifEmpty { it.groupValues[2] }.ifEmpty { it.groupValues[3] }).toIntOrNull()
-                }
+                val qualifyingNoticeMatches = noticeRegex.findAll(approvedText)
+                    .filter { !negatedNoticeRegex.containsMatchIn(it.value) }
+                    .mapNotNull { m ->
+                        val days = (m.groupValues[1].ifEmpty { m.groupValues[2] }.ifEmpty { m.groupValues[3] }).toIntOrNull()
+                        if (days != null) days to m.value.trim() else null
+                    }
+                    .toList()
+                val distinctNoticeDays = qualifyingNoticeMatches.map { it.first }.distinct()
+                val extractedNoticeDays = if (distinctNoticeDays.size == 1) distinctNoticeDays.first() else null
                 if (extractedNoticeDays != null) {
-                    val quote = noticeMatch.value.trim()
+                    val quote = qualifyingNoticeMatches.first().second
                     findings.add(
                         AuditFinding(
                             id = "renewal-notice",
                             field = null,
                             title = "$extractedNoticeDays-day cancellation notice required",
                             detail = "Must give $extractedNoticeDays days notice before renewal/expiry.",
+                            quote = quote,
+                            page = ContractAuditor.pageOf(quote, approvedDoc),
+                            comparison = if (linked != null) AdComparison.NotInAd else AdComparison.NoAd
+                        )
+                    )
+                } else if (distinctNoticeDays.size > 1) {
+                    val quote = qualifyingNoticeMatches.first().second
+                    findings.add(
+                        AuditFinding(
+                            id = "renewal-notice-conflict",
+                            field = null,
+                            title = "Conflicting notice periods (${distinctNoticeDays.joinToString(" vs ")} days)",
+                            detail = "Multiple cancellation notice periods appear in this contract. Confirm which applies before relying on reminders.",
                             quote = quote,
                             page = ContractAuditor.pageOf(quote, approvedDoc),
                             comparison = if (linked != null) AdComparison.NotInAd else AdComparison.NoAd
@@ -1016,6 +1070,7 @@ class MeyaViewModel(
     }
 
     fun confirmAndSaveExpense(amountPaise: Long, category: ExpenseCategory, note: String) {
+        invalidateExpenseParse()
         val newExpense = Expense(
             id = "exp-${UUID.randomUUID().toString().take(8)}",
             amountPaise = amountPaise,
@@ -1025,7 +1080,17 @@ class MeyaViewModel(
         )
         viewModelScope.launch {
             store.updateExpenses { listOf(newExpense) + it }
-            _ui.update { it.copy(statusBanner = "Saved ${Finance.formatINR(amountPaise, false)} · ${category.label}") }
+            _ui.update {
+                it.copy(
+                    expenseDraft = ExpenseDraft(
+                        rawInput = "",
+                        amountPaise = null,
+                        suggestedCategory = ExpenseCategory.OTHER,
+                        note = ""
+                    ),
+                    statusBanner = "Saved ${Finance.formatINR(amountPaise, false)} · ${category.label}"
+                )
+            }
         }
     }
 

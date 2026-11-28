@@ -495,7 +495,7 @@ class HybridOfferExtractor(private val context: Context) {
         val autoRenewMatch = Regex("[^.\\n]*(?:renews?\\s+automatically|automatically\\s+renews?|auto[- ]?renew)[^.\\n]*", RegexOption.IGNORE_CASE)
             .find(cleanText)
         val isNegatedAutoRenew = autoRenewMatch?.value?.let {
-            Regex("\\b(?:does not|doesn't|do not|don't|will not|won't|never|no|not|non[- ]?|without|disable[ds]?|turn(?:ed)?\\s+off)\\s+(?:automatically\\s+|auto[- ]?)?renew(?:al|s|ing)?", RegexOption.IGNORE_CASE)
+            Regex("\\b(?:does not|doesn't|do not|don't|will not|won't|never|no|not|non[- ]?|without|disable[ds]?|turn(?:ed)?\\s+off|may|might|could|can|optional(?:ly)?|if\\s+you\\s+(?:choose|opt\\s+in|enable)|if\\s+enabled|upon\\s+request)\\b", RegexOption.IGNORE_CASE)
                 .containsMatchIn(it) ||
                 Regex("(?:auto[- ]?renew(?:al|s|ing)?|automatic(?:ally)?\\s+renew(?:al|s|ing)?)\\b[^.\\n]{0,35}\\b(?:disabled|off|inactive|not\\s+enabled|not\\s+active|not\\s+applicable|unavailable|excluded)", RegexOption.IGNORE_CASE)
                     .containsMatchIn(it)

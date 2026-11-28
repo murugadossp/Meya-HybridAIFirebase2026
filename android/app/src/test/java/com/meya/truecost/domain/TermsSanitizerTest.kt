@@ -198,4 +198,24 @@ class TermsSanitizerTest {
         val clean = TermsSanitizer.sanitize(wrong, source)
         assertNull(clean.autoRenews)
     }
+
+    @Test
+    fun `rejects modal optional auto-renewal and negated minimum commitment and accepts decimal tax`() {
+        val modalSource = "Membership may renew automatically."
+        val modalTerms = OfferTerms(
+            autoRenews = true,
+            evidence = listOf(TermEvidence("auto_renews", modalSource))
+        )
+        assertNull(TermsSanitizer.sanitize(modalTerms, modalSource).autoRenews)
+
+        val negatedMinSource = "₹999/month. No 12-month minimum commitment."
+        assertNull(TermsSanitizer.sanitize(OfferTerms(), negatedMinSource).minimumCommitmentMonths)
+
+        val decimalTaxSource = "₹999/month plus 18.0% GST."
+        val decimalTaxTerms = OfferTerms(
+            taxExcludedPercent = 18.0,
+            evidence = listOf(TermEvidence("tax_excluded_percent", "plus 18.0% GST"))
+        )
+        assertEquals(18.0, TermsSanitizer.sanitize(decimalTaxTerms, decimalTaxSource).taxExcludedPercent)
+    }
 }

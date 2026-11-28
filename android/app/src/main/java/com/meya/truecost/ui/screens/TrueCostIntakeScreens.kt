@@ -375,12 +375,18 @@ fun TrueCostScanScreen(
     onTextFileSelected: (android.net.Uri, ScanMode) -> Unit,
     onOpenAuditPdf: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var mode by remember(defaultMode) { mutableStateOf(defaultMode) }
     var showPasteEditor by remember { mutableStateOf(false) }
     var pastedText by remember { mutableStateOf(SampleData.FITZONE_OFFER_TEXT) }
+    var pendingCameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
 
-    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
-        if (bmp != null) onCameraBitmap(bmp, mode)
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val capturedUri = pendingCameraUri
+        pendingCameraUri = null
+        if (saved && capturedUri != null) {
+            onImageSelected(capturedUri, mode)
+        }
     }
     val photoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onImageSelected(uri, mode)
@@ -411,10 +417,22 @@ fun TrueCostScanScreen(
         ScanOptionRow(
             icon = Icons.Rounded.CameraAlt,
             title = "Scan with camera",
-            subtitle = "ML Kit OCR reads it on your phone",
+            subtitle = "Full-resolution ML Kit OCR on your phone",
             onClick = {
-                runCatching { cameraLauncher.launch(null) }
-                    .onFailure { onCameraError("No camera app available on this device. Try importing a photo or pasting text.") }
+                runCatching {
+                    val dir = java.io.File(context.cacheDir, "camera_scans").apply { mkdirs() }
+                    val photoFile = java.io.File(dir, "scan_${System.currentTimeMillis()}.jpg")
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        photoFile
+                    )
+                    pendingCameraUri = uri
+                    cameraLauncher.launch(uri)
+                }.onFailure {
+                    pendingCameraUri = null
+                    onCameraError("No camera app available on this device. Try importing a photo or pasting text.")
+                }
             }
         )
         ScanOptionRow(
