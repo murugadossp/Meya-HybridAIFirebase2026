@@ -300,10 +300,12 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                     )
                 }
 
-                // 05 · TrueCost Reading (use BackHandler so rotation never cancels an active scan; recover if restored without a job)
+                // 05 · TrueCost Reading (use BackHandler so rotation never cancels an active scan; recover if restored after process death)
                 composable(Routes.TRUECOST_READING) {
-                    LaunchedEffect(ui.readingPreview) {
-                        if (ui.readingPreview == null) {
+                    LaunchedEffect(Unit) {
+                        if (ui.readingPreview == null && ui.pendingNavEvent == null &&
+                            navController.currentDestination?.route == Routes.TRUECOST_READING
+                        ) {
                             vm.showBanner("Previous scan was interrupted. Please start again.")
                             navController.popBackStack()
                         }
@@ -395,8 +397,10 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
 
                 // 10 · TrueCost No on-device AI fallback (recover if process was killed and no retryable scan exists)
                 composable(Routes.TRUECOST_FALLBACK) {
-                    LaunchedEffect(ui.hasRetryableFailedScan) {
-                        if (!ui.hasRetryableFailedScan) {
+                    LaunchedEffect(Unit) {
+                        if (!ui.hasRetryableFailedScan && ui.pendingNavEvent == null &&
+                            navController.currentDestination?.route == Routes.TRUECOST_FALLBACK
+                        ) {
                             vm.showBanner("Previous scan was interrupted. Please start again.")
                             navController.popBackStack(Routes.TRUECOST_SCAN, false)
                         }

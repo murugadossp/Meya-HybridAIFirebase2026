@@ -379,11 +379,11 @@ fun TrueCostScanScreen(
     var mode by remember(defaultMode) { mutableStateOf(defaultMode) }
     var showPasteEditor by remember { mutableStateOf(false) }
     var pastedText by remember { mutableStateOf(SampleData.FITZONE_OFFER_TEXT) }
-    var pendingCameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var pendingCameraUriStr by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
-        val capturedUri = pendingCameraUri
-        pendingCameraUri = null
+        val capturedUri = pendingCameraUriStr?.let(android.net.Uri::parse)
+        pendingCameraUriStr = null
         if (saved && capturedUri != null) {
             onImageSelected(capturedUri, mode)
         }
@@ -427,10 +427,10 @@ fun TrueCostScanScreen(
                         "${context.packageName}.fileprovider",
                         photoFile
                     )
-                    pendingCameraUri = uri
+                    pendingCameraUriStr = uri.toString()
                     cameraLauncher.launch(uri)
                 }.onFailure {
-                    pendingCameraUri = null
+                    pendingCameraUriStr = null
                     onCameraError("No camera app available on this device. Try importing a photo or pasting text.")
                 }
             }

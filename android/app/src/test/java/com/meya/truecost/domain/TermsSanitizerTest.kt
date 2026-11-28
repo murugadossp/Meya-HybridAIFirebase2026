@@ -210,6 +210,16 @@ class TermsSanitizerTest {
 
         val negatedMinSource = "₹999/month. No 12-month minimum commitment."
         assertNull(TermsSanitizer.sanitize(OfferTerms(), negatedMinSource).minimumCommitmentMonths)
+        val prePopulatedNegated = OfferTerms(
+            minimumCommitmentMonths = 12,
+            evidence = listOf(TermEvidence("minimum_commitment_months", "No 12-month minimum commitment."))
+        )
+        assertNull(TermsSanitizer.sanitize(prePopulatedNegated, negatedMinSource).minimumCommitmentMonths)
+        val truncatedNegated = OfferTerms(
+            minimumCommitmentMonths = 12,
+            evidence = listOf(TermEvidence("minimum_commitment_months", "12-month minimum"))
+        )
+        assertNull(TermsSanitizer.sanitize(truncatedNegated, negatedMinSource).minimumCommitmentMonths)
 
         val decimalTaxSource = "₹999/month plus 18.0% GST."
         val decimalTaxTerms = OfferTerms(

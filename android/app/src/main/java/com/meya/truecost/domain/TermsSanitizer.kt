@@ -88,10 +88,19 @@ object TermsSanitizer {
             }
         }
 
-        if (out.minimumCommitmentMonths != null &&
-            !rxTest("commitment|minimum|contract|term|lock", out.quoteFor(TermField.MINIMUM_COMMITMENT_MONTHS))
-        ) {
-            out = out.copy(minimumCommitmentMonths = null)
+        if (out.minimumCommitmentMonths != null) {
+            val commitQuote = out.quoteFor(TermField.MINIMUM_COMMITMENT_MONTHS)
+            val negatedPattern = "\\b(?:no|not|without|zero|none|waived|free\\s+of)\\b"
+            val quoteNegated = rxTest(negatedPattern, commitQuote)
+            val sourceClauseNegated = hasSource && commitQuote.isNotBlank() && run {
+                val enclosing = sourceText.split(Regex("[.\\n]+")).firstOrNull { clause ->
+                    Finance.normalise(clause).contains(Finance.normalise(commitQuote))
+                }
+                enclosing != null && rxTest(negatedPattern, enclosing)
+            }
+            if (!rxTest("commitment|minimum|contract|term|lock", commitQuote) || quoteNegated || sourceClauseNegated) {
+                out = out.copy(minimumCommitmentMonths = null)
+            }
         }
 
         if (out.cancellationFee == 0.0 &&

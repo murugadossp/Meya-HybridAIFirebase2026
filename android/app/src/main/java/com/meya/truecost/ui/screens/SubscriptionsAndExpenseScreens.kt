@@ -299,7 +299,11 @@ fun SubscriptionDetailScreen(
         ) {
             RoundBackButton(onClick = onBack)
             StatusPill(
-                text = if (commitment.source == InferenceSourceKind.ON_DEVICE) "Active · on-device" else "Active · cloud",
+                text = when (commitment.source) {
+                    InferenceSourceKind.ON_DEVICE -> "Active · on-device"
+                    InferenceSourceKind.CLOUD -> "Active · cloud"
+                    InferenceSourceKind.LOCAL_DEMO -> "Active · local demo"
+                },
                 isPositive = true
             )
             Spacer(Modifier.width(44.dp))
@@ -989,7 +993,7 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Streams via Firebase AI Logic Gemini TTS when Cloud AI is on; falls back to on-device Android voice offline.",
+                text = "Financial summaries are spoken strictly on-device using your Android offline voice so edited totals never leave your phone without a separate approval.",
                 color = MeyaColors.Muted,
                 fontSize = 12.sp
             )

@@ -196,6 +196,10 @@ class MeyaSpeechPlayer(
             existing.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             return
         }
+        // Shut down any prior unready TextToSpeech instance before creating a new one to avoid leaking engine bindings.
+        runCatching { localTts?.shutdown() }
+        localTts = null
+        localTtsReady = false
         var created: TextToSpeech? = null
         created = TextToSpeech(context.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {

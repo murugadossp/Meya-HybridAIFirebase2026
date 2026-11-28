@@ -789,10 +789,14 @@ fun TrueCostEvidenceScreen(
 
         Spacer(Modifier.weight(1f, fill = false))
         MetaFootnote(
-            if (session.source == com.meya.truecost.domain.InferenceSourceKind.ON_DEVICE)
-                "Read on-device by Gemini Nano via Firebase AI Logic"
-            else
-                "Read in the cloud by Gemini via Firebase AI Logic"
+            when (session.source) {
+                com.meya.truecost.domain.InferenceSourceKind.ON_DEVICE ->
+                    "Read on-device by Gemini Nano via Firebase AI Logic"
+                com.meya.truecost.domain.InferenceSourceKind.CLOUD ->
+                    "Read in the cloud by Gemini via Firebase AI Logic"
+                com.meya.truecost.domain.InferenceSourceKind.LOCAL_DEMO ->
+                    "Read locally in demo mode (no Firebase cloud call)"
+            }
         )
     }
 }

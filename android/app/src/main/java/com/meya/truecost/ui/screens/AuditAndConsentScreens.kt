@@ -513,7 +513,16 @@ fun AuditResultsScreen(
         }
 
         Spacer(Modifier.weight(1f, fill = false))
-        MetaFootnote("Analysed in the cloud by Gemini · via Firebase AI Logic · sent with your approval")
+        MetaFootnote(
+            when (result?.source) {
+                com.meya.truecost.domain.InferenceSourceKind.CLOUD ->
+                    "Analysed in the cloud by Gemini · via Firebase AI Logic · sent with your approval"
+                com.meya.truecost.domain.InferenceSourceKind.ON_DEVICE ->
+                    "Analysed on-device by Gemini Nano · via Firebase AI Logic"
+                com.meya.truecost.domain.InferenceSourceKind.LOCAL_DEMO, null ->
+                    "Analysed locally in demo mode (no Firebase cloud call)"
+            }
+        )
         Spacer(Modifier.height(12.dp))
     }
 }

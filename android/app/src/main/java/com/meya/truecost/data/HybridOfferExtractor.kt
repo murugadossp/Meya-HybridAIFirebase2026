@@ -464,11 +464,15 @@ class HybridOfferExtractor(private val context: Context) {
             periodEvidence?.let { evidence.add(TermEvidence("billing_period", it)) }
         }
 
-        val commitMatch = Regex("(?:minimum\\s+commitment\\s+of\\s+|minimum\\s+term\\s+of\\s+)(\\d+)\\s+months?|(\\d+)[- ]months?\\s+(?:minimum|commitment|contract|term)", RegexOption.IGNORE_CASE)
-            .find(cleanText)
+        val commitClauseRegex = Regex(
+            "[^.\\n]*(?:(?:minimum\\s+commitment\\s+of\\s+|minimum\\s+term\\s+of\\s+)(\\d+)\\s+months?|(\\d+)[- ]months?\\s+(?:minimum|commitment|contract|term))[^.\\n]*",
+            RegexOption.IGNORE_CASE
+        )
+        val negatedCommitRegex = Regex("\\b(?:no|not|without|zero|none|waived|free\\s+of)\\b", RegexOption.IGNORE_CASE)
+        val commitMatch = commitClauseRegex.findAll(cleanText).firstOrNull { !negatedCommitRegex.containsMatchIn(it.value) }
         val months = commitMatch?.let { (it.groupValues[1].ifEmpty { it.groupValues[2] }).toIntOrNull() }
         if (months != null) {
-            evidence.add(TermEvidence("minimum_commitment_months", commitMatch.value))
+            evidence.add(TermEvidence("minimum_commitment_months", commitMatch.value.trim()))
         }
 
         val taxMatch = Regex("(?:exclusive of|excluding|plus|\\+|excl\\.)\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*(?:GST|taxes?|vat)", RegexOption.IGNORE_CASE)
