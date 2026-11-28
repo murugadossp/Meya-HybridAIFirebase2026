@@ -4,10 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Meya / TrueCost Android Architecture</title>
+  <title>✦ meya — Android Architecture</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: var(--font-sans);
       color: #f7f8f7;
       background: #0b0c0c;
       --muted: #b8bfbb;
@@ -19,6 +24,7 @@
     * { box-sizing: border-box; }
     body { margin: 0; }
     h1, h2, h3, p, ul, ol { margin: 0; }
+    h1, h2, h3 { font-family: var(--font-display); }
     a, button { color: inherit; font: inherit; }
     a:focus-visible, button:focus-visible { outline: 2px solid var(--device); outline-offset: 4px; }
 
@@ -141,13 +147,13 @@
     .trace-prepare p { font-size: 1.07cqw; }
     .trace-circuit {
       --rail: 1.35cqw;
-      --rail-inset: 0.65cqw;
-      --lane-gap: 0.69cqw;
-      --first-lane: calc(25% + (2 * var(--rail-inset) - var(--lane-gap)) / 4);
+      --rail-inset: 0.55cqw;
+      --lane-gap: 0.65cqw;
+      --first-lane: calc(20% + (2 * var(--rail-inset) - var(--lane-gap)) / 4);
       --second-lane: calc(100% - var(--first-lane));
       position: relative;
       display: grid;
-      grid-template-rows: 1fr 1fr;
+      grid-template-rows: 0.72fr 1.28fr;
       gap: var(--lane-gap);
       padding: var(--rail-inset) var(--rail);
       min-height: 0;
@@ -225,6 +231,37 @@
     .trace-local .trace-component.firebase p { color: #c0d9c1; }
     .trace-step-arrow { border-top: 1px solid var(--wire); color: var(--wire); position: relative; }
     .trace-step-arrow.boundary { border-top-style: dashed; }
+    .trace-remote .trace-steps { grid-template-columns: 0.85fr 1.5cqw 0.88fr 1.5cqw 1.45fr; }
+    .trace-branch {
+      position: relative;
+      display: grid;
+      grid-template-rows: repeat(3, 1fr);
+      gap: 0.32cqw;
+      padding-left: 0.85cqw;
+      border-left: 1.5px solid var(--wire);
+    }
+    .trace-branch-item {
+      position: relative;
+      padding: 0.34cqw 0.62cqw;
+      border: 1px solid #c79242;
+      border-radius: 0.42cqw;
+      background: #2b2112;
+      display: grid;
+      align-content: center;
+    }
+    .trace-branch-item::before {
+      content: "";
+      position: absolute;
+      left: -0.9cqw;
+      top: 50%;
+      width: 0.85cqw;
+      border-top: 1.5px solid var(--wire);
+    }
+    .trace-branch-item h3 { font-size: 0.96cqw; line-height: 1.1; color: #ffcd76; }
+    .trace-branch-item p { font-size: 0.78cqw; line-height: 1.16; margin-top: 0.1cqw; color: #f1dab6; }
+    .trace-slide[data-route="online"].is-playing .trace-branch-item {
+      animation: trace-node 690ms ease-out calc(var(--step, 5) * 450ms) both;
+    }
     .trace-results { border-top: 1px solid var(--line); border-radius: 0.4cqw; padding-top: 0.57cqw; }
     .trace-results > h2 { text-align: center; margin-bottom: 0.62cqw; }
     .trace-results-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.95cqw; }
@@ -605,14 +642,14 @@
   </style>
 </head>
 <body>
-  <main class="deck" aria-label="Meya / TrueCost Android architecture slides">
+  <main class="deck" aria-label="Meya Android architecture slides">
     <!-- SLIDE 1: INTERACTIVE DATA FLOW -->
     <section class="slide trace-slide" id="android" aria-labelledby="android-title" data-route="offline">
       <div class="canvas trace-canvas">
         <header class="masthead">
           <div>
             <p class="eyebrow">System architecture</p>
-            <h1 id="android-title">Meya / TrueCost Android</h1>
+            <h1 id="android-title"><span style="color: var(--device);">✦</span> meya Android</h1>
             <p class="summary">Offer scans, contract audits, streaming voice &amp; live agent across all 19 Compose screens</p>
           </div>
           <p class="stack">Kotlin 2.4 / Jetpack Compose</p>
@@ -683,9 +720,19 @@
                     <p>Play Integrity + limited-use App Check tokens</p>
                   </div>
                   <span class="trace-step-arrow arrow" style="--step: 4" aria-hidden="true"></span>
-                  <div class="trace-component" style="--step: 5">
-                    <h3>Gemini + TTS + Live</h3>
-                    <p>Agent Platform (Gemini 4/3.8 · TTS · Live tools)</p>
+                  <div class="trace-branch" aria-label="Agent Platform 3-way cloud branch">
+                    <div class="trace-branch-item" style="--step: 5">
+                      <h3>Gemini 4 / 3.8 · Extraction &amp; Audit</h3>
+                      <p><strong>When:</strong> Smart fallback &amp; multi-page PDF contracts after PII consent</p>
+                    </div>
+                    <div class="trace-branch-item" style="--step: 5">
+                      <h3>Gemini TTS · 5 Indian Languages</h3>
+                      <p><strong>When:</strong> Tap Listen → 24 kHz PCM stream (standing Cloud Voice opt-in)</p>
+                    </div>
+                    <div class="trace-branch-item" style="--step: 5">
+                      <h3>Gemini Live · 7 Kotlin Tools</h3>
+                      <p><strong>When:</strong> Tap Talk live → 2-way voice + local paise math &amp; save confirm</p>
+                    </div>
                   </div>
                 </div>
               </section>
@@ -856,7 +903,7 @@
           </section>
           <section>
             <h2>Consistent Voice Across Screens</h2>
-            <p>Available via <code>ListenPillButton</code> on Home (<code>✦ Ask Meya</code>), TrueCost Reveal, and Deep Audit Results, persisted in DataStore.</p>
+            <p>Available via <code>ListenPillButton</code> on Home (<code>✦ Ask Meya</code>), Offer Reveal, and Deep Audit Results, persisted in DataStore.</p>
           </section>
         </footer>
       </div>
@@ -978,23 +1025,23 @@
           <div>
             <p class="eyebrow">Jetpack Compose UI · Material 3</p>
             <h1 id="screens-title">All 19 Native Screens</h1>
-            <p class="summary">Full <code>product_v2</code> parity with direct Save to Subscriptions on both TrueCost Reveal and Deep Audit Results.</p>
+            <p class="summary">Full <code>product_v2</code> parity with direct Save to Subscriptions on both Offer Reveal and Deep Audit Results.</p>
           </div>
           <p class="stack">Navigation Compose / 19 Routes</p>
         </header>
 
         <div class="screens-grid">
           <section class="screen-group stack-offline span-rows" aria-labelledby="group-truecost-title">
-            <p class="lane" id="group-truecost-title">TrueCost Offer Scanner (03–10) &amp; Deep Audit (11–13)</p>
+            <p class="lane" id="group-truecost-title">Meya Offer Scanner (03–10) &amp; Deep Audit (11–13)</p>
             <ol class="screen-list">
-              <li><span class="screen-num">03</span><span class="screen-desc"><strong>TrueCost · Home</strong> — Animated scanline preview, Last reveal hero, category filters, recent scans.</span></li>
-              <li><span class="screen-num">04</span><span class="screen-desc"><strong>TrueCost · Scan</strong> — Full-res <code>TakePicture</code> OCR, photo/text import, samples, <code>Private / Smart / Cloud</code>.</span></li>
-              <li><span class="screen-num">05</span><span class="screen-desc"><strong>TrueCost · Reading</strong> — Live source badge, animated viewfinder, 3-step checklist, rotation-safe.</span></li>
-              <li><span class="screen-num">06</span><span class="screen-desc"><strong>TrueCost · Confirm details</strong> — Unclear term review, GST-on-fee disclosure, inline field editor.</span></li>
-              <li><span class="screen-num">07</span><span class="screen-desc"><strong>TrueCost · Reveal</strong> — Paise total, amber quote chips, early-cancel toggle, TTS, <span class="cta-tag">Save to Subscriptions</span>, Deep audit.</span></li>
-              <li><span class="screen-num">08</span><span class="screen-desc"><strong>TrueCost · Needs your input</strong> — Honesty state for incomplete offers; Currency &amp; Billing period pickers.</span></li>
-              <li><span class="screen-num">09</span><span class="screen-desc"><strong>TrueCost · Evidence</strong> — Highlighted <code>OfferPaperCard</code> + deterministic <code>Source matched</code> / <code>Needs confirmation</code>.</span></li>
-              <li><span class="screen-num">10</span><span class="screen-desc"><strong>TrueCost · No on-device AI</strong> — AICore guidance &amp; Smart scan retry preserving <code>fromScreenshot</code>.</span></li>
+              <li><span class="screen-num">03</span><span class="screen-desc"><strong>Scanner · Home</strong> — Animated scanline preview, Last reveal hero, category filters, recent scans.</span></li>
+              <li><span class="screen-num">04</span><span class="screen-desc"><strong>Scanner · Intake</strong> — Full-res <code>TakePicture</code> OCR, photo/text import, samples, <code>Private / Smart / Cloud</code>.</span></li>
+              <li><span class="screen-num">05</span><span class="screen-desc"><strong>Scanner · Reading</strong> — Live source badge, animated viewfinder, 3-step checklist, rotation-safe.</span></li>
+              <li><span class="screen-num">06</span><span class="screen-desc"><strong>Scanner · Confirm details</strong> — Unclear term review, GST-on-fee disclosure, inline field editor.</span></li>
+              <li><span class="screen-num">07</span><span class="screen-desc"><strong>Offer · Reveal</strong> — Paise total, amber quote chips, early-cancel toggle, TTS, <span class="cta-tag">Save to Subscriptions</span>, Deep audit.</span></li>
+              <li><span class="screen-num">08</span><span class="screen-desc"><strong>Offer · Needs your input</strong> — Honesty state for incomplete offers; Currency &amp; Billing period pickers.</span></li>
+              <li><span class="screen-num">09</span><span class="screen-desc"><strong>Offer · Evidence</strong> — Highlighted <code>OfferPaperCard</code> + deterministic <code>Source matched</code> / <code>Needs confirmation</code>.</span></li>
+              <li><span class="screen-num">10</span><span class="screen-desc"><strong>Scanner · No on-device AI</strong> — AICore guidance &amp; Smart scan retry preserving <code>fromScreenshot</code>.</span></li>
               <li><span class="screen-num">11</span><span class="screen-desc"><strong>Deep audit · Choose PDF</strong> — SAF PDF picker with loading guard and linked offer summary.</span></li>
               <li><span class="screen-num">12</span><span class="screen-desc"><strong>Cloud · Consent</strong> — <code>PersonalInfoRedactor</code> masked PII preview, inline editor, <code>Allow and send</code>.</span></li>
               <li><span class="screen-num">13</span><span class="screen-desc"><strong>Cloud · Deep Audit Results</strong> — Linked/standalone audit, partial &amp; conflict warnings, page quotes, renewal notice, TTS, <span class="cta-tag">Save to Subscriptions</span>.</span></li>
@@ -1025,7 +1072,7 @@
         <footer class="footer">
           <section>
             <h2>Direct Save to Subscriptions CTA</h2>
-            <p>Both <strong>07 TrueCost · Reveal</strong> and <strong>13 Deep Audit Results</strong> offer one-tap saving into tracked Subscriptions with start-date selection and reminder scheduling.</p>
+            <p>Both <strong>07 Offer · Reveal</strong> and <strong>13 Deep Audit Results</strong> offer one-tap saving into tracked Subscriptions with start-date selection and reminder scheduling.</p>
           </section>
           <section>
             <h2>Dark-First Material 3 Design System</h2>
