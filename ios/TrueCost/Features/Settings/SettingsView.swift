@@ -3,6 +3,8 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = true
+    @AppStorage(MeyaVoicePreferences.consentSeenKey) private var summaryApproved = false
+    @AppStorage(MeyaVoicePreferences.liveConsentSeenKey) private var liveApproved = false
     @State private var confirmDelete = false
     @State private var deleteError = false
 
@@ -16,11 +18,43 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Toggle("Allow cloud AI", isOn: $model.cloudAllowed)
                             .font(.headline)
-                        Text("You review the masked text and approve each cloud send. With this off, Meya reads only on this phone.")
+                        Text("With this off, everything stays on this phone. With it on, cloud work only starts after you approve it.")
                             .font(.subheadline).foregroundStyle(MeyaDesign.muted)
                         if !CloudConfig.isConfigured {
                             Text("Cloud AI isn’t configured in this build.").font(.caption).foregroundStyle(.tcAmber)
                         }
+                    }
+                    .meyaPanel()
+
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Where your data goes").font(.headline)
+                        DataRouteRow(feature: "Expenses and Ask Meya", route: .onPhone,
+                                     detail: "Saved and answered on this phone. Nothing is sent.")
+                        DataRouteRow(feature: "Offer scans", route: model.defaultMode == .private ? .onPhone : .cloud,
+                                     detail: "Private scans stay on this phone. Cloud scans send the masked text to Gemini after you approve it.")
+                        DataRouteRow(feature: "Contract check", route: .onPhone,
+                                     detail: "Read on this phone. To use the cloud for one check, you review the text first.")
+                        DataRouteRow(feature: "Read aloud with iPhone voice", route: .onPhone,
+                                     detail: "Spoken on this phone. Nothing is sent.")
+                        DataRouteRow(feature: "Read aloud with Gemini voice", route: .cloud,
+                                     detail: "Sends the summary text to Gemini to make the voice. Needs your approval.")
+                        DataRouteRow(feature: "Talk to Meya", route: .cloud,
+                                     detail: "Streams your voice to Gemini. Meya can read cloud-scanned offers and subscriptions. Each session ends after 3 minutes. Needs your approval.")
+                    }
+                    .meyaPanel()
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Your approvals").font(.headline)
+                        approvalLine("Gemini summaries", approved: summaryApproved)
+                        approvalLine("Talk to Meya", approved: liveApproved || summaryApproved)
+                        Text("You approve cloud use once. Meya won’t ask again. Withdrawing makes it ask again the next time you use a cloud feature.")
+                            .font(.footnote).foregroundStyle(MeyaDesign.muted)
+                        Button("Withdraw approvals", role: .destructive) {
+                            summaryApproved = false
+                            liveApproved = false
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .disabled(!summaryApproved && !liveApproved)
                     }
                     .meyaPanel()
 
@@ -106,6 +140,17 @@ struct SettingsView: View {
                 Text("Try again to remove your local records.")
             }
         }
+    }
+
+    private func approvalLine(_ title: String, approved: Bool) -> some View {
+        HStack {
+            Text(title).font(.subheadline)
+            Spacer(minLength: 8)
+            Label(approved ? "Approved" : "Not approved yet", systemImage: approved ? "checkmark.seal.fill" : "circle")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(approved ? Color.tcLime : MeyaDesign.muted)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func settingRow(_ title: String, subtitle: String?, icon: String) -> some View {
