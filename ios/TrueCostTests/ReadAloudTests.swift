@@ -15,21 +15,40 @@ struct ReadAloudTests {
     }
 
     @MainActor
-    @Test func geminiWAVDecodesToItsActualFrames() throws {
-        let wave = Data([
-            0x52, 0x49, 0x46, 0x46, 38, 0, 0, 0, // RIFF and file size minus eight
-            0x57, 0x41, 0x56, 0x45, // WAVE
-            0x66, 0x6d, 0x74, 0x20, 16, 0, 0, 0, // PCM format chunk
-            1, 0, 1, 0, 0xc0, 0x5d, 0, 0, // PCM, mono, 24 kHz
-            0x80, 0xbb, 0, 0, 2, 0, 16, 0, // byte rate, block alignment, depth
-            0x64, 0x61, 0x74, 0x61, 2, 0, 0, 0, 0, 0, // one silent frame
-        ])
-        let buffer = try ReadAloudPlayback.speechBuffer(from: wave)
+    @Test func streamedPCMConvertsSamplesInOrder() throws {
+        // Two 16-bit samples: 0 and the most negative value.
+        let format = PCM16.playbackFormat()
+        let bytes = Data([0x00, 0x00, 0x00, 0x80])
+        let buffer = try #require(PCM16.buffer(from: bytes, format: format))
         #expect(buffer.format.channelCount == 1)
         #expect(buffer.format.sampleRate == 24_000)
+        #expect(buffer.frameLength == 2)
+        let samples = try #require(buffer.floatChannelData?[0])
+        #expect(samples[0] == 0)
+        #expect(samples[1] == -1)
+    }
+
+    @Test func oddTrailingByteIsNotPlayedYet() throws {
+        let buffer = try #require(PCM16.buffer(from: Data([0x10, 0x00, 0x20]), format: PCM16.playbackFormat()))
         #expect(buffer.frameLength == 1)
-        #expect(throws: GeminiSpeech.SpeechError.self) {
-            try ReadAloudPlayback.speechBuffer(from: Data("garbage".utf8))
+    }
+
+    @Test func localizedScriptsUseCalculatedAmountsOnly() {
+        let tamil = SpeechScriptBuilder.forReveal(totalPaise: 1_414_584, months: 12, language: .tamil)
+        #expect(tamil.text.contains("₹14,145.84"))
+        #expect(tamil.text.contains("12"))
+        #expect(tamil.english == "The total for 12 months is ₹14,145.84.")
+
+        let none = SpeechScriptBuilder.forAskMeya(totalPaise: 0, count: 0, language: .hindi)
+        #expect(none.english == "There are no saved expenses matching this question.")
+        #expect(!none.text.isEmpty)
+    }
+
+    @Test func everyLanguageHasAScriptAndAVoiceCode() {
+        for language in MeyaLanguage.allCases {
+            #expect(!SpeechScriptBuilder.forAuditResults(findingCount: 2, language: language).text.isEmpty)
+            #expect(language.bcp47.count == 5)
         }
+        #expect(MeyaLanguage.telugu.bcp47 == "te-IN")
     }
 }

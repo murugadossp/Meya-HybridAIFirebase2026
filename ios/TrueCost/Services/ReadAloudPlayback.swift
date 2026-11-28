@@ -11,6 +11,8 @@ final class ReadAloudPlayback: NSObject, AVSpeechSynthesizerDelegate {
 
     private(set) var state = State.idle
     private(set) var message: String?
+    /// Shown as "☁ Aoede · தமிழ்" while Gemini is generating or playing.
+    private(set) var cloudLabel: String?
 
     private let synthesizer = AVSpeechSynthesizer()
     private var utteranceID: ObjectIdentifier?
@@ -25,26 +27,34 @@ final class ReadAloudPlayback: NSObject, AVSpeechSynthesizerDelegate {
         synthesizer.delegate = self
     }
 
-    func playOnDevice(_ text: String, voiceID: String) {
+    /// The iPhone's own voice. Falls back to English when no voice for the language is downloaded.
+    func playOnDevice(_ script: SpeechScript, language: MeyaLanguage, voiceID: String) {
         reset()
-        speak(text, voiceID: voiceID)
+        speak(script, language: language, voiceID: voiceID)
     }
 
-    func playWithGemini(_ approvedText: String, fallbackVoiceID: String) {
+    /// Gemini streams the audio. If Gemini fails before audio starts, the iPhone voice reads the same text.
+    func playWithGemini(_ script: SpeechScript, voice: MeyaVoice, language: MeyaLanguage, fallbackVoiceID: String) {
         reset()
         state = .generating
+        cloudLabel = "\(voice.name) · \(language.nativeName)"
         let id = playbackID
         request = Task { [weak self] in
+            guard let self else { return }
             do {
-                let audio = try await GeminiSpeech.generate(approvedText: approvedText)
-                guard let self, self.playbackID == id, !Task.isCancelled else { return }
-                self.request = nil
-                try self.playWAV(audio, id: id)
+                try await self.playStream(GeminiSpeech.stream(script.text, voice: voice, language: language), id: id)
             } catch {
-                guard let self, self.playbackID == id, !Task.isCancelled else { return }
+                guard self.playbackID == id, !Task.isCancelled else { return }
                 self.request = nil
+                if self.state == .playingInCloud {
+                    // Audio had already started, so switching voices mid-sentence would repeat words.
+                    self.releaseAudio()
+                    self.state = .idle
+                    self.message = "Gemini voice stopped early."
+                    return
+                }
                 self.releaseAudio()
-                self.speak(approvedText, voiceID: fallbackVoiceID)
+                self.speak(script, language: language, voiceID: fallbackVoiceID)
                 if self.state == .playingOnDevice {
                     self.message = "Gemini voice is unavailable. Using the iPhone voice."
                 }
@@ -65,60 +75,72 @@ final class ReadAloudPlayback: NSObject, AVSpeechSynthesizerDelegate {
         releaseAudio()
         state = .idle
         message = nil
+        cloudLabel = nil
     }
 
-    private func speak(_ text: String, voiceID: String) {
+    private func speak(_ script: SpeechScript, language: MeyaLanguage, voiceID: String) {
         do {
             try activateAudio()
-            let utterance = AVSpeechUtterance(string: text)
-            utterance.voice = SpeechVoiceCatalog.playbackVoice(identifier: voiceID)
+            let utterance: AVSpeechUtterance
+            var notice: String?
+            if let local = SpeechVoiceCatalog.languageVoice(for: language, identifier: voiceID) {
+                utterance = AVSpeechUtterance(string: script.text)
+                utterance.voice = local
+            } else {
+                utterance = AVSpeechUtterance(string: script.english)
+                utterance.voice = SpeechVoiceCatalog.playbackVoice(identifier: voiceID)
+                if language != .english {
+                    notice = "The \(language.nativeName) voice isn’t downloaded. Reading in English."
+                }
+            }
             utteranceID = ObjectIdentifier(utterance)
             state = .playingOnDevice
             synthesizer.speak(utterance)
+            message = notice
         } catch {
             state = .idle
             message = "The iPhone voice couldn’t start. Try again."
         }
     }
 
-    private func playWAV(_ data: Data, id: UUID) throws {
-        let buffer = try Self.speechBuffer(from: data)
+    private func playStream(_ chunks: AsyncThrowingStream<Data, Error>, id: UUID) async throws {
+        let format = PCM16.playbackFormat()
         try activateAudio()
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
         engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: buffer.format)
+        engine.connect(player, to: engine.mainMixerNode, format: format)
+        try engine.start()
         self.engine = engine
         self.player = player
-        try engine.start()
-        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+        player.play()
+
+        var carry = Data()
+        var frames = 0
+        var started = false
+        for try await chunk in chunks {
+            guard playbackID == id, !Task.isCancelled else { return }
+            carry.append(chunk)
+            let usable = carry.count - carry.count % 2
+            guard usable > 0 else { continue }
+            let bytes = Data(carry.prefix(usable))
+            carry.removeFirst(usable)
+            guard let buffer = PCM16.buffer(from: bytes, format: format) else {
+                throw GeminiSpeech.SpeechError.unreadableAudio
+            }
+            frames += Int(buffer.frameLength)
+            guard frames <= PCM16.maxFrames else { throw GeminiSpeech.SpeechError.unreadableAudio }
+            player.scheduleBuffer(buffer, completionCallbackType: .dataConsumed) { _ in }
+            if !started {
+                started = true
+                state = .playingInCloud
+            }
+        }
+        // Drain: a short silent buffer marks the end, so the last real sample is never cut off.
+        guard started, let tail = PCM16.silence(format: format) else { throw GeminiSpeech.SpeechError.unreadableAudio }
+        player.scheduleBuffer(tail, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             Task { @MainActor [weak self] in self?.finish(id: id) }
         }
-        state = .playingInCloud
-        player.play()
-    }
-
-    static func speechBuffer(from data: Data) throws -> AVAudioPCMBuffer {
-        let invalid = GeminiSpeech.SpeechError.unreadableAudio
-        let maxFrames = 24_000 * 35
-        guard data.count > 44, data.count <= maxFrames * 2 + 4_096,
-              data.prefix(4).elementsEqual("RIFF".utf8),
-              data.dropFirst(8).prefix(4).elementsEqual("WAVE".utf8) else { throw invalid }
-
-        // AVAudioFile decodes the WAV, then playback holds only the PCM buffer in memory.
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("wav")
-        defer { try? FileManager.default.removeItem(at: url) }
-        try data.write(to: url, options: .completeFileProtection)
-        let file = try AVAudioFile(forReading: url)
-        guard file.processingFormat.sampleRate == 24_000,
-              file.processingFormat.channelCount == 1,
-              file.length > 0, file.length <= maxFrames,
-              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)) else {
-            throw invalid
-        }
-        try file.read(into: buffer)
-        guard buffer.frameLength == file.length else { throw invalid }
-        return buffer
     }
 
     private func activateAudio() throws {
@@ -143,6 +165,7 @@ final class ReadAloudPlayback: NSObject, AVSpeechSynthesizerDelegate {
         guard id == playbackID else { return }
         releaseAudio()
         state = .idle
+        cloudLabel = nil
     }
 
     private func finish(utterance id: ObjectIdentifier) {

@@ -43,7 +43,10 @@ struct AskMeyaView: View {
                                 Text("From \(answer.entries.count) confirmed \(answer.entries.count == 1 ? "expense" : "expenses")")
                                     .font(.subheadline).foregroundStyle(MeyaDesign.muted)
                             }
-                            ReadAloudControls(text: answer.spokenSummary, isDictating: isDictating, playback: playback)
+                            ReadAloudControls(
+                                script: SpeechScriptBuilder.forAskMeya(
+                                    totalPaise: answer.total, count: answer.entries.count, language: MeyaVoicePreferences.language),
+                                isDictating: isDictating, playback: playback)
                         }
                         .meyaPanel()
                         ExpenseListView(entries: answer.entries)

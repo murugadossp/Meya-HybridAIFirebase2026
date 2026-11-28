@@ -56,6 +56,19 @@ final class AppModel {
         commitments = Self.commitmentStore.load() ?? []
     }
 
+    /// The Talk to Meya session while its sheet is open. Owned here, so views only observe it.
+    var liveTalk: MeyaLiveVoiceAgent?
+
+    @MainActor func startLiveTalk() {
+        guard liveTalk == nil else { return }
+        liveTalk = MeyaLiveVoiceAgent(model: self)
+    }
+
+    @MainActor func endLiveTalk() {
+        liveTalk?.end()
+        liveTalk = nil
+    }
+
     func track(_ record: ScanRecord, name: String, startDate: Date, confirmedPayments: Int? = nil) {
         guard !isTracking(record) else { return }
         commitments.append(TrackedCommitment(name: name, record: record, startDate: Calendar.current.startOfDay(for: startDate),

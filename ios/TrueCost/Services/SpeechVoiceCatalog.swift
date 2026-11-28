@@ -20,6 +20,15 @@ enum SpeechVoiceCatalog {
         return AVSpeechSynthesisVoice(identifier: identifier)
     }
 
+    /// The on-device voice for a language, or nil if its voice pack isn't downloaded.
+    /// English keeps the voice the user picked in Settings.
+    static func languageVoice(for language: MeyaLanguage, identifier: String) -> AVSpeechSynthesisVoice? {
+        if language == .english, let selected = selectedVoice(identifier: identifier) { return selected }
+        return AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language == language.bcp47 && $0.voiceTraits.intersection([.isNoveltyVoice, .isPersonalVoice]).isEmpty }
+            .max { $0.quality.rawValue < $1.quality.rawValue }
+    }
+
     static func playbackVoice(identifier: String) -> AVSpeechSynthesisVoice? {
         if let selected = selectedVoice(identifier: identifier) { return selected }
 

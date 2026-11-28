@@ -7,6 +7,7 @@ struct MeyaHomeView: View {
     @State private var showExpense = false
     @State private var showReminders = false
     @State private var showAsk = false
+    @State private var showTalk = false
 
     private var greeting: String {
         switch Calendar.current.component(.hour, from: .now) {
@@ -83,6 +84,15 @@ struct MeyaHomeView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Ask Meya about your spending")
+                    Button {
+                        showTalk = true
+                    } label: {
+                        Label("Talk live", systemImage: "waveform")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("Speak to Meya and hear the answer")
                 }
                 .meyaPanel(padding: 14)
             }
@@ -100,6 +110,13 @@ struct MeyaHomeView: View {
         }
         .sheet(isPresented: $showAsk) {
             NavigationStack { AskMeyaView() }
+        }
+        .sheet(isPresented: $showTalk) {
+            MeyaLiveTalkSheet { record in
+                model.session.load(record)
+                showTalk = false
+                path.append(.reveal)
+            }
         }
     }
 

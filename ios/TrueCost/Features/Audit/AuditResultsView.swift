@@ -7,6 +7,7 @@ struct AuditResultsView: View {
     @Environment(AppModel.self) private var model
     @State private var showTrack = false
     @State private var saved = false
+    @State private var playback = ReadAloudPlayback()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -26,6 +27,10 @@ struct AuditResultsView: View {
                             .font(.inter(13, relativeTo: .footnote)).foregroundStyle(.tcGrey)
                     }
                 }
+
+                ReadAloudControls(
+                    script: SpeechScriptBuilder.forAuditResults(findingCount: result.findings.count, language: MeyaVoicePreferences.language),
+                    isDictating: false, playback: playback, allowsCloud: result.source == .cloud)
 
                 if !result.conflicts.isEmpty { conflictCard }
 

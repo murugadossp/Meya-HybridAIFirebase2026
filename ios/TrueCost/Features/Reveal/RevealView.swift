@@ -14,6 +14,7 @@ struct RevealView: View {
     @State private var selected: TermKind?
     @State private var revealed = false
     @State private var showTrack = false
+    @State private var playback = ReadAloudPlayback()
 
     private var session: ScanSession { model.session }
 
@@ -26,6 +27,14 @@ struct RevealView: View {
                 }
 
                 totalCard
+
+                if let total = session.cost.total {
+                    ReadAloudControls(
+                        script: SpeechScriptBuilder.forReveal(
+                            totalPaise: total, months: session.cost.months > 0 ? session.cost.months : nil,
+                            language: MeyaVoicePreferences.language),
+                        isDictating: false, playback: playback, allowsCloud: session.source == .cloud)
+                }
 
                 if session.cost.total == nil {
                     missingInputs
