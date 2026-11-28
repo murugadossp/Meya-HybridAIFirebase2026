@@ -267,13 +267,14 @@ class MeyaViewModel(
         }
         val scan = resolveSession(scanId)
         val cost = Finance.commitmentCost(scan.terms)
-        val script = SpeechScriptBuilder.forReveal(scan.offerName, scan.terms, cost)
+        val lang = currentData.selectedLanguage
+        val script = SpeechScriptBuilder.forReveal(scan.offerName, scan.terms, cost, lang)
         val allowCloudSpeech = currentData.allowCloudAi && currentData.allowCloudVoice && scan.mode != ScanMode.PRIVATE
         speechPlayer.speak(
             plainScript = script,
             voice = currentData.selectedVoice,
             allowCloudAi = allowCloudSpeech,
-            language = currentData.selectedLanguage
+            language = lang
         )
     }
 
@@ -283,13 +284,14 @@ class MeyaViewModel(
             return
         }
         val answer = _ui.value.askMeyaAnswer ?: return
-        val script = SpeechScriptBuilder.forAskMeya(answer)
+        val lang = currentData.selectedLanguage
+        val script = SpeechScriptBuilder.forAskMeya(answer, lang)
         val allowCloudSpeech = currentData.allowCloudAi && currentData.allowCloudVoice
         speechPlayer.speak(
             plainScript = script,
             voice = currentData.selectedVoice,
             allowCloudAi = allowCloudSpeech,
-            language = currentData.selectedLanguage
+            language = lang
         )
     }
 
@@ -299,13 +301,14 @@ class MeyaViewModel(
             return
         }
         val result = _ui.value.auditResult ?: return
-        val script = SpeechScriptBuilder.forAuditResults(result)
+        val lang = currentData.selectedLanguage
+        val script = SpeechScriptBuilder.forAuditResults(result, lang)
         val allowCloudSpeech = currentData.allowCloudAi && currentData.allowCloudVoice
         speechPlayer.speak(
             plainScript = script,
             voice = currentData.selectedVoice,
             allowCloudAi = allowCloudSpeech,
-            language = currentData.selectedLanguage
+            language = lang
         )
     }
 

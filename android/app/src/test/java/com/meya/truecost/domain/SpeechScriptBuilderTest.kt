@@ -62,4 +62,22 @@ class SpeechScriptBuilderTest {
         assertTrue(tamilCue.contains("ta-IN"))
         assertTrue(tamilCue.contains("₹5,200"))
     }
+
+    @Test
+    fun `native Indian language templates preserve exact rupee totals for offline and cloud TTS`() {
+        val answer = AskMeyaAnswer(
+            query = "groceries",
+            headline = "GROCERIES",
+            totalPaise = 520000L,
+            matchingCount = 7,
+            sharePercent = 41.8,
+            explanation = "Added up",
+            source = InferenceSourceKind.ON_DEVICE
+        )
+        for (lang in listOf(MeyaLanguage.TAMIL, MeyaLanguage.TELUGU, MeyaLanguage.HINDI, MeyaLanguage.KANNADA)) {
+            val script = SpeechScriptBuilder.forAskMeya(answer, lang)
+            assertTrue("Missing total for $lang", script.contains("₹5,200"))
+            assertTrue("Missing share for $lang", script.contains("41.8"))
+        }
+    }
 }
