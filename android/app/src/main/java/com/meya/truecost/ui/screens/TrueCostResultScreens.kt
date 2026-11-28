@@ -454,7 +454,7 @@ fun TrueCostRevealScreen(
         )
 
         PrimaryLimeButton(
-            text = "Save as commitment",
+            text = "Save to Subscriptions",
             onClick = { showSaveSheet = true }
         )
         GhostOutlineButton(
