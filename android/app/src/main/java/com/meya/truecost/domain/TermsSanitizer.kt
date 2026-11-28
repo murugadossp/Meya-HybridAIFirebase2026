@@ -23,8 +23,10 @@ object TermsSanitizer {
         }
         out = out.copy(evidence = evidence)
 
-        // Deterministic guards
-        if (out.autoRenews != true || !rxTest("automatic|auto-?renew", out.quoteFor(TermField.AUTO_RENEWS))) {
+        // Deterministic guards (require affirmative wording; reject negated auto-renew)
+        val autoQuote = out.quoteFor(TermField.AUTO_RENEWS)
+        val negatedRenew = rxTest("\\b(?:does not|doesn't|do not|don't|will not|won't|never|no|not|non[- ]?)\\s+(?:automatically\\s+|auto[- ]?)?renew", autoQuote)
+        if (out.autoRenews != true || negatedRenew || !rxTest("automatic|auto-?renew", autoQuote)) {
             out = out.copy(autoRenews = null)
         }
         val introWording = "intro|introductory|first\\s+(month|\\d+)|discount"
@@ -199,7 +201,7 @@ object TermsSanitizer {
                 append(ch)
             }
         }.reversed() + if (parts.size > 1) ".${parts[1]}" else ""
-        return "(?<![\\d.])(?:${Regex.escape(plain)}|${Regex.escape(grouped)})(?!\\d)"
+        return "(?<![\\d.])(?:${Regex.escape(plain)}|${Regex.escape(grouped)})(?![\\d.])"
     }
 
     private fun recover(field: TermField, terms: OfferTerms, source: String): String? = when (field) {

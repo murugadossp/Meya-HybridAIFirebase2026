@@ -10,7 +10,7 @@ plugins {
 // Apply Google Services only when google-services.json is present so the app builds and runs
 // cleanly on-device / in sample mode before Firebase Android config is added.
 if (file("google-services.json").exists()) {
-    apply(plugin = "com.google.gms.google-services")
+    pluginManager.apply("com.google.gms.google-services")
 }
 
 val localProperties = Properties().apply {
@@ -25,12 +25,12 @@ val appCheckDebugToken = localProperties.getProperty("APP_CHECK_DEBUG_TOKEN")
 
 android {
     namespace = "com.meya.truecost"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.meya.truecost"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
 
@@ -61,10 +61,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
@@ -75,6 +71,13 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
 }
 
 dependencies {

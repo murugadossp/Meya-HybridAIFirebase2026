@@ -78,4 +78,32 @@ class TermsSanitizerTest {
         val clean = TermsSanitizer.sanitize(wrongPrice, source)
         assertNull(clean.advertisedPrice)
     }
+
+    @Test
+    fun `rejects truncated decimal amount when source has fractional price`() {
+        val source = "₹99.99/month subscription"
+        val truncated = OfferTerms(
+            currency = Currency.INR,
+            advertisedPrice = 99.0,
+            billingPeriod = BillingPeriod.MONTHLY,
+            evidence = listOf(
+                TermEvidence("currency", "₹99.99/month"),
+                TermEvidence("advertised_price", "₹99.99/month"),
+                TermEvidence("billing_period", "₹99.99/month")
+            )
+        )
+        val clean = TermsSanitizer.sanitize(truncated, source)
+        assertNull(clean.advertisedPrice)
+    }
+
+    @Test
+    fun `rejects negated auto-renewal clause`() {
+        val source = "₹999/month. This plan does not auto-renew."
+        val wrong = OfferTerms(
+            autoRenews = true,
+            evidence = listOf(TermEvidence("auto_renews", "This plan does not auto-renew."))
+        )
+        val clean = TermsSanitizer.sanitize(wrong, source)
+        assertNull(clean.autoRenews)
+    }
 }

@@ -422,12 +422,15 @@ class HybridOfferExtractor(private val context: Context) {
             }
         }
 
-        val priceMatch = if (thenPriceMatch != null) {
-            thenPriceMatch
+        val priceSearchText = if (firstMonthIntro != null && thenPriceMatch == null) {
+            cleanText.removeRange(firstMonthIntro.range)
         } else {
-            Regex("(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)(?:\\s*/\\s*(month|year|mo|yr)|\\s+(?:per|a)\\s+(month|year))?", RegexOption.IGNORE_CASE)
-                .find(cleanText)
+            cleanText
         }
+        val priceMatch = thenPriceMatch ?: Regex(
+            "(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)(?:\\s*/\\s*(month|year|mo|yr)|\\s+(?:per|a)\\s+(month|year))?",
+            RegexOption.IGNORE_CASE
+        ).find(priceSearchText)
         val priceVal = priceMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
         val advertisedPrice = if (isFirstMonthOnly && thenPriceMatch == null) null else priceVal
         if (advertisedPrice != null && priceMatch != null) {
@@ -448,28 +451,32 @@ class HybridOfferExtractor(private val context: Context) {
         val commitMatch = Regex("(?:minimum\\s+commitment\\s+of\\s+|minimum\\s+term\\s+of\\s+)(\\d+)\\s+months?|(\\d+)[- ]months?\\s+(?:minimum|commitment|contract|term)", RegexOption.IGNORE_CASE)
             .find(cleanText)
         val months = commitMatch?.let { (it.groupValues[1].ifEmpty { it.groupValues[2] }).toIntOrNull() }
-        if (months != null && commitMatch != null) {
+        if (months != null) {
             evidence.add(TermEvidence("minimum_commitment_months", commitMatch.value))
         }
 
         val taxMatch = Regex("(?:exclusive of|excluding|plus|\\+|excl\\.)\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*(?:GST|tax)?", RegexOption.IGNORE_CASE)
             .find(cleanText)
         val tax = taxMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-        if (tax != null && taxMatch != null) {
+        if (tax != null) {
             evidence.add(TermEvidence("tax_excluded_percent", taxMatch.value))
         }
 
         val feeMatch = Regex("[^.\\n]*(?:cancel|termination|exit)[^.\\n]*?(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*", RegexOption.IGNORE_CASE)
             .find(cleanText)
         val fee = feeMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
-        if (fee != null && feeMatch != null) {
+        if (fee != null) {
             evidence.add(TermEvidence("cancellation_fee", feeMatch.value.trim()))
         }
 
         val autoRenewMatch = Regex("[^.\\n]*(?:renews?\\s+automatically|auto[- ]?renew)[^.\\n]*", RegexOption.IGNORE_CASE)
             .find(cleanText)
-        val autoRenews = if (autoRenewMatch != null) true else null
-        if (autoRenews == true && autoRenewMatch != null) {
+        val isNegatedAutoRenew = autoRenewMatch?.value?.let {
+            Regex("\\b(?:does not|doesn't|do not|don't|will not|won't|never|no|not|non[- ]?)\\s+(?:automatically\\s+|auto[- ]?)?renew", RegexOption.IGNORE_CASE)
+                .containsMatchIn(it)
+        } == true
+        val autoRenews = if (autoRenewMatch != null && !isNegatedAutoRenew) true else null
+        if (autoRenews == true) {
             evidence.add(TermEvidence("auto_renews", autoRenewMatch.value.trim()))
         }
 

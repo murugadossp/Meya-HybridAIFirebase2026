@@ -19,12 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +58,7 @@ import com.meya.truecost.domain.Expense
 import com.meya.truecost.domain.ExpenseAnalytics
 import com.meya.truecost.domain.Finance
 import com.meya.truecost.ui.components.GhostOutlineButton
+import com.meya.truecost.ui.components.ListenPillButton
 import com.meya.truecost.ui.components.MeyaCard
 import com.meya.truecost.ui.components.MeyaWordmark
 import com.meya.truecost.ui.components.PrimaryLimeButton
@@ -132,11 +133,14 @@ fun WelcomeScreen(
 fun HomeScreen(
     expenses: List<Expense>,
     askAnswer: AskMeyaAnswer?,
+    isSpeaking: Boolean,
+    speechSourceLabel: String?,
     onOpenTrueCost: () -> Unit,
     onOpenAddExpense: () -> Unit,
     onOpenSubscriptions: () -> Unit,
     onOpenInsights: () -> Unit,
     onAskMeya: (String) -> Unit,
+    onToggleSpeakAskMeya: () -> Unit,
     onDismissAskMeya: () -> Unit
 ) {
     val insights = remember(expenses) { ExpenseAnalytics.buildInsights(expenses) }
@@ -296,7 +300,7 @@ fun HomeScreen(
                 trailingIcon = {
                     IconButton(onClick = { onAskMeya(query) }) {
                         Icon(
-                            imageVector = if (query.isBlank()) Icons.Rounded.Mic else Icons.Rounded.Send,
+                            imageVector = if (query.isBlank()) Icons.Rounded.Mic else Icons.AutoMirrored.Rounded.Send,
                             contentDescription = "Ask Meya",
                             tint = MeyaColors.Lime
                         )
@@ -320,13 +324,25 @@ fun HomeScreen(
                     .padding(horizontal = 22.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "✦ Ask Meya",
-                    color = MeyaColors.Lime,
-                    fontFamily = InterFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "✦ Ask Meya",
+                        color = MeyaColors.Lime,
+                        fontFamily = InterFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                    ListenPillButton(
+                        isSpeaking = isSpeaking,
+                        sourceLabel = speechSourceLabel,
+                        label = "Read aloud",
+                        onClick = onToggleSpeakAskMeya
+                    )
+                }
                 Text(
                     text = "“${askAnswer.query}”",
                     color = MeyaColors.White,

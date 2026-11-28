@@ -14,6 +14,7 @@ import com.meya.truecost.data.DocumentScanner
 import com.meya.truecost.data.ExtractionException
 import com.meya.truecost.data.HybridOfferExtractor
 import com.meya.truecost.data.LocalStore
+import com.meya.truecost.data.MeyaSpeechPlayer
 import com.meya.truecost.data.PersistedAppData
 import com.meya.truecost.data.ReminderScheduler
 import com.meya.truecost.data.SampleData
@@ -29,12 +30,13 @@ import com.meya.truecost.domain.ExpenseDraft
 import com.meya.truecost.domain.Finance
 import com.meya.truecost.domain.InferenceSourceKind
 import com.meya.truecost.domain.LoadedDocument
+import com.meya.truecost.domain.MeyaVoice
 import com.meya.truecost.domain.OfferTerms
 import com.meya.truecost.domain.PersonalInfoRedactor
 import com.meya.truecost.domain.ScanMode
 import com.meya.truecost.domain.ScanRecord
+import com.meya.truecost.domain.SpeechScriptBuilder
 import com.meya.truecost.domain.TermField
-import com.meya.truecost.domain.TermsSanitizer
 import com.meya.truecost.domain.TextChunker
 import com.meya.truecost.domain.TrackedCommitment
 import kotlinx.coroutines.CancellationException
@@ -107,9 +109,14 @@ data class MeyaUiState(
 
 class MeyaViewModel(application: Application) : AndroidViewModel(application) {
 
+    companion object {
+        private const val PAGE_BREAK_MARKER = "\n\n--- Page Break ---\n\n"
+    }
+
     private val store = LocalStore(application)
     private val extractor = HybridOfferExtractor(application)
     private val scanner = DocumentScanner(application)
+    private val speechPlayer = MeyaSpeechPlayer(application, viewModelScope)
     private var activeWorkJob: Job? = null
 
     /** Nullable until DataStore emits its first persisted snapshot, preventing NavHost startDestination flips. */
@@ -125,7 +132,14 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     private val _ui = MutableStateFlow(MeyaUiState())
     val ui: StateFlow<MeyaUiState> = _ui.asStateFlow()
 
+    val isSpeaking: StateFlow<Boolean> = speechPlayer.isSpeaking
+    val speechSourceLabel: StateFlow<String?> = speechPlayer.activeSourceLabel
     val isCloudConfigured: Boolean get() = CloudConfig.isConfigured
+
+    override fun onCleared() {
+        super.onCleared()
+        speechPlayer.release()
+    }
 
     fun hasNotificationPermission(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
@@ -137,6 +151,57 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun showBanner(message: String) {
         _ui.update { it.copy(statusBanner = message) }
+    }
+
+    fun stopSpeaking() {
+        speechPlayer.stop()
+    }
+
+    fun setSelectedVoice(voice: MeyaVoice) {
+        viewModelScope.launch { store.setSelectedVoice(voice) }
+    }
+
+    fun toggleSpeakReveal() {
+        if (speechPlayer.isSpeaking.value) {
+            speechPlayer.stop()
+            return
+        }
+        val scan = _ui.value.activeScan
+        val cost = Finance.commitmentCost(scan.terms)
+        val script = SpeechScriptBuilder.forReveal(scan.offerName, scan.terms, cost)
+        speechPlayer.speak(
+            plainScript = script,
+            voice = currentData.selectedVoice,
+            allowCloudAi = currentData.allowCloudAi
+        )
+    }
+
+    fun toggleSpeakAskMeya() {
+        if (speechPlayer.isSpeaking.value) {
+            speechPlayer.stop()
+            return
+        }
+        val answer = _ui.value.askMeyaAnswer ?: return
+        val script = SpeechScriptBuilder.forAskMeya(answer)
+        speechPlayer.speak(
+            plainScript = script,
+            voice = currentData.selectedVoice,
+            allowCloudAi = currentData.allowCloudAi
+        )
+    }
+
+    fun toggleSpeakAuditResults() {
+        if (speechPlayer.isSpeaking.value) {
+            speechPlayer.stop()
+            return
+        }
+        val result = _ui.value.auditResult ?: return
+        val script = SpeechScriptBuilder.forAuditResults(result)
+        speechPlayer.speak(
+            plainScript = script,
+            voice = currentData.selectedVoice,
+            allowCloudAi = currentData.allowCloudAi
+        )
     }
 
     fun cancelActiveWork() {
@@ -183,6 +248,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openExistingScan(record: ScanRecord): String {
+        speechPlayer.stop()
         _ui.update {
             it.copy(
                 activeScan = ActiveScanSession(
@@ -212,6 +278,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
         onErrorPop: () -> Unit
     ) {
         cancelActiveWork()
+        speechPlayer.stop()
         val scanId = "scan-${UUID.randomUUID().toString().take(8)}"
         val initialSession = ActiveScanSession(
             id = scanId,
@@ -381,18 +448,24 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Persists user edits on Confirm / Needs Input and clears stale source evidence for any
-     * field whose value was changed by the user so Evidence never mislabels edited values as Source matched.
+     * Persists user edits on Confirm / Needs Input, rejecting non-finite Doubles before JSON serialization,
+     * and clearing stale source evidence for any changed field.
      */
     fun updateActiveTerms(updated: OfferTerms) {
+        val safeUpdated = updated.copy(
+            advertisedPrice = updated.advertisedPrice?.takeIf { it.isFinite() && it >= 0.0 },
+            introPrice = updated.introPrice?.takeIf { it.isFinite() && it >= 0.0 },
+            taxExcludedPercent = updated.taxExcludedPercent?.takeIf { it.isFinite() && it >= 0.0 },
+            cancellationFee = updated.cancellationFee?.takeIf { it.isFinite() && it >= 0.0 }
+        )
         val current = _ui.value.activeScan
         val old = current.terms
         val changedFields = TermField.entries.filter { field ->
-            fieldValue(old, field) != fieldValue(updated, field)
+            fieldValue(old, field) != fieldValue(safeUpdated, field)
         }.map { it.rawValue }.toSet()
 
-        val cleanedEvidence = updated.evidence.filterNot { it.field in changedFields }
-        val finalTerms = updated.copy(evidence = cleanedEvidence)
+        val cleanedEvidence = safeUpdated.evidence.filterNot { it.field in changedFields }
+        val finalTerms = safeUpdated.copy(evidence = cleanedEvidence)
 
         _ui.update { state ->
             val nextLinked = state.linkedAuditOffer?.let {
@@ -430,6 +503,9 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     fun saveActiveScanAsCommitment(name: String, startDate: LocalDate, category: String = "Fitness") {
         val scan = _ui.value.activeScan
         val canRemind = currentData.remindersEnabled && hasNotificationPermission()
+        val auditNoticeDays = _ui.value.auditResult?.takeIf {
+            _ui.value.linkedAuditOffer?.id == scan.id
+        }?.renewalNoticeDays
         val commitment = TrackedCommitment(
             id = "sub-${UUID.randomUUID().toString().take(8)}",
             name = name.ifBlank { scan.offerName },
@@ -438,7 +514,8 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
             terms = scan.terms,
             source = scan.source,
             startDateIso = startDate.toString(),
-            remindersOn = canRemind
+            remindersOn = canRemind,
+            renewalNoticeDays = auditNoticeDays
         )
         viewModelScope.launch {
             store.updateCommitments { listOf(commitment) + it }
@@ -459,7 +536,6 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadPdfFromUri(uri: Uri) {
-        // Clear stale selection while importing so Continue stays disabled until the new PDF loads.
         _ui.update { it.copy(selectedPdf = null, isSamplePdf = false, isPdfLoading = true) }
         viewModelScope.launch {
             runCatching { scanner.readPdf(uri) }
@@ -493,14 +569,16 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val doc = _ui.value.selectedPdf ?: return
-        val redaction = PersonalInfoRedactor.redact(doc.fullText)
+        // Join pages with an explicit page marker so original page numbers survive redaction and user edits.
+        val pageJoined = doc.pages.joinToString(PAGE_BREAK_MARKER)
+        val redaction = PersonalInfoRedactor.redact(pageJoined)
         _ui.update {
             it.copy(
                 pendingConsent = PendingCloudConsent(
                     purpose = ConsentPurpose.DEEP_AUDIT,
                     title = doc.fileName,
                     subtitle = "${doc.pageCount} pages · ${doc.wordCount} words · too long for on-device AI",
-                    originalText = doc.fullText,
+                    originalText = pageJoined,
                     redaction = redaction,
                     editedText = redaction.clean,
                     mode = ScanMode.CLOUD,
@@ -557,7 +635,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
         onErrorPop: () -> Unit
     ) {
         cancelActiveWork()
-        // Keep audit progress in dedicated readingPreview so activeScan is never mutated or overwritten.
+        speechPlayer.stop()
         _ui.update {
             it.copy(
                 readingPreview = ActiveScanSession(
@@ -572,15 +650,19 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
         onNavigate(Routes.TRUECOST_READING, false)
         activeWorkJob = viewModelScope.launch {
             try {
-                val pages = if (approvedText == doc.fullText) doc.pages else listOf(approvedText)
-                val approvedDoc = doc.copy(pages = pages)
+                // Reconstruct per-page slices using the page break marker to preserve original page provenance.
+                val approvedPages = approvedText.split(PAGE_BREAK_MARKER)
+                val approvedDoc = doc.copy(pages = approvedPages)
+                val blankPages = approvedPages.mapIndexedNotNull { idx, page ->
+                    if (page.isBlank()) idx + 1 else null
+                }
                 val chunks = TextChunker.chunks(approvedDoc.pages)
                 var merged = OfferTerms()
                 val conflicts = mutableListOf<TermField>()
                 var source = InferenceSourceKind.CLOUD
                 var succeededChunks = 0
                 var failedChunks = 0
-                val unauditedPages = mutableListOf<Int>()
+                val unauditedPages = blankPages.toMutableSet()
                 var lastError: Throwable? = null
 
                 for (chunk in chunks) {
@@ -598,7 +680,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                         throw e
                     } catch (e: Exception) {
                         failedChunks++
-                        unauditedPages.add(chunk.firstPage)
+                        unauditedPages.addAll(chunk.pages)
                         lastError = e
                     }
                 }
@@ -617,7 +699,30 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                 val linked = _ui.value.linkedAuditOffer
                 val findings = ContractAuditor.findings(merged, approvedDoc, linked?.terms).toMutableList()
 
-                // Restrict sample maintenance-fee highlight strictly to the built-in FitZone sample flow when still present in approvedText.
+                // Extract renewal notice days from approved contract text so reminders honor real deadlines.
+                val noticeRegex = Regex(
+                    "[^.\\n]*(?:cancelled?\\s+(\\d+)\\s+days?\\s+before|(\\d+)\\s+days?\\s+(?:prior\\s+)?(?:written\\s+)?notice)[^.\\n]*",
+                    RegexOption.IGNORE_CASE
+                )
+                val noticeMatch = noticeRegex.find(approvedText)
+                val extractedNoticeDays = noticeMatch?.let {
+                    (it.groupValues[1].ifEmpty { it.groupValues[2] }).toIntOrNull()
+                }
+                if (extractedNoticeDays != null && noticeMatch != null) {
+                    val quote = noticeMatch.value.trim()
+                    findings.add(
+                        AuditFinding(
+                            id = "renewal-notice",
+                            field = null,
+                            title = "$extractedNoticeDays-day cancellation notice required",
+                            detail = "Must give $extractedNoticeDays days notice before renewal/expiry.",
+                            quote = quote,
+                            page = ContractAuditor.pageOf(quote, approvedDoc),
+                            comparison = if (linked != null) AdComparison.NotInAd else AdComparison.NoAd
+                        )
+                    )
+                }
+
                 if (isSampleContract && linked != null) {
                     val maintMatch = Regex("[^.\\n]*annual facility maintenance fee of ₹1,500[^.\\n]*", RegexOption.IGNORE_CASE)
                         .find(approvedText)
@@ -630,7 +735,7 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                                 title = "₹1,500 yearly maintenance fee",
                                 detail = "Not mentioned in the advertised offer.",
                                 quote = quote,
-                                page = ContractAuditor.pageOf(quote, doc) ?: 2,
+                                page = ContractAuditor.pageOf(quote, approvedDoc) ?: 2,
                                 comparison = AdComparison.NotInAd
                             )
                         )
@@ -642,13 +747,14 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
                     terms = merged,
                     findings = findings,
                     conflicts = conflicts,
-                    pageCount = doc.pageCount,
+                    pageCount = approvedDoc.pageCount,
                     wordCount = doc.wordCount,
                     chunkCount = chunks.size,
                     source = source,
                     linkedOfferSummary = linked?.let { "Compared against the ${it.name} offer you scanned" },
                     failedChunks = failedChunks,
-                    unauditedPages = unauditedPages.distinct().sorted()
+                    unauditedPages = unauditedPages.sorted(),
+                    renewalNoticeDays = extractedNoticeDays
                 )
                 _ui.update { it.copy(readingPreview = null, auditResult = result) }
                 onNavigate(Routes.AUDIT_RESULTS, true)
@@ -661,6 +767,12 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleCommitmentReminder(commitmentId: String) {
         val target = currentData.commitments.firstOrNull { it.id == commitmentId } ?: return
         val nextOn = !target.remindersOn
+        if (nextOn && !currentData.remindersEnabled) {
+            _ui.update {
+                it.copy(statusBanner = "Reminders are turned off in Settings. Enable them in Settings first.")
+            }
+            return
+        }
         if (nextOn && !hasNotificationPermission()) {
             _ui.update {
                 it.copy(statusBanner = "Notifications are blocked. Allow notifications to turn on reminders.")
@@ -674,29 +786,50 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
             val app = getApplication<Application>()
             if (nextOn) {
                 scheduleForCommitment(target)
-                _ui.update { it.copy(statusBanner = "Reminder scheduled for ${target.name}.") }
+                _ui.update { it.copy(statusBanner = "Reminders scheduled for ${target.name}.") }
             } else {
                 ReminderScheduler.cancelReminder(app, target.id)
-                _ui.update { it.copy(statusBanner = "Reminder turned off for ${target.name}.") }
+                _ui.update { it.copy(statusBanner = "Reminders turned off for ${target.name}.") }
             }
         }
     }
 
     private fun scheduleForCommitment(target: TrackedCommitment) {
-        val schedule = target.schedule
-        val deadline = when {
-            target.terms.autoRenews == true && schedule?.endDate != null && target.renewalNoticeDays != null ->
-                schedule.endDate!!.minusDays(target.renewalNoticeDays.toLong())
-            schedule?.cancelBy != null -> schedule.cancelBy!!.minusDays(3)
-            else -> schedule?.nextPayment()?.date?.minusDays(2) ?: LocalDate.now().plusDays(1)
+        val schedule = target.schedule ?: return
+        val today = LocalDate.now()
+        val items = mutableListOf<Pair<LocalDate, String>>()
+
+        // 1. Renewal / cancel-by deadline reminder
+        val cancelBy = schedule.cancelBy
+        if (cancelBy != null) {
+            val deadline = if (target.renewalNoticeDays != null) {
+                cancelBy.minusDays(target.renewalNoticeDays.toLong())
+            } else {
+                cancelBy.minusDays(3)
+            }
+            if (!deadline.isBefore(today)) {
+                items.add(deadline to "Cancel-by deadline approaching for ${target.name}.")
+            }
         }
-        ReminderScheduler.scheduleReminder(
-            context = getApplication(),
-            commitmentId = target.id,
-            title = "${target.name} reminder",
-            body = "Upcoming renewal or payment date for ${target.name}.",
-            targetDate = deadline
-        )
+
+        // 2. Upcoming payment reminders (up to 6 future installments)
+        for (i in 0 until schedule.paymentCount) {
+            val payDate = schedule.dateOf(i)
+            val remindDate = payDate.minusDays(2)
+            if (remindDate.isAfter(today)) {
+                items.add(remindDate to "Payment ${i + 1} of ${schedule.paymentCount} (${Finance.formatINR(schedule.amounts[i])}) due on $payDate.")
+            }
+            if (items.size >= 6) break
+        }
+
+        if (items.isNotEmpty()) {
+            ReminderScheduler.scheduleReminders(
+                context = getApplication(),
+                commitmentId = target.id,
+                title = "${target.name} reminder",
+                items = items
+            )
+        }
     }
 
     fun parseExpenseSentence(sentence: String) {
@@ -727,12 +860,14 @@ class MeyaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun askMeya(query: String) {
+        speechPlayer.stop()
         val trimmed = query.trim().ifEmpty { "How much did I spend on groceries?" }
         val answer = ExpenseAnalytics.answerQuery(trimmed, currentData.expenses)
         _ui.update { it.copy(askMeyaAnswer = answer) }
     }
 
     fun dismissAskMeya() {
+        speechPlayer.stop()
         _ui.update { it.copy(askMeyaAnswer = null) }
     }
 }

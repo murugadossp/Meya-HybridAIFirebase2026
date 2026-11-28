@@ -2,24 +2,28 @@ package com.meya.truecost.domain
 
 data class TextChunk(
     val text: String,
-    val firstPage: Int
+    val firstPage: Int,
+    val pages: Set<Int> = setOf(firstPage)
 )
 
 object TextChunker {
     fun chunks(pages: List<String>, maxWords: Int = 700): List<TextChunk> {
         val result = mutableListOf<TextChunk>()
         val current = mutableListOf<String>()
+        val currentPages = linkedSetOf<Int>()
         var currentWords = 0
         var currentPage = 1
 
         fun flush() {
             if (current.isEmpty()) return
-            result.add(TextChunk(current.joinToString("\n\n"), currentPage))
+            result.add(TextChunk(current.joinToString("\n\n"), currentPage, currentPages.toSet()))
             current.clear()
+            currentPages.clear()
             currentWords = 0
         }
 
         pages.forEachIndexed { pageIdx, page ->
+            val pageNum = pageIdx + 1
             val paragraphs = page.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }
             for (paragraph in paragraphs) {
                 val words = paragraph.split(Regex("\\s+")).filter { it.isNotBlank() }
@@ -28,14 +32,15 @@ object TextChunker {
                     var start = 0
                     while (start < words.size) {
                         val end = minOf(start + maxWords, words.size)
-                        result.add(TextChunk(words.subList(start, end).joinToString(" "), pageIdx + 1))
+                        result.add(TextChunk(words.subList(start, end).joinToString(" "), pageNum, setOf(pageNum)))
                         start = end
                     }
                     continue
                 }
                 if (currentWords + words.size > maxWords) flush()
-                if (current.isEmpty()) currentPage = pageIdx + 1
+                if (current.isEmpty()) currentPage = pageNum
                 current.add(paragraph)
+                currentPages.add(pageNum)
                 currentWords += words.size
             }
         }
@@ -75,10 +80,11 @@ data class AuditResult(
     val source: InferenceSourceKind,
     val linkedOfferSummary: String? = null,
     val failedChunks: Int = 0,
-    val unauditedPages: List<Int> = emptyList()
+    val unauditedPages: List<Int> = emptyList(),
+    val renewalNoticeDays: Int? = null
 ) {
     val newCount: Int get() = findings.count { it.isNewInformation }
-    val isIncomplete: Boolean get() = failedChunks > 0
+    val isIncomplete: Boolean get() = failedChunks > 0 || unauditedPages.isNotEmpty()
 }
 
 object ContractAuditor {
@@ -158,14 +164,22 @@ object ContractAuditor {
     private fun sameField(field: TermField, a: OfferTerms, b: OfferTerms): Boolean =
         copyField(field, from = b, to = a) == a
 
-    private fun describeField(field: TermField, t: OfferTerms, cost: CommitmentCost): Pair<String, String>? =
-        when (field) {
+    private fun currencyPrefix(currency: Currency?): String = when (currency) {
+        Currency.INR -> "₹"
+        Currency.USD -> "US$"
+        Currency.AUD -> "A$"
+        Currency.OTHER, null -> ""
+    }
+
+    private fun describeField(field: TermField, t: OfferTerms, cost: CommitmentCost): Pair<String, String>? {
+        val sym = currencyPrefix(t.currency)
+        return when (field) {
             TermField.AUTO_RENEWS -> if (t.autoRenews == true) {
                 "Auto-renews" to "Membership renews automatically unless cancelled in time."
             } else null
             TermField.CANCELLATION_FEE -> t.cancellationFee?.let { fee ->
                 if (fee == 0.0) "No cancellation fee" to "The offer states there is no exit fee."
-                else "₹${Finance.plain(fee)} cancellation fee" to "Charged if cancelled before the minimum term."
+                else "$sym${Finance.plain(fee)} cancellation fee" to "Charged if cancelled before the minimum term."
             }
             TermField.TAX_EXCLUDED_PERCENT -> t.taxExcludedPercent?.let { tax ->
                 if (tax == 0.0) "Taxes included" to "All applicable taxes are included."
@@ -177,10 +191,10 @@ object ContractAuditor {
             }
             TermField.INTRO_PRICE -> t.introPrice?.let { p ->
                 val m = t.introMonths
-                "Intro price ₹${Finance.plain(p)}" to if (m != null) "Applies for the first $m month(s)." else "Intro duration not stated."
+                "Intro price $sym${Finance.plain(p)}" to if (m != null) "Applies for the first $m month(s)." else "Intro duration not stated."
             }
             TermField.ADVERTISED_PRICE -> t.advertisedPrice?.let { p ->
-                "₹${Finance.plain(p)} base price" to (t.billingPeriod?.wireName?.replace('_', ' ') ?: "period not stated")
+                "$sym${Finance.plain(p)} base price" to (t.billingPeriod?.wireName?.replace('_', ' ') ?: "period not stated")
             }
             TermField.BILLING_PERIOD -> t.billingPeriod?.let { bp ->
                 "Billed ${bp.wireName.replace('_', ' ')}" to "Stated billing frequency."
@@ -190,4 +204,5 @@ object ContractAuditor {
             }
             TermField.INTRO_MONTHS -> null
         }
+    }
 }

@@ -70,6 +70,7 @@ import com.meya.truecost.domain.ExpenseCategory
 import com.meya.truecost.domain.ExpenseDraft
 import com.meya.truecost.domain.Finance
 import com.meya.truecost.domain.InferenceSourceKind
+import com.meya.truecost.domain.MeyaVoice
 import com.meya.truecost.domain.ScanMode
 import com.meya.truecost.domain.TrackedCommitment
 import com.meya.truecost.ui.components.GhostOutlineButton
@@ -109,8 +110,11 @@ fun SubscriptionsScreen(
         else commitments.filter { it.category.equals(selectedCategory, ignoreCase = true) }
     }
 
-    val totalMonthlyPaise = remember(commitments) {
-        commitments.mapNotNull { it.schedule?.monthlyPaise() }.sum()
+    val activeCommitments = remember(commitments) {
+        commitments.filter { it.schedule?.isActive() == true }
+    }
+    val totalMonthlyPaise = remember(activeCommitments) {
+        activeCommitments.mapNotNull { it.schedule?.monthlyPaise() }.sum()
     }
     val cancelSoonCount = remember(commitments) {
         commitments.count { c ->
@@ -166,7 +170,7 @@ fun SubscriptionsScreen(
                 fontSize = 38.sp
             )
             Text(
-                text = "${commitments.size} active · incl. GST · yearly plans shown per month",
+                text = "${activeCommitments.size} active · incl. GST · yearly plans shown per month",
                 color = MeyaColors.Grey,
                 fontSize = 12.sp
             )
@@ -227,7 +231,7 @@ fun SubscriptionsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(item.name, color = MeyaColors.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                             val subtitle = when {
-                                urgent && cancelBy != null -> "Cancel by ${cancelBy.format(shortDateFmt)} to avoid renewal"
+                                urgent -> "Cancel by ${cancelBy.format(shortDateFmt)} to avoid renewal"
                                 next != null -> "${next.date.format(shortDateFmt)} · payment ${next.number} of ${schedule.paymentCount}"
                                 else -> "Completed"
                             }
@@ -374,7 +378,7 @@ fun SubscriptionDetailScreen(
         // Paid so far card
         MeyaCard(radius = 22.dp, padding = 16.dp) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Paid so far (you confirmed)", color = MeyaColors.White, fontSize = 14.sp)
+                Text("Estimated paid so far", color = MeyaColors.White, fontSize = 14.sp)
                 Text(
                     text = "${Finance.formatINR(paidPaise)} of ${Finance.formatINR(totalPaise)}",
                     color = MeyaColors.White,
@@ -877,9 +881,11 @@ fun SettingsScreen(
     allowCloudAi: Boolean,
     defaultScanMode: ScanMode,
     remindersEnabled: Boolean,
+    selectedVoice: MeyaVoice,
     isCloudConfigured: Boolean,
     onToggleCloudAi: (Boolean) -> Unit,
     onSelectDefaultMode: (ScanMode) -> Unit,
+    onSelectVoice: (MeyaVoice) -> Unit,
     onToggleReminders: (Boolean) -> Unit
 ) {
     var showTerms by remember { mutableStateOf(false) }
@@ -943,6 +949,29 @@ fun SettingsScreen(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = "Hybrid SDK: Gemini Nano (AICore) + Agent Platform Gemini 4 / 3.8 fallback chain.",
+                color = MeyaColors.Muted,
+                fontSize = 12.sp
+            )
+        }
+
+        MeyaCard(fill = Color(0xFF1B271D), border = BorderStroke(1.dp, Color(0xFF3B4D3E)), radius = 16.dp, padding = 16.dp) {
+            Text("MEYA VOICE (GEMINI TTS)", color = MeyaColors.Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "${selectedVoice.voiceName} · ${selectedVoice.tagline}",
+                color = MeyaColors.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            SegmentedChoice(
+                options = MeyaVoice.entries.map { it.voiceName },
+                selectedIndex = MeyaVoice.entries.indexOf(selectedVoice),
+                onSelect = { onSelectVoice(MeyaVoice.entries[it]) }
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Streams via Firebase AI Logic Gemini TTS when Cloud AI is on; falls back to on-device Android voice offline.",
                 color = MeyaColors.Muted,
                 fontSize = 12.sp
             )

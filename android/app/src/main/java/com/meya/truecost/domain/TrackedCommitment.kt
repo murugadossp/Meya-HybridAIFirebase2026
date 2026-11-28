@@ -110,10 +110,16 @@ class CommitmentSchedule private constructor(
     val cancelBy: LocalDate?
         get() = if (terms.autoRenews == true) endDate else null
 
-    fun monthlyPaise(asOf: LocalDate = LocalDate.now()): Long? = when (period) {
-        BillingPeriod.MONTHLY -> nextPayment(asOf)?.paise ?: amounts.lastOrNull()
-        BillingPeriod.YEARLY -> (nextPayment(asOf)?.paise ?: amounts.lastOrNull())?.div(12L)
-        BillingPeriod.ONE_TIME -> null
+    fun isActive(asOf: LocalDate = LocalDate.now()): Boolean =
+        !isFinished(asOf) || terms.autoRenews == true
+
+    fun monthlyPaise(asOf: LocalDate = LocalDate.now()): Long? {
+        if (!isActive(asOf)) return null
+        return when (period) {
+            BillingPeriod.MONTHLY -> nextPayment(asOf)?.paise ?: amounts.lastOrNull()
+            BillingPeriod.YEARLY -> (nextPayment(asOf)?.paise ?: amounts.lastOrNull())?.div(12L)
+            BillingPeriod.ONE_TIME -> null
+        }
     }
 
     fun elapsed(asOf: LocalDate = LocalDate.now()): Float {

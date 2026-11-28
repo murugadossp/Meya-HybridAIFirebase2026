@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.meya.truecost.domain.Expense
+import com.meya.truecost.domain.MeyaVoice
 import com.meya.truecost.domain.ScanMode
 import com.meya.truecost.domain.ScanRecord
 import com.meya.truecost.domain.TrackedCommitment
@@ -21,6 +22,7 @@ data class PersistedAppData(
     val allowCloudAi: Boolean = true,
     val defaultScanMode: ScanMode = ScanMode.PRIVATE,
     val remindersEnabled: Boolean = true,
+    val selectedVoice: MeyaVoice = MeyaVoice.AOEDE,
     val scans: List<ScanRecord> = SampleData.initialScans,
     val commitments: List<TrackedCommitment> = SampleData.initialCommitments(),
     val expenses: List<Expense> = SampleData.initialExpenses()
@@ -38,6 +40,7 @@ class LocalStore(private val context: Context) {
         val ALLOW_CLOUD_AI = booleanPreferencesKey("allow_cloud_ai")
         val DEFAULT_SCAN_MODE = stringPreferencesKey("default_scan_mode")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
+        val SELECTED_VOICE = stringPreferencesKey("selected_voice")
         val SCANS_JSON = stringPreferencesKey("scans_json")
         val COMMITMENTS_JSON = stringPreferencesKey("commitments_json")
         val EXPENSES_JSON = stringPreferencesKey("expenses_json")
@@ -60,11 +63,16 @@ class LocalStore(private val context: Context) {
             ScanMode.entries.firstOrNull { it.name == name }
         } ?: ScanMode.PRIVATE
 
+        val voice = prefs[Keys.SELECTED_VOICE]?.let { name ->
+            MeyaVoice.entries.firstOrNull { it.name == name }
+        } ?: MeyaVoice.AOEDE
+
         PersistedAppData(
             onboardingComplete = prefs[Keys.ONBOARDING_COMPLETE] ?: false,
             allowCloudAi = prefs[Keys.ALLOW_CLOUD_AI] ?: true,
             defaultScanMode = scanMode,
             remindersEnabled = prefs[Keys.REMINDERS_ENABLED] ?: true,
+            selectedVoice = voice,
             scans = scans,
             commitments = commitments,
             expenses = expenses
@@ -85,6 +93,10 @@ class LocalStore(private val context: Context) {
 
     suspend fun setRemindersEnabled(enabled: Boolean) {
         context.meyaDataStore.edit { it[Keys.REMINDERS_ENABLED] = enabled }
+    }
+
+    suspend fun setSelectedVoice(voice: MeyaVoice) {
+        context.meyaDataStore.edit { it[Keys.SELECTED_VOICE] = voice.name }
     }
 
     suspend fun updateScans(transform: (List<ScanRecord>) -> List<ScanRecord>) {

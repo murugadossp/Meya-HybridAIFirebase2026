@@ -2,6 +2,7 @@ package com.meya.truecost
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -12,7 +13,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -78,6 +78,8 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
 
     val navController = rememberNavController()
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val isSpeaking by vm.isSpeaking.collectAsStateWithLifecycle()
+    val speechSourceLabel by vm.speechSourceLabel.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(ui.statusBanner) {
@@ -196,11 +198,14 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                     HomeScreen(
                         expenses = persisted.expenses,
                         askAnswer = ui.askMeyaAnswer,
+                        isSpeaking = isSpeaking,
+                        speechSourceLabel = speechSourceLabel,
                         onOpenTrueCost = { navController.navigate(Routes.TRUECOST_HOME) },
                         onOpenAddExpense = { navController.navigate(Routes.ADD_EXPENSE) },
                         onOpenSubscriptions = { navigateToTab(Routes.SUBSCRIPTIONS) },
                         onOpenInsights = { navController.navigate(Routes.INSIGHTS) },
                         onAskMeya = vm::askMeya,
+                        onToggleSpeakAskMeya = vm::toggleSpeakAskMeya,
                         onDismissAskMeya = vm::dismissAskMeya
                     )
                 }
@@ -268,10 +273,11 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                     )
                 }
 
-                // 05 · TrueCost Reading
+                // 05 · TrueCost Reading (use BackHandler so rotation never cancels an active scan)
                 composable(Routes.TRUECOST_READING) {
-                    DisposableEffect(Unit) {
-                        onDispose { vm.cancelActiveWork() }
+                    BackHandler {
+                        vm.cancelActiveWork()
+                        navController.popBackStack()
                     }
                     TrueCostReadingScreen(
                         session = ui.readingPreview ?: ui.activeScan,
@@ -295,12 +301,20 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                 composable(Routes.TRUECOST_REVEAL) {
                     TrueCostRevealScreen(
                         session = ui.activeScan,
-                        onOpenEvidence = { navController.navigate(Routes.TRUECOST_EVIDENCE) },
+                        isSpeaking = isSpeaking,
+                        speechSourceLabel = speechSourceLabel,
+                        onToggleSpeakReveal = vm::toggleSpeakReveal,
+                        onOpenEvidence = {
+                            vm.stopSpeaking()
+                            navController.navigate(Routes.TRUECOST_EVIDENCE)
+                        },
                         onOpenAuditPdf = {
+                            vm.stopSpeaking()
                             vm.prepareDeepAudit(ui.linkedAuditOffer)
                             navController.navigate(Routes.AUDIT_CHOOSE_PDF)
                         },
                         onSaveCommitment = { name, date, cat ->
+                            vm.stopSpeaking()
                             vm.saveActiveScanAsCommitment(name, date, cat)
                             navigateToTab(Routes.SUBSCRIPTIONS)
                         }
@@ -334,6 +348,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                                 text = ui.activeScan.rawText,
                                 mode = ScanMode.SMART,
                                 offerName = ui.activeScan.offerName,
+                                fromScreenshot = ui.activeScan.fromScreenshot,
                                 onNavigate = ::navigateFromScan,
                                 onErrorPop = { navController.popBackStack() }
                             )
@@ -378,7 +393,11 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                 composable(Routes.AUDIT_RESULTS) {
                     AuditResultsScreen(
                         result = ui.auditResult,
+                        isSpeaking = isSpeaking,
+                        speechSourceLabel = speechSourceLabel,
+                        onToggleSpeakAudit = vm::toggleSpeakAuditResults,
                         onBack = {
+                            vm.stopSpeaking()
                             if (!navController.popBackStack(Routes.TRUECOST_HOME, false)) {
                                 navController.popBackStack()
                             }
@@ -457,9 +476,11 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         allowCloudAi = persisted.allowCloudAi,
                         defaultScanMode = persisted.defaultScanMode,
                         remindersEnabled = persisted.remindersEnabled,
+                        selectedVoice = persisted.selectedVoice,
                         isCloudConfigured = vm.isCloudConfigured,
                         onToggleCloudAi = vm::setAllowCloudAi,
                         onSelectDefaultMode = vm::setDefaultScanMode,
+                        onSelectVoice = vm::setSelectedVoice,
                         onToggleReminders = vm::setRemindersEnabled
                     )
                 }

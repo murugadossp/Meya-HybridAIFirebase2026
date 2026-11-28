@@ -28,6 +28,8 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.StopCircle
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -528,5 +530,43 @@ fun QuoteBlock(quote: String, modifier: Modifier = Modifier) {
             lineHeight = 19.sp,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
         )
+    }
+}
+
+@Composable
+fun ListenPillButton(
+    isSpeaking: Boolean,
+    sourceLabel: String?,
+    label: String = "Listen",
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = if (isSpeaking) MeyaColors.Lime.copy(alpha = 0.18f) else MeyaColors.Char2,
+        shape = CircleShape,
+        border = BorderStroke(1.dp, if (isSpeaking) MeyaColors.Lime else Color(0xFF3A3B3C)),
+        modifier = modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = if (isSpeaking) Icons.Rounded.StopCircle else Icons.Rounded.VolumeUp,
+                contentDescription = if (isSpeaking) "Stop speaking" else label,
+                tint = if (isSpeaking) MeyaColors.Lime else MeyaColors.White,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = if (isSpeaking) (sourceLabel ?: "Speaking… tap to stop") else label,
+                color = if (isSpeaking) MeyaColors.Lime else MeyaColors.White,
+                fontFamily = InterFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp
+            )
+        }
     }
 }

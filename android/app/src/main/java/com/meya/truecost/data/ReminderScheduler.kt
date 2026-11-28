@@ -76,39 +76,51 @@ object ReminderScheduler {
         }
     }
 
-    fun scheduleReminder(
+    /**
+     * Schedules notifications for upcoming dates (payments and/or cancel-by deadline), tagged by commitmentId
+     * so all future reminders for a subscription can be cleanly replaced or cancelled together.
+     */
+    fun scheduleReminders(
         context: Context,
         commitmentId: String,
         title: String,
-        body: String,
-        targetDate: LocalDate
+        items: List<Pair<LocalDate, String>>
     ) {
         ensureChannel(context)
-        val targetMs = targetDate.atTime(9, 0)
-            .atZone(ZoneId.systemDefault())
-            .toInstant()
-            .toEpochMilli()
-        val delayMs = (targetMs - System.currentTimeMillis()).coerceAtLeast(5_000L)
+        val wm = WorkManager.getInstance(context)
+        val tag = "meya_reminder_$commitmentId"
+        wm.cancelAllWorkByTag(tag)
 
-        val request = OneTimeWorkRequestBuilder<ReminderWorker>()
-            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
-            .setInputData(
-                Data.Builder()
-                    .putString(ReminderWorker.KEY_TITLE, title)
-                    .putString(ReminderWorker.KEY_BODY, body)
-                    .putInt(ReminderWorker.KEY_ID, commitmentId.hashCode())
-                    .build()
+        val nowMs = System.currentTimeMillis()
+        items.distinctBy { it.first }.sortedBy { it.first }.take(6).forEachIndexed { idx, (targetDate, body) ->
+            val targetMs = targetDate.atTime(9, 0)
+                .atZone(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+            if (targetMs <= nowMs) return@forEachIndexed
+            val delayMs = (targetMs - nowMs).coerceAtLeast(5_000L)
+
+            val request = OneTimeWorkRequestBuilder<ReminderWorker>()
+                .addTag(tag)
+                .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+                .setInputData(
+                    Data.Builder()
+                        .putString(ReminderWorker.KEY_TITLE, title)
+                        .putString(ReminderWorker.KEY_BODY, body)
+                        .putInt(ReminderWorker.KEY_ID, (commitmentId.hashCode() * 31) + idx)
+                        .build()
+                )
+                .build()
+
+            wm.enqueueUniqueWork(
+                "${tag}_$idx",
+                ExistingWorkPolicy.REPLACE,
+                request
             )
-            .build()
-
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            "meya_reminder_$commitmentId",
-            ExistingWorkPolicy.REPLACE,
-            request
-        )
+        }
     }
 
     fun cancelReminder(context: Context, commitmentId: String) {
-        WorkManager.getInstance(context).cancelUniqueWork("meya_reminder_$commitmentId")
+        WorkManager.getInstance(context).cancelAllWorkByTag("meya_reminder_$commitmentId")
     }
 }

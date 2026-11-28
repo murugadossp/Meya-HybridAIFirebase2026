@@ -49,6 +49,7 @@ import com.meya.truecost.domain.TermField
 import com.meya.truecost.ui.ActiveScanSession
 import com.meya.truecost.ui.components.BadgeKind
 import com.meya.truecost.ui.components.GhostOutlineButton
+import com.meya.truecost.ui.components.ListenPillButton
 import com.meya.truecost.ui.components.MetaFootnote
 import com.meya.truecost.ui.components.MeyaCard
 import com.meya.truecost.ui.components.OfferPaperCard
@@ -84,7 +85,6 @@ fun TrueCostConfirmScreen(
             }
         )
     }
-    var gstOnFeeIdx by remember { mutableStateOf(2) }
     var editingAll by remember { mutableStateOf(session.fromScreenshot) }
 
     var priceInput by remember(session.id) { mutableStateOf(terms.advertisedPrice?.let(Finance::plain).orEmpty()) }
@@ -170,7 +170,7 @@ fun TrueCostConfirmScreen(
             )
         }
 
-        // GST on cancellation fee card
+        // GST on cancellation fee (read-only honest disclosure so no unpersisted toggle misleads the user)
         MeyaCard(radius = 22.dp, padding = 16.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -178,19 +178,13 @@ fun TrueCostConfirmScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Is GST charged on the cancellation fee?", color = MeyaColors.White, fontWeight = FontWeight.Medium, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                StatusPill(if (gstOnFeeIdx == 2) "Not found" else "Confirmed", isPositive = gstOnFeeIdx != 2)
+                StatusPill("Not stated", isPositive = false)
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "The offer doesn't say, so GST on the fee stays unknown.",
+                text = "The offer doesn't state whether tax applies to the cancellation fee, so Meya keeps it unknown rather than guessing.",
                 color = MeyaColors.Grey,
                 fontSize = 12.sp
-            )
-            Spacer(Modifier.height(10.dp))
-            SegmentedChoice(
-                options = listOf("Yes", "No", "Not stated"),
-                selectedIndex = gstOnFeeIdx,
-                onSelect = { gstOnFeeIdx = it }
             )
         }
 
@@ -248,6 +242,9 @@ fun TrueCostConfirmScreen(
 @Composable
 fun TrueCostRevealScreen(
     session: ActiveScanSession,
+    isSpeaking: Boolean,
+    speechSourceLabel: String?,
+    onToggleSpeakReveal: () -> Unit,
     onOpenEvidence: () -> Unit,
     onOpenAuditPdf: () -> Unit,
     onSaveCommitment: (name: String, startDate: LocalDate, category: String) -> Unit
@@ -300,6 +297,13 @@ fun TrueCostRevealScreen(
             )
             SourceBadge(BadgeKind.fromSource(session.source))
         }
+
+        ListenPillButton(
+            isSpeaking = isSpeaking,
+            sourceLabel = speechSourceLabel,
+            label = "Listen to summary",
+            onClick = onToggleSpeakReveal
+        )
 
         // Main total card
         MeyaCard(radius = 28.dp, padding = 20.dp) {
@@ -451,6 +455,8 @@ fun TrueCostRevealScreen(
     if (showSaveSheet) {
         var name by remember { mutableStateOf(session.offerName) }
         var category by remember { mutableStateOf("Fitness") }
+        var startDateText by remember { mutableStateOf(LocalDate.now().toString()) }
+        val parsedStart = runCatching { LocalDate.parse(startDateText.trim()) }.getOrNull()
         ModalBottomSheet(
             onDismissRequest = { showSaveSheet = false },
             containerColor = MeyaColors.Char
@@ -474,12 +480,28 @@ fun TrueCostRevealScreen(
                     selectedIndex = listOf("Fitness", "Streaming", "EMI").indexOf(category).coerceAtLeast(0),
                     onSelect = { category = listOf("Fitness", "Streaming", "EMI")[it] }
                 )
-                Text("Start date: Today (${LocalDate.now()})", color = MeyaColors.Grey, fontSize = 13.sp)
+                OutlinedTextField(
+                    value = startDateText,
+                    onValueChange = { startDateText = it },
+                    label = { Text("Start / billing date (YYYY-MM-DD)") },
+                    supportingText = {
+                        Text(
+                            if (parsedStart != null) "Used to compute upcoming payments & renewal dates"
+                            else "Enter a valid date like ${LocalDate.now()}",
+                            color = if (parsedStart != null) MeyaColors.Grey else MeyaColors.Amber
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 PrimaryLimeButton(
                     text = "Confirm and save",
+                    enabled = parsedStart != null,
                     onClick = {
-                        onSaveCommitment(name, LocalDate.now(), category)
-                        showSaveSheet = false
+                        if (parsedStart != null) {
+                            onSaveCommitment(name, parsedStart, category)
+                            showSaveSheet = false
+                        }
                     }
                 )
                 Spacer(Modifier.height(16.dp))

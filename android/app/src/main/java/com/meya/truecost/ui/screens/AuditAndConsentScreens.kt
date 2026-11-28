@@ -51,6 +51,7 @@ import com.meya.truecost.ui.PendingCloudConsent
 import com.meya.truecost.ui.components.BadgeKind
 import com.meya.truecost.ui.components.GhostOutlineButton
 import com.meya.truecost.ui.components.IconCircleBadge
+import com.meya.truecost.ui.components.ListenPillButton
 import com.meya.truecost.ui.components.MetaFootnote
 import com.meya.truecost.ui.components.MeyaCard
 import com.meya.truecost.ui.components.PrimaryLimeButton
@@ -342,6 +343,9 @@ fun CloudConsentScreen(
 @Composable
 fun AuditResultsScreen(
     result: AuditResult?,
+    isSpeaking: Boolean,
+    speechSourceLabel: String?,
+    onToggleSpeakAudit: () -> Unit,
     onBack: () -> Unit
 ) {
     Column(
@@ -368,6 +372,13 @@ fun AuditResultsScreen(
             }
             SourceBadge(result?.source?.let(BadgeKind::fromSource) ?: BadgeKind.CLOUD)
         }
+
+        ListenPillButton(
+            isSpeaking = isSpeaking,
+            sourceLabel = speechSourceLabel,
+            label = "Listen to findings",
+            onClick = onToggleSpeakAudit
+        )
 
         if (result?.isIncomplete == true) {
             com.meya.truecost.ui.components.WarningCard {
@@ -419,16 +430,21 @@ fun AuditResultsScreen(
                 color = MeyaColors.Grey,
                 fontSize = 13.sp
             )
-            val newCount = result?.newCount ?: 0
+            val isStandalone = result?.linkedOfferSummary == null
+            val headlineCount = if (isStandalone) (result?.findings?.size ?: 0) else (result?.newCount ?: 0)
             Text(
-                text = "$newCount term${if (newCount == 1) "" else "s"} not in the ad",
+                text = if (isStandalone) {
+                    "$headlineCount contract term${if (headlineCount == 1) "" else "s"} found"
+                } else {
+                    "$headlineCount term${if (headlineCount == 1) "" else "s"} not in the ad"
+                },
                 color = MeyaColors.White,
                 fontFamily = SpaceGroteskFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 28.sp
             )
             Text(
-                text = result?.linkedOfferSummary ?: "Compared against your scanned offer",
+                text = result?.linkedOfferSummary ?: "Standalone contract audit (no ad linked)",
                 color = MeyaColors.Grey,
                 fontSize = 13.sp
             )
