@@ -731,7 +731,63 @@
       .hero-mantra { font-size: 18px; }
       .cost-val { font-size: 20px; min-width: auto; text-align: left; }
       .cost-row, .privacy-row { grid-template-columns: 1fr; gap: 6px; }
+      .exec-grid-3, .exec-grid-2 { grid-template-columns: 1fr; grid-template-rows: auto; gap: 14px; }
+      .exec-card h2 { font-size: 20px; }
+      .exec-card p { font-size: 14px; }
+      .exec-stat { font-size: 32px; }
+      .exec-tag { font-size: 11px; }
     }
+
+    /* Executive-grade spacious story slides */
+    .exec-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.5cqw;
+      min-height: 0;
+    }
+    .exec-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: 1.3cqw;
+      min-height: 0;
+    }
+    .exec-card {
+      padding: 1.7cqw 1.8cqw;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.9cqw;
+    }
+    .exec-card h2 {
+      font-size: 1.95cqw;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+    }
+    .exec-card p {
+      font-size: 1.22cqw;
+      line-height: 1.48;
+      color: var(--muted);
+    }
+    .exec-stat {
+      font-family: var(--font-display);
+      font-size: 3.1cqw;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      color: var(--device);
+    }
+    .exec-stat.amber { color: var(--cloud); }
+    .exec-stat.blue { color: #8AB4F8; }
+    .exec-tag {
+      font: 650 0.88cqw / 1.2 var(--font-mono);
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--device);
+    }
+    .exec-tag.amber { color: var(--cloud); }
+    .exec-tag.blue { color: #8AB4F8; }
 
     @page { size: 13.3333in 7.5in; margin: 0; }
     @media print {
@@ -850,80 +906,168 @@
       </div>
     </section>
 
-    <!-- SLIDE 2: WHY THIS WINS -->
-    <section class="slide" id="differentiators" aria-labelledby="diff-title" hidden>
+    <!-- SLIDE 2: EXECUTIVE PILLAR 1 · TRUST & FINTECH RIGOR -->
+    <section class="slide" id="win-trust" aria-labelledby="win-trust-title" hidden>
       <div class="canvas">
         <header class="masthead">
           <div>
-            <p class="eyebrow">Judge-Level Differentiators</p>
-            <h1 id="diff-title">Why Meya beats weekend LLM wrappers</h1>
-            <p class="summary">Production fintech rigor, full-stack Firebase AI Logic mastery, and true cross-platform parity.</p>
+            <p class="eyebrow">Why Meya Wins · 01 of 03</p>
+            <h1 id="win-trust-title">Trust You Can Audit, Not AI Guesses</h1>
+            <p class="summary">Most AI finance demos ask an LLM to do math. Meya separates language understanding from exact financial calculation.</p>
           </div>
-          <p class="stack">Slide 2 · Technical Depth</p>
+          <p class="stack">Fintech Trust Architecture</p>
         </header>
 
-        <div class="cols-3">
-          <article class="glass glass-device pillar" style="--accent: var(--device);">
-            <span class="lane" style="color: var(--device);">01 · Production Fintech Rigor</span>
-            <h2>Zero Hallucinated Money Math</h2>
-            <ul class="pillar-list">
-              <li><strong>Integer-Paise Kotlin Engine:</strong> <code>Finance</code> computes GST, fees &amp; totals with half-away-from-zero rounding.</li>
-              <li><strong>Verbatim Quote Grounding:</strong> <code>TermsSanitizer</code> checks every extracted number against a verbatim source quote.</li>
-              <li><strong>Prompt-Injection Defense:</strong> <code>PromptInjectionFilter</code> strips adversarial text before any model runs.</li>
-              <li><strong>Pre-Cloud PII Redaction:</strong> Name, phone, email, PAN &amp; Aadhaar auto-redacted with strikethroughs before consent.</li>
-              <li><strong>Honest “Needs Input” States:</strong> Missing billing periods or ambiguous terms are flagged — never guessed.</li>
-            </ul>
-            <div class="pillar-foot">
-              <span>Deterministic trust boundary</span>
-              <span class="badge device">Auditable</span>
+        <div class="exec-grid-3">
+          <article class="glass glass-device exec-card">
+            <div>
+              <p class="exec-tag">01 · Deterministic Math</p>
+              <div class="exec-stat" style="margin-top: 0.6cqw;">0%</div>
+              <h2 style="margin-top: 0.5cqw;">Hallucinated Totals</h2>
             </div>
+            <p>Every rupee, GST percentage, cancellation fee, and installment schedule is computed in exact integer paise — never estimated by an LLM.</p>
           </article>
 
-          <article class="glass glass-cloud pillar" style="--accent: var(--cloud);">
-            <span class="lane" style="color: var(--cloud);">02 · Firebase AI Logic Mastery</span>
-            <h2>All 5 Capabilities in One App</h2>
-            <ul class="pillar-list">
-              <li><strong>On-Device Gemini Nano:</strong> <code>ONLY_ON_DEVICE</code> via AICore for Private scans &amp; Smart first-try.</li>
-              <li><strong>Cloud Agent Platform:</strong> <code>ONLY_IN_CLOUD</code> with fallback chain for multi-page PDF contract audits.</li>
-              <li><strong>Limited-Use App Check:</strong> Play Integrity + <code>useLimitedUseAppCheckTokens = true</code> blocks replay abuse.</li>
-              <li><strong>5-Language Streaming TTS:</strong> 24 kHz PCM to <code>AudioTrack</code> in English, தமிழ், తెలుగు, हिन्दी, ಕನ್ನಡ.</li>
-              <li><strong>Gemini Live + 7 Kotlin Tools:</strong> Real-time bidirectional voice calling local deterministic Kotlin tools.</li>
-            </ul>
-            <div class="pillar-foot">
-              <span>Firebase BoM 35.2.0</span>
-              <span class="badge cloud">End-to-End</span>
+          <article class="glass exec-card">
+            <div>
+              <p class="exec-tag amber">02 · Verbatim Proof</p>
+              <div class="exec-stat amber" style="margin-top: 0.6cqw;">100%</div>
+              <h2 style="margin-top: 0.5cqw;">Quote-Grounded</h2>
             </div>
+            <p>Every extracted term is verified against an exact quote in the ad or PDF. If a price or lock-in is missing, Meya says <strong>“Needs your input”</strong>.</p>
           </article>
 
-          <article class="glass pillar" style="--accent: #8AB4F8;">
-            <span class="lane" style="color: #8AB4F8;">03 · Engineering Craft &amp; Parity</span>
-            <h2>Real Multi-Platform Product</h2>
-            <ul class="pillar-list">
-              <li><strong>Cross-Platform Parity:</strong> Web + iOS + 19-screen Compose Android sharing <code>shared/extraction-prompt.txt</code>.</li>
-              <li><strong>30+ Unit Tests Passing:</strong> Covers integer-paise math, <code>TermsSanitizer</code>, PII redaction &amp; injection filters.</li>
-              <li><strong>5 Review Iterations:</strong> Hardened UX, accessibility, consent gates &amp; offline fallbacks before demo day.</li>
-              <li><strong>Provenance Badges:</strong> Shows <code>On-device</code>, <code>☁ Cloud</code>, or <code>Local demo</code> from <code>inferenceSource</code>.</li>
-              <li><strong>Atomic Local Persistence:</strong> DataStore commitments + WorkManager cancel-by reminders work offline.</li>
-            </ul>
-            <div class="pillar-foot">
-              <span>Kotlin 2.4 · Compose</span>
-              <span class="badge">Ship-Ready</span>
+          <article class="glass exec-card">
+            <div>
+              <p class="exec-tag blue">03 · Privacy First</p>
+              <div class="exec-stat blue" style="margin-top: 0.6cqw;">Zero</div>
+              <h2 style="margin-top: 0.5cqw;">Unconsented Leaks</h2>
             </div>
+            <p>Names, phones, emails, PAN &amp; Aadhaar are auto-masked with strikethroughs before any cloud send. Private scans never leave the phone.</p>
           </article>
         </div>
 
         <footer class="footer">
           <section>
-            <h2>Judge Takeaway</h2>
-            <p>Most hackathon demos send a screenshot to an LLM and pray. Meya builds a verifiable financial pipeline.</p>
+            <h2>Executive Takeaway</h2>
+            <p>Meya behaves like a regulated consumer fintech assistant — verifiable, transparent, and honest when data is missing.</p>
           </section>
           <section>
-            <h2>Security First</h2>
-            <p>Raw camera bitmaps never leave the phone; only locally OCR’d, scrubbed, user-approved text hits cloud.</p>
+            <h2>Prompt-Injection Protected</h2>
+            <p>Adversarial instructions hidden inside offers or PDFs are stripped locally before any AI model reads them.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: EXECUTIVE PILLAR 2 · FULL FIREBASE AI LOGIC STACK -->
+    <section class="slide" id="win-firebase" aria-labelledby="win-firebase-title" hidden>
+      <div class="canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Why Meya Wins · 02 of 03</p>
+            <h1 id="win-firebase-title">One Unified Hybrid AI &amp; Voice Stack</h1>
+            <p class="summary">End-to-end mastery of Firebase AI Logic — pairing free on-device privacy with cloud reasoning and natural Indian voice.</p>
+          </div>
+          <p class="stack">Firebase AI Logic · Full Stack</p>
+        </header>
+
+        <div class="exec-grid-2">
+          <article class="glass glass-device exec-card">
+            <div>
+              <p class="exec-tag">On-Device First · $0 Cost</p>
+              <h2 style="margin-top: 0.4cqw;">Gemini Nano via Android AICore</h2>
+            </div>
+            <p>Everyday offer scans and natural-language expense logging run privately on the phone with zero cloud latency or API spend.</p>
+          </article>
+
+          <article class="glass glass-cloud exec-card">
+            <div>
+              <p class="exec-tag amber">Cloud Deep Audit · App Check Protected</p>
+              <h2 style="margin-top: 0.4cqw;">Agent Platform + Replay-Proof Security</h2>
+            </div>
+            <p>Multi-page PDF contracts escalate after masked consent through a resilient Gemini 4 / 3.8 fallback chain protected by Play Integrity limited-use tokens.</p>
+          </article>
+
+          <article class="glass glass-cloud exec-card">
+            <div>
+              <p class="exec-tag amber">Inclusive Indian Voice</p>
+              <h2 style="margin-top: 0.4cqw;">Streaming Gemini TTS in 5 Languages</h2>
+            </div>
+            <p>Instant 24 kHz audio summaries across 5 personas in <strong>English, தமிழ், తెలుగు, हिन्दी, and ಕನ್ನಡ</strong> — with native offline fallback.</p>
+          </article>
+
+          <article class="glass glass-device exec-card">
+            <div>
+              <p class="exec-tag">Voice-Intuitive Companion</p>
+              <h2 style="margin-top: 0.4cqw;">Talk to Meya (Live) + 7 Local Tools</h2>
+            </div>
+            <p>Two-way voice conversations that call local deterministic tools to analyze spoken offers, log expenses, and save subscriptions after you confirm.</p>
+          </article>
+        </div>
+
+        <footer class="footer">
+          <section>
+            <h2>Right Model for Every Moment</h2>
+            <p>Private on-device when simple, cloud-assisted when deep, and voice-first whenever your hands are full.</p>
+          </section>
+          <section>
+            <h2>Standing Consent &amp; Cost Safety</h2>
+            <p>Per-document consent for scans/PDFs, one-time standing toggle for Cloud Voice, and 3-minute auto-stop on Live sessions.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: EXECUTIVE PILLAR 3 · PRODUCTION CRAFT & PARITY -->
+    <section class="slide" id="win-scale" aria-labelledby="win-scale-title" hidden>
+      <div class="canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Why Meya Wins · 03 of 03</p>
+            <h1 id="win-scale-title">Built Like a Shipped Product</h1>
+            <p class="summary">Not a one-screen prototype — a cohesive multi-platform money companion hardened for real-world use.</p>
+          </div>
+          <p class="stack">Cross-Platform · Production Ready</p>
+        </header>
+
+        <div class="exec-grid-3">
+          <article class="glass glass-device exec-card">
+            <div>
+              <p class="exec-tag">Multi-Platform</p>
+              <div class="exec-stat" style="margin-top: 0.6cqw;">3</div>
+              <h2 style="margin-top: 0.5cqw;">Android · iOS · Web</h2>
+            </div>
+            <p>Shared extraction prompts, identical integer-paise rounding, and consistent privacy guardrails across every device a consumer owns.</p>
+          </article>
+
+          <article class="glass exec-card">
+            <div>
+              <p class="exec-tag amber">Complete Journey</p>
+              <div class="exec-stat amber" style="margin-top: 0.6cqw;">19</div>
+              <h2 style="margin-top: 0.5cqw;">Native Mobile Screens</h2>
+            </div>
+            <p>Seamless end-to-end flow: Offer Scan → Evidence → Deep PDF Audit → Save to Subscriptions → Renewal Reminders → Natural-Language Expenses &amp; Insights.</p>
+          </article>
+
+          <article class="glass exec-card">
+            <div>
+              <p class="exec-tag blue">Verified Quality</p>
+              <div class="exec-stat blue" style="margin-top: 0.6cqw;">33</div>
+              <h2 style="margin-top: 0.5cqw;">Tests · 5 Review Rounds</h2>
+            </div>
+            <p>Audited across 5 independent code-review iterations, zero compiler warnings, full-res camera OCR, and verified live on Firebase + Android emulator.</p>
+          </article>
+        </div>
+
+        <footer class="footer">
+          <section>
+            <h2>Everyday Retention Loop</h2>
+            <p>Users come for a single offer check and stay every day for subscription reminders, natural-language expenses, and voice insights.</p>
           </section>
           <section>
             <h2>Live Proof Next</h2>
-            <p>Every single claim on this slide is demonstrated live on-device in the next 90 seconds.</p>
+            <p>Every single capability across these 3 slides is demonstrated live in the next 90 seconds.</p>
           </section>
         </footer>
       </div>
@@ -1298,15 +1442,17 @@
     <!-- INTERACTIVE NAVIGATION -->
     <nav class="controls" aria-label="Slide navigation">
       <button type="button" class="nav-btn" id="prev-slide" aria-label="Previous slide">← Prev</button>
-      <span class="slide-counter" id="slide-counter" aria-live="polite">1 / 6</span>
+      <span class="slide-counter" id="slide-counter" aria-live="polite">1 / 8</span>
       <button type="button" class="nav-btn" id="next-slide" aria-label="Next slide">Next →</button>
       <span class="controls-sep" aria-hidden="true"></span>
       <a href="#hook" aria-current="page">1. Hook</a>
-      <a href="#differentiators">2. Why It Wins</a>
-      <a href="#demo-script">3. 90s Demo</a>
-      <a href="#voice-flow">4. Voice Flow</a>
-      <a href="#economics-privacy">5. Q&amp;A Sheet</a>
-      <a href="#checklist">6. Demo Day</a>
+      <a href="#win-trust">2. Trust</a>
+      <a href="#win-firebase">3. Firebase AI</a>
+      <a href="#win-scale">4. Craft</a>
+      <a href="#demo-script">5. 90s Demo</a>
+      <a href="#voice-flow">6. Voice Flow</a>
+      <a href="#economics-privacy">7. Q&amp;A Sheet</a>
+      <a href="#checklist">8. Demo Day</a>
       <span class="controls-sep" aria-hidden="true"></span>
       <button type="button" id="fullscreen">Full screen</button>
       <button type="button" id="print">Print</button>
