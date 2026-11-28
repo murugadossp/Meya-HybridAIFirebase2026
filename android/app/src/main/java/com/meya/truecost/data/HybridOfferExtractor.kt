@@ -422,19 +422,24 @@ class HybridOfferExtractor(private val context: Context) {
             }
         }
 
-        val priceSearchText = if (firstMonthIntro != null && thenPriceMatch == null) {
+        val priceSearchText = (if (firstMonthIntro != null && thenPriceMatch == null) {
             cleanText.removeRange(firstMonthIntro.range)
         } else {
             cleanText
-        }
+        }).replace(
+            // Strip cancellation / termination / exit / joining / maintenance fee clauses so they are never mistaken for the recurring price.
+            Regex("[^.\\n]*(?:cancel(?:lation)?|termination|exit|penalty|joining|registration|maintenance|deposit)\\s+(?:fee|charge|penalty|cost)[^.\\n]*", RegexOption.IGNORE_CASE),
+            " "
+        )
         val periodBoundPriceMatch = Regex(
             "(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)\\s*(?:/\\s*(month|year|mo|yr)|(?:per|a)\\s+(month|year)|\\b(monthly|yearly|annually)\\b)",
             RegexOption.IGNORE_CASE
         ).find(priceSearchText)
-        val priceMatch = thenPriceMatch ?: periodBoundPriceMatch ?: Regex(
-            "(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)",
+        val labelledPriceMatch = Regex(
+            "(?:price|cost|plan|membership|subscription|billed|billing|pay|total)\\s+(?:is\\s+|of\\s+|at\\s+)?(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)",
             RegexOption.IGNORE_CASE
         ).find(priceSearchText)
+        val priceMatch = thenPriceMatch ?: periodBoundPriceMatch ?: labelledPriceMatch
         val priceVal = priceMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
         val advertisedPrice = if (isFirstMonthOnly && thenPriceMatch == null) null else priceVal
         if (advertisedPrice != null && priceMatch != null) {
@@ -487,11 +492,13 @@ class HybridOfferExtractor(private val context: Context) {
             }
         }
 
-        val autoRenewMatch = Regex("[^.\\n]*(?:renews?\\s+automatically|auto[- ]?renew)[^.\\n]*", RegexOption.IGNORE_CASE)
+        val autoRenewMatch = Regex("[^.\\n]*(?:renews?\\s+automatically|automatically\\s+renews?|auto[- ]?renew)[^.\\n]*", RegexOption.IGNORE_CASE)
             .find(cleanText)
         val isNegatedAutoRenew = autoRenewMatch?.value?.let {
-            Regex("\\b(?:does not|doesn't|do not|don't|will not|won't|never|no|not|non[- ]?)\\s+(?:automatically\\s+|auto[- ]?)?renew", RegexOption.IGNORE_CASE)
-                .containsMatchIn(it)
+            Regex("\\b(?:does not|doesn't|do not|don't|will not|won't|never|no|not|non[- ]?|without|disable[ds]?|turn(?:ed)?\\s+off)\\s+(?:automatically\\s+|auto[- ]?)?renew(?:al|s|ing)?", RegexOption.IGNORE_CASE)
+                .containsMatchIn(it) ||
+                Regex("(?:auto[- ]?renew(?:al|s|ing)?|automatic(?:ally)?\\s+renew(?:al|s|ing)?)\\b[^.\\n]{0,35}\\b(?:disabled|off|inactive|not\\s+enabled|not\\s+active|not\\s+applicable|unavailable|excluded)", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(it)
         } == true
         val autoRenews = if (autoRenewMatch != null && !isNegatedAutoRenew) true else null
         autoRenewMatch?.let { match ->

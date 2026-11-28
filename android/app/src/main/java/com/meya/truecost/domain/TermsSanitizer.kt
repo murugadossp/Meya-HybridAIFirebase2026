@@ -23,10 +23,21 @@ object TermsSanitizer {
         }
         out = out.copy(evidence = evidence)
 
-        // Deterministic guards (require affirmative wording; reject negated auto-renew)
+        // Deterministic guards (require affirmative wording; reject pre- and post-term negated auto-renew)
         val autoQuote = out.quoteFor(TermField.AUTO_RENEWS)
-        val negatedRenew = rxTest("\\b(?:does not|doesn't|do not|don't|will not|won't|never|no|not|non[- ]?)\\s+(?:automatically\\s+|auto[- ]?)?renew", autoQuote)
-        if (out.autoRenews != true || negatedRenew || !rxTest("automatic|auto-?renew", autoQuote)) {
+        val preNegatedRenew = rxTest(
+            "\\b(?:does not|doesn't|do not|don't|will not|won't|never|no|not|non[- ]?|without|disable[ds]?|turn(?:ed)?\\s+off|opt(?:ed)?\\s+out\\s+of)\\s+(?:automatically\\s+|auto[- ]?)?renew(?:al|s|ing)?",
+            autoQuote
+        )
+        val postNegatedRenew = rxTest(
+            "(?:auto[- ]?renew(?:al|s|ing)?|automatic(?:ally)?\\s+renew(?:al|s|ing)?)\\b[^.\\n]{0,35}\\b(?:disabled|off|inactive|not\\s+enabled|not\\s+active|not\\s+applicable|unavailable|excluded|opt[- ]?in\\s+only|cannot|won't|will\\s+not)",
+            autoQuote
+        )
+        val affirmativeRenew = rxTest(
+            "(?:renews?\\s+automatically|automatically\\s+renews?|auto[- ]?renews?(?!\\s+(?:is\\s+)?(?:off|disabled))|auto[- ]?renewal\\s+(?:is\\s+)?(?:enabled|on|active|applies))",
+            autoQuote
+        )
+        if (out.autoRenews != true || preNegatedRenew || postNegatedRenew || !affirmativeRenew) {
             out = out.copy(autoRenews = null)
         }
         val introWording = "intro|introductory|first\\s+(month|\\d+)|discount"
@@ -151,12 +162,25 @@ object TermsSanitizer {
                 }
             }
 
-            // Grounding check: keep only quotes that exist verbatim in sourceText
+            // Grounding check: keep only quotes that exist verbatim in sourceText without truncating numeric tokens (e.g. ₹99 inside ₹99.99)
             val normalizedSource = Finance.normalise(sourceText)
+            val numericFields = setOf(
+                TermField.ADVERTISED_PRICE.rawValue,
+                TermField.INTRO_PRICE.rawValue,
+                TermField.INTRO_MONTHS.rawValue,
+                TermField.MINIMUM_COMMITMENT_MONTHS.rawValue,
+                TermField.TAX_EXCLUDED_PERCENT.rawValue,
+                TermField.CANCELLATION_FEE.rawValue
+            )
             out = out.copy(
                 evidence = out.evidence.filter { item ->
                     val q = Finance.normalise(item.quote)
-                    q.isNotEmpty() && normalizedSource.contains(q)
+                    if (q.isEmpty()) return@filter false
+                    if (item.field in numericFields) {
+                        quoteExistsAtNumericBoundary(q, normalizedSource)
+                    } else {
+                        normalizedSource.contains(q)
+                    }
                 }
             )
         }
@@ -282,6 +306,33 @@ object TermsSanitizer {
             )
         }
         TermField.CURRENCY, TermField.INTRO_MONTHS, TermField.AUTO_RENEWS -> null
+    }
+
+    /**
+     * Checks that normalizedQuote appears in normalizedSource without slicing through a larger numeric token
+     * (e.g. rejects quote "₹99" when the source actually says "₹99.99/month").
+     */
+    private fun quoteExistsAtNumericBoundary(normalizedQuote: String, normalizedSource: String): Boolean {
+        val startsWithDigit = normalizedQuote.firstOrNull()?.isDigit() == true
+        val endsWithDigit = normalizedQuote.lastOrNull()?.isDigit() == true
+        var startIdx = 0
+        while (startIdx <= normalizedSource.length - normalizedQuote.length) {
+            val found = normalizedSource.indexOf(normalizedQuote, startIdx)
+            if (found < 0) return false
+            val end = found + normalizedQuote.length
+            val prevChar = if (found > 0) normalizedSource[found - 1] else null
+            val nextChar = if (end < normalizedSource.length) normalizedSource[end] else null
+            val nextNextChar = if (end + 1 < normalizedSource.length) normalizedSource[end + 1] else null
+
+            val badLeft = startsWithDigit && prevChar != null && (prevChar.isDigit() || prevChar == '.' || prevChar == ',')
+            val badRight = endsWithDigit && nextChar != null && (
+                nextChar.isDigit() ||
+                    ((nextChar == '.' || nextChar == ',') && nextNextChar?.isDigit() == true)
+                )
+            if (!badLeft && !badRight) return true
+            startIdx = found + 1
+        }
+        return false
     }
 
     private fun rxFirstMatch(pattern: String, text: String): String? =

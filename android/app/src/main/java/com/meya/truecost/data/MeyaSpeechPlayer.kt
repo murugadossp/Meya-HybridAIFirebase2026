@@ -232,16 +232,12 @@ class MeyaSpeechPlayer(
         localTts = created
     }
 
-    /** Selects an offline-only Android TTS voice so local fallback never contacts a network TTS service. */
+    /** Selects an offline-only Android TTS voice and verifies setVoice succeeded so fallback never uses a network voice. */
     private fun selectOfflineVoice(engine: TextToSpeech): Boolean {
         val offlineVoice = runCatching {
             engine.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == "en" }
-        }.getOrNull()
-        if (offlineVoice != null) {
-            engine.voice = offlineVoice
-            return true
-        }
-        return false
+        }.getOrNull() ?: return false
+        return runCatching { engine.setVoice(offlineVoice) == TextToSpeech.SUCCESS }.getOrDefault(false)
     }
 
     fun stop() {

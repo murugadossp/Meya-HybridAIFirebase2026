@@ -176,4 +176,26 @@ class TermsSanitizerTest {
         val clean = TermsSanitizer.sanitize(wrong, source)
         assertNull(clean.taxExcludedPercent)
     }
+
+    @Test
+    fun `rejects truncated price quote inside decimal amount`() {
+        val source = "Membership is ₹99.99/month for a 12-month minimum commitment."
+        val truncated = OfferTerms(
+            advertisedPrice = 99.0,
+            evidence = listOf(TermEvidence("advertised_price", "₹99"))
+        )
+        val clean = TermsSanitizer.sanitize(truncated, source)
+        assertNull(clean.advertisedPrice)
+    }
+
+    @Test
+    fun `rejects post-term disabled auto-renewal wording`() {
+        val source = "₹999/month. Auto-renewal is disabled by default."
+        val wrong = OfferTerms(
+            autoRenews = true,
+            evidence = listOf(TermEvidence("auto_renews", "Auto-renewal is disabled by default."))
+        )
+        val clean = TermsSanitizer.sanitize(wrong, source)
+        assertNull(clean.autoRenews)
+    }
 }

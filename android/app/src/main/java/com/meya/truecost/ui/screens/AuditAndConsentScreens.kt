@@ -73,6 +73,7 @@ fun AuditChoosePdfScreen(
     linkedOffer: ScanRecord?,
     onBack: () -> Unit,
     onPickPdf: (android.net.Uri) -> Unit,
+    onUseSamplePdf: () -> Unit,
     onContinue: () -> Unit
 ) {
     val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -137,6 +138,13 @@ fun AuditChoosePdfScreen(
                     fontSize = 12.sp
                 )
             }
+        }
+
+        if (selectedPdf == null && !isPdfLoading) {
+            GhostOutlineButton(
+                text = "Try FitZone sample contract PDF",
+                onClick = onUseSamplePdf
+            )
         }
 
         if (linkedOffer != null) {

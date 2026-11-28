@@ -85,10 +85,13 @@ fun TrueCostConfirmScreen(
             }
         )
     }
-    var editingAll by remember { mutableStateOf(session.fromScreenshot) }
+    val hasIncompleteIntro = terms.introPrice != null && terms.introMonths == null
+    var editingAll by remember(session.id, hasIncompleteIntro) { mutableStateOf(session.fromScreenshot || hasIncompleteIntro) }
 
     var priceInput by remember(session.id) { mutableStateOf(terms.advertisedPrice?.let(Finance::plain).orEmpty()) }
     var monthsInput by remember(session.id) { mutableStateOf(terms.minimumCommitmentMonths?.toString().orEmpty()) }
+    var introPriceInput by remember(session.id) { mutableStateOf(terms.introPrice?.let(Finance::plain).orEmpty()) }
+    var introMonthsInput by remember(session.id) { mutableStateOf(terms.introMonths?.toString().orEmpty()) }
     var taxInput by remember(session.id) { mutableStateOf(terms.taxExcludedPercent?.let(Finance::plain).orEmpty()) }
     var feeInput by remember(session.id) { mutableStateOf(terms.cancellationFee?.let(Finance::plain).orEmpty()) }
 
@@ -208,6 +211,16 @@ fun TrueCostConfirmScreen(
                 NumericField("Minimum commitment (months)", monthsInput) { v ->
                     monthsInput = v
                     onUpdateTerms(terms.copy(minimumCommitmentMonths = v.toIntOrNull()))
+                }
+                Spacer(Modifier.height(8.dp))
+                NumericField("Introductory price (₹, optional)", introPriceInput) { v ->
+                    introPriceInput = v
+                    onUpdateTerms(terms.copy(introPrice = v.toDoubleOrNull()))
+                }
+                Spacer(Modifier.height(8.dp))
+                NumericField("Introductory duration (months)", introMonthsInput) { v ->
+                    introMonthsInput = v
+                    onUpdateTerms(terms.copy(introMonths = v.toIntOrNull()))
                 }
                 Spacer(Modifier.height(8.dp))
                 NumericField("Tax excluded (%)", taxInput) { v ->
@@ -527,6 +540,8 @@ fun TrueCostNeedsInputScreen(
     val terms = session.terms
     var priceText by remember(session.id) { mutableStateOf(terms.advertisedPrice?.let(Finance::plain).orEmpty()) }
     var monthsText by remember(session.id) { mutableStateOf(terms.minimumCommitmentMonths?.toString().orEmpty()) }
+    var introPriceText by remember(session.id) { mutableStateOf(terms.introPrice?.let(Finance::plain).orEmpty()) }
+    var introMonthsText by remember(session.id) { mutableStateOf(terms.introMonths?.toString().orEmpty()) }
     val cost = remember(terms) { Finance.commitmentCost(terms) }
 
     Column(
@@ -608,6 +623,37 @@ fun TrueCostNeedsInputScreen(
                 selectedIndex = periodOptions.indexOf(terms.billingPeriod).let { if (it < 0) -1 else it },
                 onSelect = { idx -> onUpdateTerms(terms.copy(billingPeriod = periodOptions[idx])) }
             )
+        }
+
+        if (terms.introPrice != null || terms.introMonths != null) {
+            MeyaCard(radius = 22.dp, padding = 16.dp) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Introductory offer", color = MeyaColors.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    StatusPill(
+                        if (terms.introPrice != null && terms.introMonths == null) "Missing months" else "Added",
+                        isPositive = terms.introMonths != null
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                NumericField("Intro price (₹)", introPriceText) { v ->
+                    introPriceText = v
+                    onUpdateTerms(terms.copy(introPrice = v.toDoubleOrNull()))
+                }
+                Spacer(Modifier.height(8.dp))
+                NumericField("Intro duration (months)", introMonthsText) { v ->
+                    introMonthsText = v
+                    onUpdateTerms(terms.copy(introMonths = v.toIntOrNull()))
+                }
+                Spacer(Modifier.height(8.dp))
+                GhostOutlineButton(
+                    text = "Clear introductory offer",
+                    onClick = {
+                        introPriceText = ""
+                        introMonthsText = ""
+                        onUpdateTerms(terms.copy(introPrice = null, introMonths = null))
+                    }
+                )
+            }
         }
 
         MeyaCard(radius = 22.dp, padding = 16.dp) {

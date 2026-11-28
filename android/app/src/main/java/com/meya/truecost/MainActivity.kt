@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -249,9 +250,15 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
 
                 // 04 · TrueCost Scan
                 composable(Routes.TRUECOST_SCAN) {
+                    DisposableEffect(Unit) {
+                        onDispose { vm.cancelIntakeImport() }
+                    }
                     TrueCostScanScreen(
                         defaultMode = persisted.defaultScanMode,
-                        onBack = { navController.popBackStack() },
+                        onBack = {
+                            vm.cancelIntakeImport()
+                            navController.popBackStack()
+                        },
                         onSubmitText = { text, mode, name ->
                             vm.startOfferScan(
                                 text = text,
@@ -293,8 +300,14 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                     )
                 }
 
-                // 05 · TrueCost Reading (use BackHandler so rotation never cancels an active scan)
+                // 05 · TrueCost Reading (use BackHandler so rotation never cancels an active scan; recover if restored without a job)
                 composable(Routes.TRUECOST_READING) {
+                    LaunchedEffect(ui.readingPreview) {
+                        if (ui.readingPreview == null) {
+                            vm.showBanner("Previous scan was interrupted. Please start again.")
+                            navController.popBackStack()
+                        }
+                    }
                     BackHandler {
                         vm.cancelActiveWork()
                         navController.popBackStack()
@@ -308,53 +321,74 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                     )
                 }
 
-                // 06 · TrueCost Confirm details
-                composable(Routes.TRUECOST_CONFIRM) {
+                // 06 · TrueCost Confirm details (bound to scanId on back stack)
+                composable(
+                    route = Routes.TRUECOST_CONFIRM,
+                    arguments = listOf(navArgument("scanId") { type = NavType.StringType; nullable = true; defaultValue = null })
+                ) { entry ->
+                    val scanId = entry.arguments?.getString("scanId")
+                    val session = vm.resolveSession(scanId)
                     TrueCostConfirmScreen(
-                        session = ui.activeScan,
-                        onUpdateTerms = vm::updateActiveTerms,
-                        onContinue = { navController.navigate(vm.routeAfterConfirm()) }
+                        session = session,
+                        onUpdateTerms = { updated -> vm.updateActiveTerms(updated, session.id) },
+                        onContinue = { navController.navigate(vm.routeAfterConfirm(session.id)) }
                     )
                 }
 
-                // 07 · TrueCost Reveal
-                composable(Routes.TRUECOST_REVEAL) {
+                // 07 · TrueCost Reveal (bound to scanId on back stack)
+                composable(
+                    route = Routes.TRUECOST_REVEAL,
+                    arguments = listOf(navArgument("scanId") { type = NavType.StringType; nullable = true; defaultValue = null })
+                ) { entry ->
+                    val scanId = entry.arguments?.getString("scanId")
+                    val session = vm.resolveSession(scanId)
                     TrueCostRevealScreen(
-                        session = ui.activeScan,
+                        session = session,
                         isSpeaking = isSpeaking,
                         speechSourceLabel = speechSourceLabel,
-                        onToggleSpeakReveal = vm::toggleSpeakReveal,
+                        onToggleSpeakReveal = { vm.toggleSpeakReveal(session.id) },
                         onOpenEvidence = {
                             vm.stopSpeaking()
-                            navController.navigate(Routes.TRUECOST_EVIDENCE)
+                            navController.navigate(Routes.truecostEvidence(session.id))
                         },
                         onOpenAuditPdf = {
                             vm.stopSpeaking()
-                            vm.prepareDeepAudit(ui.linkedAuditOffer)
+                            val linked = persisted.scans.firstOrNull { it.id == session.id } ?: ui.linkedAuditOffer
+                            vm.prepareDeepAudit(linked)
                             navController.navigate(Routes.AUDIT_CHOOSE_PDF)
                         },
                         onSaveCommitment = { name, date, cat ->
                             vm.stopSpeaking()
-                            vm.saveActiveScanAsCommitment(name, date, cat)
+                            vm.saveActiveScanAsCommitment(name, date, cat, session.id)
                             navigateToTab(Routes.SUBSCRIPTIONS)
                         }
                     )
                 }
 
-                // 08 · TrueCost Needs your input
-                composable(Routes.TRUECOST_NEEDS_INPUT) {
+                // 08 · TrueCost Needs your input (bound to scanId on back stack)
+                composable(
+                    route = Routes.TRUECOST_NEEDS_INPUT,
+                    arguments = listOf(navArgument("scanId") { type = NavType.StringType; nullable = true; defaultValue = null })
+                ) { entry ->
+                    val scanId = entry.arguments?.getString("scanId")
+                    val session = vm.resolveSession(scanId)
                     TrueCostNeedsInputScreen(
-                        session = ui.activeScan,
-                        onUpdateTerms = vm::updateActiveTerms,
-                        onRevealReady = { navController.navigate(Routes.TRUECOST_REVEAL) },
-                        onEditAll = { navController.navigate(Routes.TRUECOST_CONFIRM) }
+                        session = session,
+                        onUpdateTerms = { updated -> vm.updateActiveTerms(updated, session.id) },
+                        onRevealReady = { navController.navigate(Routes.truecostReveal(session.id)) },
+                        onEditAll = { navController.navigate(Routes.truecostConfirm(session.id)) }
                     )
                 }
 
-                // 09 · TrueCost Evidence
-                composable(Routes.TRUECOST_EVIDENCE) {
+                // 09 · TrueCost Evidence (bound to scanId / commitmentId on back stack)
+                composable(
+                    route = Routes.TRUECOST_EVIDENCE,
+                    arguments = listOf(navArgument("scanId") { type = NavType.StringType; nullable = true; defaultValue = null })
+                ) { entry ->
+                    val scanId = entry.arguments?.getString("scanId")
+                    val session = vm.resolveSession(scanId)
                     TrueCostEvidenceScreen(
-                        session = ui.activeScan,
+                        session = session,
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -364,11 +398,15 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                     TrueCostFallbackScreen(
                         errorDetail = ui.activeScan.errorMessage,
                         onContinueSmart = {
+                            val retryText = ui.activeScan.rawText
+                            val retryName = ui.activeScan.offerName
+                            val retryFromScreenshot = ui.activeScan.fromScreenshot
+                            navController.popBackStack()
                             vm.startOfferScan(
-                                text = ui.activeScan.rawText,
+                                text = retryText,
                                 mode = ScanMode.SMART,
-                                offerName = ui.activeScan.offerName,
-                                fromScreenshot = ui.activeScan.fromScreenshot,
+                                offerName = retryName,
+                                fromScreenshot = retryFromScreenshot,
                                 onNavigate = ::navigateFromScan,
                                 onErrorPop = { navController.popBackStack() }
                             )
@@ -385,6 +423,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         linkedOffer = ui.linkedAuditOffer,
                         onBack = { navController.popBackStack() },
                         onPickPdf = vm::loadPdfFromUri,
+                        onUseSamplePdf = vm::selectSamplePdf,
                         onContinue = {
                             vm.requestAuditConsent { route -> navController.navigate(route) }
                         }
@@ -465,7 +504,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                                     source = c.source
                                 )
                             )
-                            navController.navigate(Routes.TRUECOST_EVIDENCE)
+                            navController.navigate(Routes.truecostEvidence(c.id))
                         }
                     )
                 }
@@ -475,6 +514,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                     AddExpenseScreen(
                         draft = ui.expenseDraft,
                         onParseSentence = vm::parseExpenseSentence,
+                        onInvalidateParse = vm::invalidateExpenseParse,
                         onConfirmSave = { paise, cat, note ->
                             vm.confirmAndSaveExpense(paise, cat, note)
                             navController.navigate(Routes.ACTIVITY) {

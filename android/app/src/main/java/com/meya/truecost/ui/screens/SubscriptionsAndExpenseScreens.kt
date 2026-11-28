@@ -436,6 +436,7 @@ fun SubscriptionDetailScreen(
 fun AddExpenseScreen(
     draft: ExpenseDraft,
     onParseSentence: (String) -> Unit,
+    onInvalidateParse: () -> Unit,
     onConfirmSave: (amountPaise: Long, category: ExpenseCategory, note: String) -> Unit
 ) {
     var sentence by remember(draft) { mutableStateOf(draft.rawInput) }
@@ -469,6 +470,7 @@ fun AddExpenseScreen(
                 value = sentence,
                 onValueChange = { updated ->
                     sentence = updated
+                    onInvalidateParse()
                     // Clear stale parsed values when user edits the sentence so old amounts aren't accidentally saved.
                     if (updated != draft.rawInput) {
                         amountText = ""
@@ -506,7 +508,10 @@ fun AddExpenseScreen(
             Text("AMOUNT (₹)", color = MeyaColors.Muted, fontSize = 10.sp, letterSpacing = 1.sp)
             OutlinedTextField(
                 value = amountText,
-                onValueChange = { amountText = it },
+                onValueChange = {
+                    amountText = it
+                    onInvalidateParse()
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
@@ -519,7 +524,10 @@ fun AddExpenseScreen(
             SegmentedChoice(
                 options = ExpenseCategory.entries.map { it.label },
                 selectedIndex = ExpenseCategory.entries.indexOf(category),
-                onSelect = { category = ExpenseCategory.entries[it] }
+                onSelect = {
+                    category = ExpenseCategory.entries[it]
+                    onInvalidateParse()
+                }
             )
         }
 
@@ -545,7 +553,10 @@ fun AddExpenseScreen(
                 Text("NOTE", color = MeyaColors.Muted, fontSize = 10.sp, letterSpacing = 1.sp)
                 OutlinedTextField(
                     value = note,
-                    onValueChange = { note = it },
+                    onValueChange = {
+                        note = it
+                        onInvalidateParse()
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
