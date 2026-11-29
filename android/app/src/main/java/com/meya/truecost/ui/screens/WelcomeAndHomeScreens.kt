@@ -161,8 +161,8 @@ fun HomeScreen(
     onEnableCloudVoiceAndStartLive: () -> Unit,
     onStopLiveVoice: () -> Unit,
     onDismissLiveVoiceError: () -> Unit,
-    onConfirmSaveLiveOffer: () -> Unit,
-    onConfirmSaveLiveExpense: () -> Unit,
+    onConfirmSaveLiveOffer: (String) -> Unit,
+    onConfirmSaveLiveExpense: (String) -> Unit,
     onOpenLiveOfferReveal: () -> Unit,
     onMicPermissionDenied: () -> Unit
 ) {
@@ -552,7 +552,7 @@ fun HomeScreen(
                 liveVoiceState.pendingLiveOffer?.let { pending ->
                     LivePendingOfferCard(
                         pending = pending,
-                        onConfirmSave = onConfirmSaveLiveOffer,
+                        onConfirmSave = { onConfirmSaveLiveOffer(pending.id) },
                         onOpenFullReveal = onOpenLiveOfferReveal
                     )
                 }
@@ -560,7 +560,7 @@ fun HomeScreen(
                 liveVoiceState.pendingLiveExpense?.let { pendingExpense ->
                     LivePendingExpenseCard(
                         pending = pendingExpense,
-                        onConfirmLog = onConfirmSaveLiveExpense
+                        onConfirmLog = { onConfirmSaveLiveExpense(pendingExpense.id) }
                     )
                 }
 

@@ -38,8 +38,12 @@ data class TrackedCommitment(
     /** Notice-adjusted cancellation deadline used consistently across Home bell, Subscriptions list, and Detail. */
     val effectiveCancelBy: LocalDate?
         get() {
-            val cb = schedule?.cancelBy ?: return null
-            return renewalNoticeDays?.let { cb.minusDays(it.toLong()) } ?: cb
+            val sched = schedule ?: return null
+            val renewalBoundary = sched.cancelBy ?: return null
+            val notice = renewalNoticeDays ?: return renewalBoundary
+            // Notice periods are relative to expiry (last day of the term = day before next renewal boundary).
+            val expiry = sched.currentCycleExpiry ?: renewalBoundary.minusDays(1)
+            return expiry.minusDays(notice.toLong())
         }
 }
 
@@ -134,6 +138,10 @@ class CommitmentSchedule private constructor(
             }
             return if (!next.isBefore(today)) next else null
         }
+
+    /** Last day of the current auto-renewing term (one day before the next renewal billing boundary). */
+    val currentCycleExpiry: LocalDate?
+        get() = cancelBy?.minusDays(1)
 
     fun isActive(asOf: LocalDate = LocalDate.now()): Boolean =
         terms.autoRenews == true || (endDate != null && asOf.isBefore(endDate)) || !isFinished(asOf)

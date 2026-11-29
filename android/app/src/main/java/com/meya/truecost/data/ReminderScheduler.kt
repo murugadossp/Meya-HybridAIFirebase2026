@@ -93,9 +93,12 @@ object ReminderScheduler {
 
         val today = LocalDate.now()
         val nowMs = System.currentTimeMillis()
-        // Deduplicate identical (date, body) pairs so same-day payment & cancel-by alerts are both preserved.
-        items.distinct().sortedBy { it.first }.take(24).forEachIndexed { idx, (targetDate, body) ->
-            if (targetDate.isBefore(today)) return@forEachIndexed
+        // Always retain cancel-by alerts first so long installment schedules never evict the renewal deadline alert.
+        val distinctItems = items.distinct().filter { !it.first.isBefore(today) }
+        val (cancelAlerts, paymentAlerts) = distinctItems.partition { it.second.startsWith("Cancel by ") }
+        val scheduled = (cancelAlerts.sortedBy { it.first } + paymentAlerts.sortedBy { it.first }.take((60 - cancelAlerts.size).coerceAtLeast(0)))
+            .sortedBy { it.first }
+        scheduled.forEachIndexed { idx, (targetDate, body) ->
             val targetMs = targetDate.atTime(9, 0)
                 .atZone(ZoneId.systemDefault())
                 .toInstant()

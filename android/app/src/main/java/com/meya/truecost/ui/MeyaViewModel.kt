@@ -284,8 +284,8 @@ class MeyaViewModel(
         }
     }
 
-    fun confirmSavePendingLiveOffer() {
-        val claimed = liveVoiceAgent.claimPendingOfferForSave() ?: return
+    fun confirmSavePendingLiveOffer(expectedId: String) {
+        val claimed = liveVoiceAgent.claimPendingOfferForSave(expectedId = expectedId) ?: return
         val today = LocalDate.now()
         val startDate = claimed.startDateIso
             ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -299,8 +299,8 @@ class MeyaViewModel(
         )
     }
 
-    fun confirmSavePendingLiveExpense() {
-        val claimed = liveVoiceAgent.claimPendingExpenseForSave() ?: return
+    fun confirmSavePendingLiveExpense(expectedId: String) {
+        val claimed = liveVoiceAgent.claimPendingExpenseForSave(expectedId = expectedId) ?: return
         confirmAndSaveExpense(claimed.amountPaise, claimed.category, claimed.note)
     }
 
@@ -619,25 +619,40 @@ class MeyaViewModel(
     ) {
         cancelIntakeImport()
         intakeImportJob = viewModelScope.launch {
-            runCatching { scanner.recognizeUri(uri) }
-                .onSuccess { text ->
-                    if (text.isBlank()) {
-                        _ui.update { it.copy(statusBanner = "No readable text found in that image.") }
-                    } else {
-                        startOfferScan(
-                            text = text,
-                            mode = mode,
-                            offerName = "Screenshot offer",
-                            fromScreenshot = true,
-                            onNavigate = onNavigate,
-                            onErrorPop = onErrorPop
-                        )
+            try {
+                runCatching { scanner.recognizeUri(uri) }
+                    .onSuccess { text ->
+                        if (text.isBlank()) {
+                            _ui.update { it.copy(statusBanner = "No readable text found in that image.") }
+                        } else {
+                            startOfferScan(
+                                text = text,
+                                mode = mode,
+                                offerName = "Screenshot offer",
+                                fromScreenshot = true,
+                                onNavigate = onNavigate,
+                                onErrorPop = onErrorPop
+                            )
+                        }
                     }
-                }
-                .onFailure { err ->
-                    if (err is CancellationException) throw err
-                    _ui.update { it.copy(statusBanner = "OCR failed: ${err.message}") }
-                }
+                    .onFailure { err ->
+                        if (err is CancellationException) throw err
+                        _ui.update { it.copy(statusBanner = "OCR failed: ${err.message}") }
+                    }
+            } finally {
+                deleteTempCameraScanIfOwned(uri)
+            }
+        }
+    }
+
+    private fun deleteTempCameraScanIfOwned(uri: Uri) {
+        val app = getApplication<Application>()
+        if (uri.authority != "${app.packageName}.fileprovider") return
+        val name = uri.lastPathSegment ?: return
+        val dir = java.io.File(app.cacheDir, "camera_scans")
+        val target = java.io.File(dir, name)
+        if (target.exists() && target.canonicalPath.startsWith(dir.canonicalPath)) {
+            runCatching { target.delete() }
         }
     }
 
@@ -801,12 +816,22 @@ class MeyaViewModel(
             TermField.TAX_EXCLUDED_PERCENT
         )
         if (result.conflicts.any { it in blockingConflictFields }) return null
-        val linked = _ui.value.linkedAuditOffer?.takeIf { it.id == result.auditedOfferId }
         // Prefer verified contract terms when complete over ad terms so contract overrides conflicting ads.
-        val base = result.terms.takeIf { Finance.commitmentCost(it).total != null }
-            ?: linked?.terms?.takeIf { Finance.commitmentCost(it).total != null }
-            ?: return null
-        return if (base.autoRenews == null && result.terms.autoRenews == true) {
+        if (Finance.commitmentCost(result.terms).total != null) {
+            return result.terms
+        }
+        val linked = _ui.value.linkedAuditOffer?.takeIf { it.id == result.auditedOfferId } ?: return null
+        // Never fall back to the linked ad if the contract verified a contradicting core pricing term.
+        val ad = linked.terms
+        val c = result.terms
+        val contradictsAd = (c.advertisedPrice != null && ad.advertisedPrice != null && c.advertisedPrice != ad.advertisedPrice) ||
+            (c.billingPeriod != null && ad.billingPeriod != null && c.billingPeriod != ad.billingPeriod) ||
+            (c.minimumCommitmentMonths != null && ad.minimumCommitmentMonths != null && c.minimumCommitmentMonths != ad.minimumCommitmentMonths) ||
+            (c.taxExcludedPercent != null && ad.taxExcludedPercent != null && c.taxExcludedPercent != ad.taxExcludedPercent) ||
+            (c.currency != null && ad.currency != null && c.currency != ad.currency)
+        if (contradictsAd) return null
+        val base = ad.takeIf { Finance.commitmentCost(it).total != null } ?: return null
+        return if (base.autoRenews == null && c.autoRenews == true) {
             base.copy(autoRenews = true)
         } else {
             base
@@ -848,7 +873,8 @@ class MeyaViewModel(
             startDateIso = startDate.toString(),
             remindersOn = canRemind,
             renewalNoticeDays = result.renewalNoticeDays,
-            contractFindings = persistedFindings
+            contractFindings = persistedFindings,
+            isPrivate = linked?.mode == ScanMode.PRIVATE
         )
         viewModelScope.launch {
             store.updateCommitments { listOf(commitment) + it }

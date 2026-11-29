@@ -245,4 +245,33 @@ class TermsSanitizerTest {
         )
         assertNull(TermsSanitizer.sanitize(waivedFee, waivedSource).cancellationFee)
     }
+
+    @Test
+    fun `rejects cancellation fee masquerading as advertised price and accepts mo yr abbreviations`() {
+        val feeSource = "Early cancellation fee ₹2,000 applies."
+        val wrongPrice = OfferTerms(
+            currency = Currency.INR,
+            advertisedPrice = 2000.0,
+            evidence = listOf(
+                TermEvidence("currency", "₹2,000"),
+                TermEvidence("advertised_price", "Early cancellation fee ₹2,000")
+            )
+        )
+        assertNull(TermsSanitizer.sanitize(wrongPrice, feeSource).advertisedPrice)
+
+        val abbrevSource = "Plan costs ₹999/mo with no lock-in."
+        val abbrevTerms = OfferTerms(
+            currency = Currency.INR,
+            advertisedPrice = 999.0,
+            billingPeriod = BillingPeriod.MONTHLY,
+            evidence = listOf(
+                TermEvidence("currency", "₹999/mo"),
+                TermEvidence("advertised_price", "₹999/mo"),
+                TermEvidence("billing_period", "/mo")
+            )
+        )
+        val cleanedAbbrev = TermsSanitizer.sanitize(abbrevTerms, abbrevSource)
+        assertEquals(999.0, cleanedAbbrev.advertisedPrice)
+        assertEquals(BillingPeriod.MONTHLY, cleanedAbbrev.billingPeriod)
+    }
 }

@@ -388,16 +388,22 @@ fun TrueCostScanScreen(
     onOpenAuditPdf: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var mode by remember(defaultMode) { mutableStateOf(defaultMode) }
-    var showPasteEditor by remember { mutableStateOf(false) }
-    var pastedText by remember { mutableStateOf(SampleData.FITZONE_OFFER_TEXT) }
+    var modeName by androidx.compose.runtime.saveable.rememberSaveable(defaultMode.name) { mutableStateOf(defaultMode.name) }
+    val mode = remember(modeName) { runCatching { ScanMode.valueOf(modeName) }.getOrDefault(defaultMode) }
+    var showPasteEditor by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var pastedText by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SampleData.FITZONE_OFFER_TEXT) }
     var pendingCameraUriStr by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCameraFilePath by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
         val capturedUri = pendingCameraUriStr?.let(android.net.Uri::parse)
+        val tempPath = pendingCameraFilePath
         pendingCameraUriStr = null
+        pendingCameraFilePath = null
         if (saved && capturedUri != null) {
             onImageSelected(capturedUri, mode)
+        } else if (tempPath != null) {
+            runCatching { java.io.File(tempPath).delete() }
         }
     }
     val photoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -431,18 +437,23 @@ fun TrueCostScanScreen(
             title = "Scan with camera",
             subtitle = "Full-resolution ML Kit OCR on your phone",
             onClick = {
+                var createdFile: java.io.File? = null
                 runCatching {
                     val dir = java.io.File(context.cacheDir, "camera_scans").apply { mkdirs() }
                     val photoFile = java.io.File(dir, "scan_${System.currentTimeMillis()}.jpg")
+                    createdFile = photoFile
                     val uri = androidx.core.content.FileProvider.getUriForFile(
                         context,
                         "${context.packageName}.fileprovider",
                         photoFile
                     )
                     pendingCameraUriStr = uri.toString()
+                    pendingCameraFilePath = photoFile.absolutePath
                     cameraLauncher.launch(uri)
                 }.onFailure {
                     pendingCameraUriStr = null
+                    pendingCameraFilePath = null
+                    createdFile?.let { f -> runCatching { f.delete() } }
                     onCameraError("No camera app available on this device. Try importing a photo or pasting text.")
                 }
             }
@@ -531,7 +542,7 @@ fun TrueCostScanScreen(
             SegmentedChoice(
                 options = ScanMode.entries.map { it.label },
                 selectedIndex = ScanMode.entries.indexOf(mode),
-                onSelect = { mode = ScanMode.entries[it] }
+                onSelect = { modeName = ScanMode.entries[it].name }
             )
             Spacer(Modifier.height(10.dp))
             Text(text = mode.description, color = MeyaColors.Grey, fontSize = 12.sp, lineHeight = 18.sp)

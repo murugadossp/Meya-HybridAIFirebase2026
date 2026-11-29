@@ -74,6 +74,7 @@ enum class LiveVoiceStatus {
 }
 
 data class PendingLiveOffer(
+    val id: String = java.util.UUID.randomUUID().toString(),
     val offerName: String,
     val rawText: String,
     val terms: OfferTerms,
@@ -84,6 +85,7 @@ data class PendingLiveOffer(
 )
 
 data class PendingLiveExpense(
+    val id: String = java.util.UUID.randomUUID().toString(),
     val amountPaise: Long,
     val category: ExpenseCategory,
     val note: String,
@@ -378,10 +380,11 @@ class MeyaLiveVoiceAgent(
         _state.update { it.copy(status = LiveVoiceStatus.IDLE, errorMessage = null) }
     }
 
-    fun claimPendingExpenseForSave(): PendingLiveExpense? {
+    fun claimPendingExpenseForSave(expectedId: String? = null): PendingLiveExpense? {
         while (true) {
             val current = _state.value
             val pending = current.pendingLiveExpense ?: return null
+            if (expectedId != null && pending.id != expectedId) return null
             if (pending.saved) return null
             val claimed = pending.copy(saved = true)
             if (_state.compareAndSet(current, current.copy(pendingLiveExpense = claimed))) {
@@ -391,6 +394,7 @@ class MeyaLiveVoiceAgent(
     }
 
     fun claimPendingOfferForSave(
+        expectedId: String? = null,
         nameOverride: String? = null,
         categoryOverride: String? = null,
         startDateOverride: String? = null
@@ -398,6 +402,7 @@ class MeyaLiveVoiceAgent(
         while (true) {
             val current = _state.value
             val pending = current.pendingLiveOffer ?: return null
+            if (expectedId != null && pending.id != expectedId) return null
             if (pending.saved) return null
             if (Finance.commitmentCost(pending.terms).total == null) return null
             val claimed = pending.copy(
@@ -477,7 +482,8 @@ class MeyaLiveVoiceAgent(
         token: Long,
         data: PersistedAppData
     ): FunctionResponsePart {
-        Log.i(TAG, "Executing Kotlin tool: ${call.name}(${call.args})")
+        // Log tool name only (never raw financial amounts, notes, or spoken offer text).
+        Log.i(TAG, "Executing Kotlin tool: ${call.name}")
         if (sessionToken.get() == token) {
             _state.update { it.copy(lastToolUsed = call.name) }
         }

@@ -86,8 +86,8 @@ object TermsSanitizer {
 
         out.billingPeriod?.let { period ->
             val wording = when (period) {
-                BillingPeriod.MONTHLY -> "month"
-                BillingPeriod.YEARLY -> "year|annual"
+                BillingPeriod.MONTHLY -> "month|/\\s*mo\\b|\\bper\\s+mo\\b"
+                BillingPeriod.YEARLY -> "year|annual|/\\s*yr\\b|\\bper\\s+yr\\b"
                 BillingPeriod.ONE_TIME -> "one[- ]?time|one[- ]off|single payment|lifetime"
             }
             if (!rxTest(wording, out.quoteFor(TermField.BILLING_PERIOD))) {
@@ -211,7 +211,20 @@ object TermsSanitizer {
 
         // Value-in-quote verification: parse complete numeric tokens so ₹1 never matches ₹1,500 and ₹999 matches ₹999.00.
         out.advertisedPrice?.let { v ->
-            if (!quoteContainsAmount(out.quoteFor(TermField.ADVERTISED_PRICE), v)) {
+            val priceQuote = out.quoteFor(TermField.ADVERTISED_PRICE)
+            val feeOnlyClausePattern = "(?:cancel(?:lation)?|termination|exit|penalty|joining|registration|maintenance|facility|deposit)\\s+(?:fee|charge|penalty|cost)"
+            val recurringPricePattern = "(?:/\\s*(?:month|mo|year|yr)|\\b(?:per|a)\\s+(?:month|mo|year|yr)|\\b(?:monthly|yearly|annually|one[- ]?time|plan|membership|subscription|dues)\\b)"
+            val enclosingPriceClause = if (hasSource && priceQuote.isNotBlank()) {
+                sourceText.split(Regex("[.\\n]+")).firstOrNull { clause ->
+                    Finance.normalise(clause).contains(Finance.normalise(priceQuote))
+                }
+            } else {
+                null
+            }
+            val looksLikeOtherFee = (rxTest(feeOnlyClausePattern, priceQuote) ||
+                (enclosingPriceClause != null && rxTest(feeOnlyClausePattern, enclosingPriceClause))) &&
+                !rxTest(recurringPricePattern, priceQuote)
+            if (!quoteContainsAmount(priceQuote, v) || looksLikeOtherFee) {
                 out = out.copy(advertisedPrice = null)
             }
         }

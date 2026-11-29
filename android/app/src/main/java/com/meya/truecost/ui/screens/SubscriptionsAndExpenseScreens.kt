@@ -349,10 +349,11 @@ fun SubscriptionDetailScreen(
         }
 
         // Renewal notice warning card (only when auto-renews is confirmed; never invent a 30-day notice)
-        val endDate = schedule?.endDate
-        if (commitment.terms.autoRenews == true && endDate != null) {
+        val renewalBoundary = schedule?.cancelBy
+        val cycleExpiry = schedule?.currentCycleExpiry ?: renewalBoundary?.minusDays(1)
+        val deadlineDate = commitment.effectiveCancelBy
+        if (commitment.terms.autoRenews == true && renewalBoundary != null && deadlineDate != null) {
             val noticeDays = commitment.renewalNoticeDays
-            val deadlineDate = if (noticeDays != null) endDate.minusDays(noticeDays.toLong()) else endDate
             WarningCard {
                 Text(
                     text = if (noticeDays != null) {
@@ -368,10 +369,10 @@ fun SubscriptionDetailScreen(
                 val feeClause = commitment.terms.cancellationFee?.takeIf { it > 0 }?.let {
                     " Stated early-cancellation fee ₹${Finance.plain(it)}. GST on the fee is not stated."
                 }.orEmpty()
-                val noticeLine = if (noticeDays != null) {
-                    "Notice $noticeDays days before expiry (${endDate.format(fullDateFmt)})."
+                val noticeLine = if (noticeDays != null && cycleExpiry != null) {
+                    "Notice $noticeDays days before expiry (${cycleExpiry.format(fullDateFmt)})."
                 } else {
-                    "Offer states automatic renewal on ${endDate.format(fullDateFmt)} (advance notice period not stated)."
+                    "Offer states automatic renewal on ${renewalBoundary.format(fullDateFmt)} (advance notice period not stated)."
                 }
                 Text(
                     text = "$noticeLine$feeClause",

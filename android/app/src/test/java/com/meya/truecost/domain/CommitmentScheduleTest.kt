@@ -74,5 +74,18 @@ class CommitmentScheduleTest {
         val cancelBy = pastSchedule.cancelBy
         assertNotNull(cancelBy)
         assertEquals(false, cancelBy!!.isBefore(LocalDate.now()))
+
+        // Start Nov 5, 2026 -> 12-month term expires Nov 4, 2027 -> 30-day notice due Oct 5, 2027.
+        val commitment = TrackedCommitment(
+            id = "sub-notice-test",
+            name = "FitZone",
+            category = "Fitness",
+            text = "₹999/month, 12 months, auto-renews",
+            terms = terms,
+            source = InferenceSourceKind.ON_DEVICE,
+            startDateIso = "2026-11-05",
+            renewalNoticeDays = 30
+        )
+        assertEquals(LocalDate.of(2027, 10, 5), commitment.effectiveCancelBy)
     }
 }
