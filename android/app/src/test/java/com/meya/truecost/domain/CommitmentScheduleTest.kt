@@ -69,11 +69,16 @@ class CommitmentScheduleTest {
         assertEquals(null, CommitmentSchedule.create(terms, LocalDate.of(9999, 1, 1)))
         assertEquals(null, CommitmentSchedule.create(terms, LocalDate.of(1900, 1, 1)))
 
+        // Multi-month lock-in does NOT guess cycle 2 renewal interval after initial term ends.
         val pastStart = LocalDate.now().minusMonths(18)
-        val pastSchedule = CommitmentSchedule.create(terms, pastStart)!!
-        val cancelBy = pastSchedule.cancelBy
-        assertNotNull(cancelBy)
-        assertEquals(false, cancelBy!!.isBefore(LocalDate.now()))
+        val pastLockIn = CommitmentSchedule.create(terms, pastStart)!!
+        assertEquals(null, pastLockIn.cancelBy)
+
+        // Yearly plan unambiguously renews yearly, so expired initial term rolls forward to next upcoming boundary.
+        val yearlyTerms = terms.copy(billingPeriod = BillingPeriod.YEARLY, minimumCommitmentMonths = 12)
+        val pastYearly = CommitmentSchedule.create(yearlyTerms, pastStart)!!
+        assertNotNull(pastYearly.cancelBy)
+        assertEquals(false, pastYearly.cancelBy!!.isBefore(LocalDate.now()))
 
         // Start Nov 5, 2026 -> 12-month term expires Nov 4, 2027 -> 30-day notice due Oct 5, 2027.
         val commitment = TrackedCommitment(

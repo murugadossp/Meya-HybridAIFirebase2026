@@ -394,7 +394,31 @@ fun AuditResultsScreen(
                     fontSize = 22.sp
                 )
             }
-            SourceBadge(result?.source?.let(BadgeKind::fromSource) ?: BadgeKind.CLOUD)
+            if (result != null) {
+                SourceBadge(BadgeKind.fromSource(result.source))
+            }
+        }
+
+        if (result == null) {
+            MeyaCard(radius = 22.dp, padding = 18.dp) {
+                Text(
+                    text = "Audit session expired",
+                    color = MeyaColors.White,
+                    fontFamily = SpaceGroteskFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Android cleared the previous audit results from memory. Go back and run the PDF audit again to inspect verified contract findings.",
+                    color = MeyaColors.Grey,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+                Spacer(Modifier.height(14.dp))
+                PrimaryLimeButton(text = "Restart PDF audit", onClick = onBack)
+            }
+            return
         }
 
         ListenPillButton(

@@ -331,15 +331,18 @@ fun SubscriptionDetailScreen(
         MeyaCard(radius = 26.dp, padding = 20.dp) {
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Next payment", color = MeyaColors.Grey, fontSize = 13.sp)
+                val isRenewingAfterTerm = next == null && commitment.terms.autoRenews == true
                 Text(
-                    text = next?.let { Finance.formatINR(it.paise) } ?: "Finished",
+                    text = next?.let { Finance.formatINR(it.paise) }
+                        ?: if (isRenewingAfterTerm) "Auto-renewing" else "Finished",
                     color = MeyaColors.White,
                     fontFamily = SpaceGroteskFamily,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 38.sp
+                    fontSize = if (isRenewingAfterTerm) 30.sp else 38.sp
                 )
                 val taxNote = commitment.terms.taxExcludedPercent?.takeIf { it > 0 }?.let { " + ${Finance.plain(it)}% GST" }.orEmpty()
-                val dateNote = next?.date?.format(fullDateFmt) ?: "All payments complete"
+                val dateNote = next?.date?.format(fullDateFmt)
+                    ?: if (isRenewingAfterTerm) "Initial term complete · ongoing renewal billing not confirmed" else "All payments complete"
                 Text(
                     text = "$dateNote · ₹${Finance.plain(commitment.terms.advertisedPrice ?: 0.0)}$taxNote",
                     color = MeyaColors.Grey,

@@ -588,6 +588,16 @@ class MeyaLiveVoiceAgent(
         }
     }
 
+    private fun formatCurrencyAmount(currency: Currency?, amount: Double): String? {
+        val prefix = when (currency) {
+            Currency.INR -> "₹"
+            Currency.USD -> "US$"
+            Currency.AUD -> "A$"
+            Currency.OTHER, null -> return null
+        }
+        return "$prefix${Finance.plain(amount)}"
+    }
+
     private fun buildScansJson(scans: List<ScanRecord>): JsonObject {
         // Strictly exclude ScanMode.PRIVATE scans so private offers never leave the phone.
         val shareable = scans.filter { it.mode != ScanMode.PRIVATE }
@@ -597,9 +607,12 @@ class MeyaLiveVoiceAgent(
                 add(
                     buildJsonObject {
                         put("name", s.name)
+                        s.terms.currency?.let { put("currency", it.wireName) }
                         put("real_cost_inr", cost.total?.let { Finance.formatINR(it) } ?: "Needs user input")
                         put("tax_unknown", cost.taxUnknown || s.terms.taxExcludedPercent == null)
-                        s.terms.cancellationFee?.let { put("cancellation_fee_inr", Finance.plain(it)) }
+                        s.terms.cancellationFee?.let { fee ->
+                            formatCurrencyAmount(s.terms.currency, fee)?.let { put("cancellation_fee", it) }
+                        }
                         put("auto_renews", s.terms.autoRenews?.toString() ?: "not stated")
                     }
                 )
@@ -690,9 +703,9 @@ class MeyaLiveVoiceAgent(
             put("breakdown", breakdown)
             put("tax_unknown", cost.taxUnknown || terms.taxExcludedPercent == null)
             put(
-                "cancellation_fee_inr",
+                "cancellation_fee",
                 cost.conditionalFee?.let { Finance.formatINR(it, alwaysShowPaise = false) }
-                    ?: terms.cancellationFee?.let { "₹${Finance.plain(it)}" }
+                    ?: terms.cancellationFee?.let { formatCurrencyAmount(terms.currency, it) }
                     ?: "not stated"
             )
             put("auto_renews", terms.autoRenews?.toString() ?: "not stated")

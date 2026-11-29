@@ -261,7 +261,9 @@ object TermsSanitizer {
                 feeQuote
             }
             val feeWaived = rxTest("\\b(?:waived|waiver|no\\s+(?:early\\s+)?(?:cancellation|termination|exit)\\s+fee|not\\s+charged|zero\\s+fee|exempt)\\b", feeEnclosing)
-            if (feeWaived || !quoteContainsAmount(feeQuote, v)) {
+            val mentionsExitFee = rxTest("\\b(?:cancel(?:lation)?|termination|exit|early[- ]?out|break|forfeit)\\b", feeEnclosing) &&
+                rxTest("\\b(?:fee|charge|penalty|cost|fine|amount)\\b", feeEnclosing)
+            if (feeWaived || !mentionsExitFee || !quoteContainsAmount(feeQuote, v)) {
                 out = out.copy(cancellationFee = null)
             }
         }

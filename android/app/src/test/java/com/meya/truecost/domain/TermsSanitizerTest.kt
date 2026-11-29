@@ -273,5 +273,13 @@ class TermsSanitizerTest {
         val cleanedAbbrev = TermsSanitizer.sanitize(abbrevTerms, abbrevSource)
         assertEquals(999.0, cleanedAbbrev.advertisedPrice)
         assertEquals(BillingPeriod.MONTHLY, cleanedAbbrev.billingPeriod)
+
+        // Regular membership price must never be accepted as a cancellation fee.
+        val regularPriceSource = "Membership costs ₹499 per month."
+        val bogusCancelFee = OfferTerms(
+            cancellationFee = 499.0,
+            evidence = listOf(TermEvidence("cancellation_fee", regularPriceSource))
+        )
+        assertNull(TermsSanitizer.sanitize(bogusCancelFee, regularPriceSource).cancellationFee)
     }
 }

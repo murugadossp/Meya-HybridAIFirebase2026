@@ -164,9 +164,6 @@ object ContractAuditor {
     }
 
     private fun sameField(field: TermField, a: OfferTerms, b: OfferTerms): Boolean {
-        if (field == TermField.INTRO_PRICE) {
-            return a.introPrice == b.introPrice && a.introMonths == b.introMonths
-        }
         return copyField(field, from = b, to = a) == a
     }
 

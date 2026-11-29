@@ -121,12 +121,18 @@ class CommitmentSchedule private constructor(
         return Payment(number = idx + 1, date = dateOf(idx), paise = amounts[idx])
     }
 
-    /** Computes renewal boundary for 1-based [cycle] anchored to [start] so shorter months (e.g. Feb 28) never drift billing day. */
+    /**
+     * Computes renewal boundary for 1-based [cycle] anchored to [start].
+     * Cycle 1 is always the end of the initial commitment. Subsequent cycles are only projected
+     * when the renewal interval is unambiguously identical to the billing cadence (YEARLY or 1-month MONTHLY),
+     * never guessing that a multi-month lock-in repeats the lock-in length.
+     */
     fun renewalBoundaryForCycle(cycle: Long): LocalDate? {
         if (cycle <= 0L) return null
+        if (cycle == 1L) return endDate
         return when (period) {
             BillingPeriod.YEARLY -> start.plusYears(cycle * paymentCount.toLong().coerceAtLeast(1L))
-            BillingPeriod.MONTHLY -> start.plusMonths(cycle * paymentCount.toLong().coerceAtLeast(1L))
+            BillingPeriod.MONTHLY -> if (paymentCount == 1) start.plusMonths(cycle) else null
             BillingPeriod.ONE_TIME -> null
         }
     }
@@ -134,7 +140,7 @@ class CommitmentSchedule private constructor(
     val cancelBy: LocalDate?
         get() = upcomingRenewalBoundaries(count = 1).firstOrNull()
 
-    /** Upcoming renewal boundaries (1-based cycles anchored to [start]) on or after [asOf]. */
+    /** Upcoming confirmed renewal boundaries (1-based cycles anchored to [start]) on or after [asOf]. */
     fun upcomingRenewalBoundaries(count: Int = 3, asOf: LocalDate = LocalDate.now()): List<LocalDate> {
         if (terms.autoRenews != true || period == BillingPeriod.ONE_TIME) return emptyList()
         val out = mutableListOf<LocalDate>()
