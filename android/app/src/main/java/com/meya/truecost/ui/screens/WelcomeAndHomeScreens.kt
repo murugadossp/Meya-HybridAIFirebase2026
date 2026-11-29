@@ -150,7 +150,7 @@ fun HomeScreen(
     speechSourceLabel: String?,
     liveVoiceState: LiveVoiceState,
     allowCloudAi: Boolean,
-    allowCloudVoice: Boolean,
+    allowLiveTalk: Boolean,
     onOpenTrueCost: () -> Unit,
     onOpenAddExpense: () -> Unit,
     onOpenSubscriptions: () -> Unit,
@@ -587,9 +587,9 @@ fun HomeScreen(
                     fontSize = 11.sp
                 )
 
-                if (liveVoiceState.status == LiveVoiceStatus.ERROR && (!allowCloudAi || !allowCloudVoice)) {
+                if (liveVoiceState.status == LiveVoiceStatus.ERROR && (!allowCloudAi || !allowLiveTalk)) {
                     PrimaryLimeButton(
-                        text = if (!allowCloudAi) "Enable Cloud AI & Cloud Voice" else "Enable Cloud Voice & Start",
+                        text = if (!allowCloudAi) "Enable Cloud AI & Live Talk" else "Allow Live Mic & Financial Tools",
                         onClick = onEnableCloudVoiceAndStartLive
                     )
                     GhostOutlineButton(

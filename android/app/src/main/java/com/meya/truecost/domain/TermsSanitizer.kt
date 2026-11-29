@@ -6,6 +6,17 @@ package com.meya.truecost.domain
  */
 object TermsSanitizer {
 
+    /** Splits clauses on sentence-ending periods (never inside decimal amounts like ₹2,000.50) or newlines. */
+    private val CLAUSE_SPLIT_REGEX = Regex("(?<!\\d)\\.(?!\\d)|\\n+")
+
+    private fun enclosingClause(sourceText: String, quote: String, hasSource: Boolean): String {
+        if (!hasSource || quote.isBlank()) return quote
+        val normQuote = Finance.normalise(quote)
+        return sourceText.split(CLAUSE_SPLIT_REGEX).firstOrNull { clause ->
+            Finance.normalise(clause).contains(normQuote)
+        } ?: quote
+    }
+
     fun sanitize(input: OfferTerms, sourceText: String = ""): OfferTerms {
         var out = input.copy(evidence = input.evidence.filter { it.field.isNotBlank() })
         val hasSource = sourceText.isNotBlank()
@@ -46,24 +57,23 @@ object TermsSanitizer {
 
         // Deterministic guards (require affirmative wording; reject pre-, post-term, and modal/optional auto-renew — check enclosing source clause too)
         val autoQuote = out.quoteFor(TermField.AUTO_RENEWS)
-        val autoEnclosing = if (hasSource && autoQuote.isNotBlank()) {
-            sourceText.split(Regex("[.\\n]+")).firstOrNull { clause ->
-                Finance.normalise(clause).contains(Finance.normalise(autoQuote))
-            } ?: autoQuote
-        } else {
-            autoQuote
-        }
+        val autoEnclosing = enclosingClause(sourceText, autoQuote, hasSource)
+        // Strip trailing conditional opt-out phrases ("unless turned off", "unless cancelled") so they are not misread as disabled state.
+        val autoForNegCheck = autoEnclosing.replace(
+            Regex("\\bunless\\s+(?:cancelled?|turned\\s+off|disabled|opted\\s+out|you\\s+(?:cancel|turn\\s+(?:it\\s+)?off|opt\\s+out|disable))\\b.*$", RegexOption.IGNORE_CASE),
+            ""
+        )
         val preNegatedRenew = rxTest(
             "\\b(?:does not|doesn't|do not|don't|will not|won't|never|no|not|non[- ]?|without|disable[ds]?|turn(?:ed)?\\s+off|opt(?:ed)?\\s+out\\s+of)\\s+(?:automatically\\s+|auto[- ]?)?renew(?:al|s|ing)?",
-            autoEnclosing
+            autoForNegCheck
         )
         val postNegatedRenew = rxTest(
             "(?:auto[- ]?renew(?:al|s|ing)?|automatic(?:ally)?\\s+renew(?:al|s|ing)?)\\b[^.\\n]{0,35}\\b(?:disabled|off|inactive|not\\s+enabled|not\\s+active|not\\s+applicable|unavailable|excluded|opt[- ]?in\\s+only|cannot|won't|will\\s+not)",
-            autoEnclosing
+            autoForNegCheck
         )
         val modalOrOptionalRenew = rxTest(
             "\\b(?:may|might|could|can|optional(?:ly)?|if\\s+you\\s+(?:choose|opt\\s+in|enable)|if\\s+enabled|upon\\s+request)\\b",
-            autoEnclosing
+            autoForNegCheck
         )
         val affirmativeRenew = rxTest(
             "(?:renews?\\s+automatically|automatically\\s+renews?|auto[- ]?renews?(?!\\s+(?:is\\s+)?(?:off|disabled))|auto[- ]?renewal\\s+(?:is\\s+)?(?:enabled|on|active|applies))",
@@ -91,13 +101,7 @@ object TermsSanitizer {
 
         out.taxExcludedPercent?.let { percent ->
             val quote = out.quoteFor(TermField.TAX_EXCLUDED_PERCENT)
-            val taxEnclosing = if (hasSource && quote.isNotBlank()) {
-                sourceText.split(Regex("[.\\n]+")).firstOrNull { clause ->
-                    Finance.normalise(clause).contains(Finance.normalise(quote))
-                } ?: quote
-            } else {
-                quote
-            }
+            val taxEnclosing = enclosingClause(sourceText, quote, hasSource)
             val stated = Regex("(?<![\\d.])(\\d+(?:\\.\\d+)?)\\s*(?:%|per ?cent)", RegexOption.IGNORE_CASE)
                 .findAll(quote)
                 .mapNotNull { it.groupValues[1].toDoubleOrNull() }
@@ -156,13 +160,7 @@ object TermsSanitizer {
 
         if (out.cancellationFee == 0.0) {
             val zeroFeeQuote = out.quoteFor(TermField.CANCELLATION_FEE)
-            val zeroFeeEnclosing = if (hasSource && zeroFeeQuote.isNotBlank()) {
-                sourceText.split(Regex("[.\\n]+")).firstOrNull { clause ->
-                    Finance.normalise(clause).contains(Finance.normalise(zeroFeeQuote))
-                } ?: zeroFeeQuote
-            } else {
-                zeroFeeQuote
-            }
+            val zeroFeeEnclosing = enclosingClause(sourceText, zeroFeeQuote, hasSource)
             val conditionalWaiver = rxTest(
                 "\\b(?:if\\s+cancelled?|within\\s+\\d+|during\\s+(?:the\\s+)?(?:\\d+[- ]?day|cooling[- ]?off|trial|intro)|cooling[- ]?off|after\\s+the\\s+(?:minimum|commitment|initial|first)|provided\\s+that|subject\\s+to|only\\s+if|unless)\\b",
                 zeroFeeEnclosing

@@ -197,7 +197,7 @@ class CommitmentSchedule private constructor(
         terms.autoRenews == true || (endDate != null && asOf.isBefore(endDate)) || !isFinished(asOf)
 
     fun monthlyPaise(asOf: LocalDate = LocalDate.now()): Long? {
-        if (!isActive(asOf)) return null
+        if (asOf.isBefore(start) || !isActive(asOf)) return null
         val upcoming = nextPayment(asOf)?.paise
         if (upcoming != null) {
             return when (period) {

@@ -22,6 +22,7 @@ data class PersistedAppData(
     val onboardingComplete: Boolean = false,
     val allowCloudAi: Boolean = true,
     val allowCloudVoice: Boolean = false,
+    val allowLiveTalk: Boolean = false,
     val defaultScanMode: ScanMode = ScanMode.PRIVATE,
     val remindersEnabled: Boolean = true,
     val selectedVoice: MeyaVoice = MeyaVoice.AOEDE,
@@ -42,6 +43,7 @@ class LocalStore(private val context: Context) {
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
         val ALLOW_CLOUD_AI = booleanPreferencesKey("allow_cloud_ai")
         val ALLOW_CLOUD_VOICE = booleanPreferencesKey("allow_cloud_voice")
+        val ALLOW_LIVE_TALK = booleanPreferencesKey("allow_live_talk")
         val DEFAULT_SCAN_MODE = stringPreferencesKey("default_scan_mode")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
         val SELECTED_VOICE = stringPreferencesKey("selected_voice")
@@ -80,6 +82,7 @@ class LocalStore(private val context: Context) {
             onboardingComplete = prefs[Keys.ONBOARDING_COMPLETE] ?: false,
             allowCloudAi = prefs[Keys.ALLOW_CLOUD_AI] ?: true,
             allowCloudVoice = prefs[Keys.ALLOW_CLOUD_VOICE] ?: false,
+            allowLiveTalk = prefs[Keys.ALLOW_LIVE_TALK] ?: false,
             defaultScanMode = scanMode,
             remindersEnabled = prefs[Keys.REMINDERS_ENABLED] ?: true,
             selectedVoice = voice,
@@ -100,6 +103,10 @@ class LocalStore(private val context: Context) {
 
     suspend fun setAllowCloudVoice(allowed: Boolean) {
         context.meyaDataStore.edit { it[Keys.ALLOW_CLOUD_VOICE] = allowed }
+    }
+
+    suspend fun setAllowLiveTalk(allowed: Boolean) {
+        context.meyaDataStore.edit { it[Keys.ALLOW_LIVE_TALK] = allowed }
     }
 
     suspend fun setDefaultScanMode(mode: ScanMode) {

@@ -105,9 +105,9 @@ data class MeyaUiState(
     val readingPreview: ActiveScanSession? = null,
     val hasRetryableFailedScan: Boolean = false,
     val pendingConsent: PendingCloudConsent? = null,
-    val selectedPdf: LoadedDocument? = SampleData.fitZoneSampleContract,
-    val selectedPdfOfferId: String? = "scan-fitzone",
-    val isSamplePdf: Boolean = true,
+    val selectedPdf: LoadedDocument? = null,
+    val selectedPdfOfferId: String? = null,
+    val isSamplePdf: Boolean = false,
     val isPdfLoading: Boolean = false,
     val linkedAuditOffer: ScanRecord? = SampleData.initialScans.first(),
     val auditResult: AuditResult? = null,
@@ -233,7 +233,7 @@ class MeyaViewModel(
             voice = currentData.selectedVoice,
             language = currentData.selectedLanguage,
             allowCloudAi = currentData.allowCloudAi,
-            allowCloudVoice = currentData.allowCloudVoice,
+            allowCloudVoice = currentData.allowLiveTalk,
             dataProvider = { currentData }
         )
     }
@@ -242,7 +242,7 @@ class MeyaViewModel(
         pendingLiveStartJob?.cancel()
         pendingLiveStartJob = viewModelScope.launch {
             if (!currentData.allowCloudAi) store.setAllowCloudAi(true)
-            store.setAllowCloudVoice(true)
+            store.setAllowLiveTalk(true)
             speechPlayer.stop()
             liveVoiceAgent.start(
                 voice = currentData.selectedVoice,
@@ -776,10 +776,15 @@ class MeyaViewModel(
         val scan = resolveSession(scanId)
         val canRemind = currentData.remindersEnabled && hasNotificationPermission()
         val matchingAudit = _ui.value.auditResult?.takeIf { it.auditedOfferId == scan.id }
-        val auditAutoRenewDisputed = matchingAudit?.conflicts?.contains(TermField.AUTO_RENEWS) == true
-        val mergedTerms = if (!auditAutoRenewDisputed && matchingAudit?.terms?.autoRenews != null) {
-            // Prefer verified, undisputed contract renewal status (true OR false) over ad text.
-            scan.terms.copy(autoRenews = matchingAudit.terms.autoRenews)
+        val mergedTerms = if (matchingAudit != null) {
+            val resolved = effectiveAuditTerms(matchingAudit)
+            if (resolved == null) {
+                _ui.update {
+                    it.copy(statusBanner = "Contract audit has unresolved pricing differences. Review Audit Results before saving.")
+                }
+                return
+            }
+            resolved
         } else {
             scan.terms
         }
@@ -1176,9 +1181,9 @@ class MeyaViewModel(
                 val linked = _ui.value.linkedAuditOffer
                 val findings = ContractAuditor.findings(merged, approvedDoc, linked?.terms).toMutableList()
 
-                // Extract mandatory renewal/cancellation notice days (require obligation wording; accept straight/curly possessives like "30 days' written notice").
+                // Extract mandatory renewal/cancellation notice days (require obligation wording; accept straight/curly possessives & "before the renewal date").
                 val noticeRegex = Regex(
-                    "[^.\\n]*(?:unless\\s+cancelled?\\s+(?:in\\s+writing\\s+)?(\\d+)\\s+days?['’]?\\s+before\\s+(?:expiry|renewal)|(?:must|shall|required|requires|needs?\\s+to|at\\s+least|minimum)\\b[^.\\n]{0,35}?(\\d+)\\s+days?['’]?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:to\\s+cancel|before\\s+(?:expiry|renewal)|of\\s+(?:cancellation|non[- ]?renewal))|(\\d+)\\s+days?['’]?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:to\\s+cancel|before\\s+(?:expiry|renewal)|of\\s+(?:cancellation|non[- ]?renewal))[^.\\n]{0,25}\\b(?:is\\s+required|must\\s+be\\s+given|required|mandatory))[^.\\n]*",
+                    "[^.\\n]*(?:unless\\s+cancelled?\\s+(?:in\\s+writing\\s+)?(\\d+)\\s+days?['’]?\\s+before\\s+(?:the\\s+)?(?:expiry|expiration|renewal)(?:\\s+date)?|(?:must|shall|required|requires|needs?\\s+to|at\\s+least|minimum)\\b[^.\\n]{0,35}?(\\d+)\\s+days?['’]?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:to\\s+cancel|before\\s+(?:the\\s+)?(?:expiry|expiration|renewal)(?:\\s+date)?|of\\s+(?:cancellation|non[- ]?renewal))|(\\d+)\\s+days?['’]?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:to\\s+cancel|before\\s+(?:the\\s+)?(?:expiry|expiration|renewal)(?:\\s+date)?|of\\s+(?:cancellation|non[- ]?renewal))[^.\\n]{0,25}\\b(?:is\\s+required|must\\s+be\\s+given|required|mandatory))[^.\\n]*",
                     RegexOption.IGNORE_CASE
                 )
                 val negatedNoticeRegex = Regex(
@@ -1195,8 +1200,8 @@ class MeyaViewModel(
                 val distinctNoticeDays = qualifyingNoticeMatches.map { it.first }.distinct()
                 val extractedNoticeDays = if (distinctNoticeDays.size == 1) distinctNoticeDays.first() else null
                 val noticeMeasuredFromRenewal = extractedNoticeDays != null &&
-                    Regex("\\bbefore\\s+renewal\\b", RegexOption.IGNORE_CASE).containsMatchIn(qualifyingNoticeMatches.first().second) &&
-                    !Regex("\\bbefore\\s+expiry\\b", RegexOption.IGNORE_CASE).containsMatchIn(qualifyingNoticeMatches.first().second)
+                    Regex("\\bbefore\\s+(?:the\\s+)?renewal(?:\\s+date)?\\b", RegexOption.IGNORE_CASE).containsMatchIn(qualifyingNoticeMatches.first().second) &&
+                    !Regex("\\bbefore\\s+(?:the\\s+)?(?:expiry|expiration)(?:\\s+date)?\\b", RegexOption.IGNORE_CASE).containsMatchIn(qualifyingNoticeMatches.first().second)
                 if (extractedNoticeDays != null) {
                     val quote = qualifyingNoticeMatches.first().second
                     findings.add(
@@ -1243,12 +1248,22 @@ class MeyaViewModel(
                         if (!seenExtraFees.add(dedupKey)) return@forEachIndexed
                         val quote = extraFeeMatch.value.trim()
                         val normalizedAmt = amt.replace(",", "")
+                        val feeTypeTokens = setOf("maintenance", "facility", "joining", "registration", "admin", "membership")
+                        val contractFeeTypes = feeLabel.split(Regex("\\s+")).filter { it in feeTypeTokens }.toSet()
                         val mentionedInAd = linked?.text?.let { adText ->
                             extraFeeRegex.findAll(adText).any { adMatch ->
+                                val adRawSym = adMatch.groupValues[2].trim()
+                                val adSym = if (adRawSym.startsWith("rs", ignoreCase = true)) "₹" else adRawSym.uppercase()
+                                val adFeeTypes = adMatch.groupValues[1].trim().lowercase().split(Regex("\\s+")).filter { it in feeTypeTokens }.toSet()
+                                val typeMatches = if (contractFeeTypes.isNotEmpty() && adFeeTypes.isNotEmpty()) {
+                                    contractFeeTypes.any { it in adFeeTypes }
+                                } else {
+                                    adMatch.groupValues[1].trim().equals(feeLabel, ignoreCase = true)
+                                }
                                 !waivedFeeRegex.containsMatchIn(adMatch.value) &&
+                                    adSym == sym &&
                                     adMatch.groupValues[3].replace(",", "") == normalizedAmt &&
-                                    adMatch.groupValues[1].trim().lowercase().split(Regex("\\s+"))
-                                        .any { tok -> tok.length > 3 && feeLabel.contains(tok) }
+                                    typeMatches
                             }
                         } == true
                         findings.add(

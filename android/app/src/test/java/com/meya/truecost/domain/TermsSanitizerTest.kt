@@ -329,5 +329,21 @@ class TermsSanitizerTest {
             evidence = listOf(TermEvidence("auto_renews", "Membership does not renew automatically."))
         )
         assertEquals(false, TermsSanitizer.sanitize(explicitFalse, nonRenewSource).autoRenews)
+
+        // Decimal fee amount must not split the clause and leak fee-only GST into subscription tax.
+        val decFeeGstSource = "₹500/month. Cancellation fee: ₹2,000.50 plus 18% GST."
+        val decFeeGstTerms = OfferTerms(
+            taxExcludedPercent = 18.0,
+            evidence = listOf(TermEvidence("tax_excluded_percent", "plus 18% GST"))
+        )
+        assertNull(TermsSanitizer.sanitize(decFeeGstTerms, decFeeGstSource).taxExcludedPercent)
+
+        // Conditional opt-out ("unless turned off") must preserve autoRenews = true.
+        val condOptOutSource = "₹999/month. Membership auto-renews unless turned off."
+        val condOptOutTerms = OfferTerms(
+            autoRenews = true,
+            evidence = listOf(TermEvidence("auto_renews", "Membership auto-renews unless turned off."))
+        )
+        assertEquals(true, TermsSanitizer.sanitize(condOptOutTerms, condOptOutSource).autoRenews)
     }
 }

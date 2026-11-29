@@ -172,8 +172,13 @@ fun SubscriptionsScreen(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 38.sp
             )
+            val anyTaxUnknown = activeCommitments.any { it.terms.taxExcludedPercent == null }
             Text(
-                text = "${activeCommitments.size} active · incl. GST · yearly plans shown per month",
+                text = if (anyTaxUnknown) {
+                    "${activeCommitments.size} active · excludes unstated GST · yearly shown per month"
+                } else {
+                    "${activeCommitments.size} active · incl. GST · yearly plans shown per month"
+                },
                 color = MeyaColors.Grey,
                 fontSize = 12.sp
             )

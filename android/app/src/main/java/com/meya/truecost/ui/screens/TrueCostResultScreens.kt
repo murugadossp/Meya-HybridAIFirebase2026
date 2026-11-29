@@ -759,9 +759,17 @@ fun TrueCostEvidenceScreen(
                 )
             },
             terms.minimumCommitmentMonths?.let { m ->
+                val detailText = when (terms.billingPeriod) {
+                    BillingPeriod.YEARLY -> {
+                        val y = kotlin.math.max(1, kotlin.math.ceil(m / 12.0).toInt())
+                        "$m-month minimum term ($y annual payment${if (y == 1) "" else "s"})."
+                    }
+                    BillingPeriod.MONTHLY -> "You're committing to $m monthly payments."
+                    else -> "$m-month minimum commitment."
+                }
                 Triple(
                     "$m-month lock-in",
-                    "You're committing to $m payments.",
+                    detailText,
                     matched.any { it.evidence.field == TermField.MINIMUM_COMMITMENT_MONTHS.rawValue && it.matched }
                 )
             }

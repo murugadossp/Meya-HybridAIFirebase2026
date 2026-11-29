@@ -16,6 +16,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.meya.truecost.R
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
@@ -26,6 +27,17 @@ class ReminderWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        val commitmentId = inputData.getString(KEY_COMMITMENT_ID)
+        // Re-verify persisted global and per-subscription reminder toggles before notifying or re-enqueuing.
+        val persisted = runCatching { LocalStore(applicationContext).data.first() }.getOrNull()
+        if (persisted != null) {
+            if (!persisted.remindersEnabled) return Result.success()
+            if (!commitmentId.isNullOrBlank()) {
+                val sub = persisted.commitments.firstOrNull { it.id == commitmentId }
+                if (sub == null || !sub.remindersOn) return Result.success()
+            }
+        }
+
         val title = inputData.getString(KEY_TITLE) ?: "Meya reminder"
         val body = inputData.getString(KEY_BODY) ?: "You have an upcoming subscription date."
         val notificationId = inputData.getInt(KEY_ID, 1001)
@@ -51,7 +63,6 @@ class ReminderWorker(
         }
 
         // Self-replenish confirmed recurring renewal reminders while reminders remain enabled for this commitment.
-        val commitmentId = inputData.getString(KEY_COMMITMENT_ID)
         val intervalMonths = inputData.getInt(KEY_RENEWAL_INTERVAL_MONTHS, 0)
         val startIso = inputData.getString(KEY_START_DATE_ISO)
         val initialTermMonths = inputData.getLong(KEY_INITIAL_TERM_MONTHS, 0L)
@@ -165,6 +176,7 @@ object ReminderScheduler {
                         .putString(ReminderWorker.KEY_TITLE, title)
                         .putString(ReminderWorker.KEY_BODY, body)
                         .putInt(ReminderWorker.KEY_ID, (commitmentId.hashCode() * 31) + idx)
+                        .putString(ReminderWorker.KEY_COMMITMENT_ID, commitmentId)
                         .build()
                 )
                 .build()

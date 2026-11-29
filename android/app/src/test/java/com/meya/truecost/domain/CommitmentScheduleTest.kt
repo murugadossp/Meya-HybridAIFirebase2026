@@ -111,5 +111,9 @@ class CommitmentScheduleTest {
         val fiberSchedule = CommitmentSchedule.create(sixMonth, LocalDate.of(2026, 1, 15), renewalIntervalMonths = 6)!!
         assertEquals(LocalDate.of(2026, 7, 15), fiberSchedule.renewalBoundaryForCycle(1))
         assertEquals(LocalDate.of(2027, 1, 15), fiberSchedule.renewalBoundaryForCycle(2))
+
+        // Future-start commitments are excluded from current monthlyPaise.
+        assertEquals(null, fiberSchedule.monthlyPaise(LocalDate.of(2026, 1, 1)))
+        assertNotNull(fiberSchedule.monthlyPaise(LocalDate.of(2026, 1, 15)))
     }
 }
