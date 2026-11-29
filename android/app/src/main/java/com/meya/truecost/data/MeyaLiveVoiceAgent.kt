@@ -913,26 +913,27 @@ class MeyaLiveVoiceAgent(
             evidence.add(TermEvidence("advertised_price", priceMatch.value))
         }
 
-        val periodSource = priceMatch?.value ?: cleanText
-        val billingPeriod = when {
-            Regex("/\\s*(?:month|mo)|per month|a month|monthly", RegexOption.IGNORE_CASE).containsMatchIn(periodSource) -> BillingPeriod.MONTHLY
-            Regex("/\\s*(?:year|yr)|per year|a year|yearly|annually", RegexOption.IGNORE_CASE).containsMatchIn(periodSource) -> BillingPeriod.YEARLY
-            Regex("one[- ]time|single payment", RegexOption.IGNORE_CASE).containsMatchIn(periodSource) -> BillingPeriod.ONE_TIME
-            Regex("/\\s*(?:month|mo)|per month|a month|monthly", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> BillingPeriod.MONTHLY
-            Regex("/\\s*(?:year|yr)|per year|a year|yearly|annually", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> BillingPeriod.YEARLY
-            Regex("one[- ]time|single payment", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> BillingPeriod.ONE_TIME
-            else -> null
+        val periodSource = priceMatch?.value ?: ""
+        val hasUnsupportedPeriod = Regex("/\\s*(?:week|wk|day)|per (?:week|day)|a (?:week|day)|weekly|daily", RegexOption.IGNORE_CASE)
+            .containsMatchIn(periodSource)
+        val billingPeriod = if (hasUnsupportedPeriod) {
+            null
+        } else {
+            when {
+                Regex("/\\s*(?:month|mo)|per month|a month|monthly", RegexOption.IGNORE_CASE).containsMatchIn(periodSource) -> BillingPeriod.MONTHLY
+                Regex("/\\s*(?:year|yr)|per year|a year|yearly|annually", RegexOption.IGNORE_CASE).containsMatchIn(periodSource) -> BillingPeriod.YEARLY
+                Regex("one[- ]time|single payment", RegexOption.IGNORE_CASE).containsMatchIn(periodSource) -> BillingPeriod.ONE_TIME
+                else -> null
+            }
         }
         if (billingPeriod != null) {
             val periodEvidence = Regex("/\\s*(?:month|mo|year|yr)|per (?:month|year)|a (?:month|year)|monthly|yearly|annually|one[- ]time", RegexOption.IGNORE_CASE)
                 .find(periodSource)?.value
-                ?: Regex("/\\s*(?:month|mo|year|yr)|per (?:month|year)|a (?:month|year)|monthly|yearly|annually|one[- ]time", RegexOption.IGNORE_CASE)
-                    .find(cleanText)?.value
             periodEvidence?.let { evidence.add(TermEvidence("billing_period", it)) }
         }
 
         val commitClauseRegex = Regex(
-            "[^.\\n]*(?:(?:minimum\\s+commitment\\s+of\\s+|minimum\\s+term\\s+of\\s+|lock[- ]?in\\s+of\\s+)(\\d+)\\s+months?|(\\d+)[- ]months?\\s+(?:minimum|commitment|contract|term|lock[- ]?in))[^.\\n]*",
+            "[^.\\n]*?(?:(?:minimum\\s+commitment\\s+of\\s+|minimum\\s+term\\s+of\\s+|lock[- ]?in\\s+of\\s+)(?<!\\d)(\\d+)\\s+months?|(?<!\\d)(\\d+)[- ]months?\\s+(?:minimum|commitment|contract|term|lock[- ]?in))[^.\\n]*",
             RegexOption.IGNORE_CASE
         )
         val negatedCommitRegex = Regex("\\b(?:no|not|without|zero|none|waived|free\\s+of)\\b", RegexOption.IGNORE_CASE)
@@ -942,13 +943,17 @@ class MeyaLiveVoiceAgent(
             evidence.add(TermEvidence("minimum_commitment_months", commitMatch.value.trim()))
         }
 
-        val taxMatch = Regex(
-            "(?:exclusive of|excluding|plus|\\+|excl\\.)\\s*(\\d+(?:\\.\\d+)?)\\s*(?:%|per ?cent)\\s*(?:GST|taxes?|vat)",
+        val feeTaxClauseRegex = Regex(
+            "\\b(?:cancel(?:lation)?|termination|exit|penalty|joining|registration|maintenance|facility|deposit)\\s+(?:fee|charge|penalty|cost)\\b",
             RegexOption.IGNORE_CASE
-        ).find(cleanText)
+        )
+        val taxMatch = Regex(
+            "[^.\\n]*(?:exclusive of|excluding|plus|\\+|excl\\.)\\s*(\\d+(?:\\.\\d+)?)\\s*(?:%|per ?cent)\\s*(?:GST|taxes?|vat)[^.\\n]*",
+            RegexOption.IGNORE_CASE
+        ).findAll(cleanText).firstOrNull { !feeTaxClauseRegex.containsMatchIn(it.value) }
         val tax = taxMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-        if (tax != null) {
-            evidence.add(TermEvidence("tax_excluded_percent", taxMatch.value))
+        if (tax != null && taxMatch != null) {
+            evidence.add(TermEvidence("tax_excluded_percent", taxMatch.value.trim()))
         }
 
         val feeMatch = Regex(

@@ -131,7 +131,7 @@ class CommitmentSchedule private constructor(
         if (cycle <= 0L) return null
         if (cycle == 1L) return endDate
         return when (period) {
-            BillingPeriod.YEARLY -> start.plusYears(cycle * paymentCount.toLong().coerceAtLeast(1L))
+            BillingPeriod.YEARLY -> if (paymentCount == 1) start.plusYears(cycle) else null
             BillingPeriod.MONTHLY -> if (paymentCount == 1) start.plusMonths(cycle) else null
             BillingPeriod.ONE_TIME -> null
         }

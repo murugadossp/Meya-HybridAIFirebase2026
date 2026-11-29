@@ -61,6 +61,13 @@ object TermsSanitizer {
 
         out.taxExcludedPercent?.let { percent ->
             val quote = out.quoteFor(TermField.TAX_EXCLUDED_PERCENT)
+            val taxEnclosing = if (hasSource && quote.isNotBlank()) {
+                sourceText.split(Regex("[.\\n]+")).firstOrNull { clause ->
+                    Finance.normalise(clause).contains(Finance.normalise(quote))
+                } ?: quote
+            } else {
+                quote
+            }
             val stated = Regex("(?<![\\d.])(\\d+(?:\\.\\d+)?)\\s*(?:%|per ?cent)", RegexOption.IGNORE_CASE)
                 .findAll(quote)
                 .mapNotNull { it.groupValues[1].toDoubleOrNull() }
@@ -68,7 +75,11 @@ object TermsSanitizer {
             val taxWord = rxTest("\\b(gst|tax|taxes|vat|cgst|sgst|igst)\\b", quote)
             val included = rxTest("includ|inclusive", quote)
             val excluded = rxTest("plus|\\+|exclusive|excluding|excl\\.|extra|additional|not included|on top", quote)
-            val valid = if (percent == 0.0) (taxWord && included && !excluded) else (stated && taxWord && excluded)
+            val feeTaxOnly = rxTest(
+                "\\b(?:cancel(?:lation)?|termination|exit|penalty|joining|registration|maintenance|facility|deposit)\\s+(?:fee|charge|penalty|cost)\\b",
+                taxEnclosing
+            ) && !rxTest("\\b(?:prices?|plans?|memberships?|subscriptions?|dues|tariffs?|monthly|yearly|all\\s+charges)\\b", taxEnclosing)
+            val valid = !feeTaxOnly && if (percent == 0.0) (taxWord && included && !excluded) else (stated && taxWord && excluded)
             if (!valid) out = out.copy(taxExcludedPercent = null)
         }
 
@@ -110,10 +121,22 @@ object TermsSanitizer {
             }
         }
 
-        if (out.cancellationFee == 0.0 &&
-            !rxTest("no (early )?(cancellation|termination|exit) fee|no fee", out.quoteFor(TermField.CANCELLATION_FEE))
-        ) {
-            out = out.copy(cancellationFee = null)
+        if (out.cancellationFee == 0.0) {
+            val zeroFeeQuote = out.quoteFor(TermField.CANCELLATION_FEE)
+            val zeroFeeEnclosing = if (hasSource && zeroFeeQuote.isNotBlank()) {
+                sourceText.split(Regex("[.\\n]+")).firstOrNull { clause ->
+                    Finance.normalise(clause).contains(Finance.normalise(zeroFeeQuote))
+                } ?: zeroFeeQuote
+            } else {
+                zeroFeeQuote
+            }
+            val conditionalWaiver = rxTest(
+                "\\b(?:if\\s+cancelled?|within\\s+\\d+|during\\s+(?:the\\s+)?(?:\\d+[- ]?day|cooling[- ]?off|trial|intro)|cooling[- ]?off|after\\s+the\\s+(?:minimum|commitment|initial|first)|provided\\s+that|subject\\s+to|only\\s+if|unless)\\b",
+                zeroFeeEnclosing
+            )
+            if (!rxTest("no (early )?(cancellation|termination|exit) fee|no fee", zeroFeeQuote) || conditionalWaiver) {
+                out = out.copy(cancellationFee = null)
+            }
         }
 
         if (hasSource) {

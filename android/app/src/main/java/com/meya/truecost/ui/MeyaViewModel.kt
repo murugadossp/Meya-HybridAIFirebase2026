@@ -776,7 +776,7 @@ class MeyaViewModel(
             scan.terms
         }
         val persistedFindings = matchingAudit?.findings
-            ?.filter { it.id == "extra-maintenance" || it.field == TermField.CANCELLATION_FEE }
+            ?.filter { it.id.startsWith("extra-maintenance") || it.field == TermField.CANCELLATION_FEE }
             ?.map { f ->
                 com.meya.truecost.domain.ContractExtraFinding(
                     title = f.title,
@@ -820,9 +820,22 @@ class MeyaViewModel(
             TermField.TAX_EXCLUDED_PERCENT
         )
         if (result.conflicts.any { it in blockingConflictFields }) return null
+        fun stripDisputedNonScheduleFields(t: OfferTerms): OfferTerms {
+            var cleaned = t
+            val disputedFields = mutableSetOf<String>()
+            if (TermField.CANCELLATION_FEE in result.conflicts) {
+                cleaned = cleaned.copy(cancellationFee = null)
+                disputedFields.add(TermField.CANCELLATION_FEE.rawValue)
+            }
+            if (TermField.AUTO_RENEWS in result.conflicts) {
+                cleaned = cleaned.copy(autoRenews = null)
+                disputedFields.add(TermField.AUTO_RENEWS.rawValue)
+            }
+            return if (disputedFields.isEmpty()) cleaned else cleaned.copy(evidence = cleaned.evidence.filterNot { it.field in disputedFields })
+        }
         // Prefer verified contract terms when complete over ad terms so contract overrides conflicting ads.
         if (Finance.commitmentCost(result.terms).total != null) {
-            return result.terms
+            return stripDisputedNonScheduleFields(result.terms)
         }
         val linked = _ui.value.linkedAuditOffer?.takeIf { it.id == result.auditedOfferId } ?: return null
         // Never fall back to the linked ad if the contract verified a contradicting core pricing/schedule term.
@@ -851,7 +864,7 @@ class MeyaViewModel(
             autoRenews = c.autoRenews ?: ad.autoRenews,
             evidence = mergedEvidence
         )
-        return filled.takeIf { Finance.commitmentCost(it).total != null }
+        return stripDisputedNonScheduleFields(filled).takeIf { Finance.commitmentCost(it).total != null }
     }
 
     fun defaultAuditSaveName(result: AuditResult?): String {
@@ -867,7 +880,7 @@ class MeyaViewModel(
         val canRemind = currentData.remindersEnabled && hasNotificationPermission()
         val linked = _ui.value.linkedAuditOffer?.takeIf { it.id == result.auditedOfferId }
         val persistedFindings = result.findings
-            .filter { it.id == "extra-maintenance" || it.field == TermField.CANCELLATION_FEE }
+            .filter { it.id.startsWith("extra-maintenance") || it.field == TermField.CANCELLATION_FEE }
             .map { f ->
                 com.meya.truecost.domain.ContractExtraFinding(
                     title = f.title,
@@ -1197,35 +1210,41 @@ class MeyaViewModel(
                     )
                 }
 
-                // Extract affirmative extra fees (maintenance / facility / joining / annual fee) preserving their currency symbol.
+                // Extract all distinct affirmative extra fees (maintenance / facility / joining / registration / annual fee) preserving currency symbol.
                 val extraFeeRegex = Regex(
-                    "[^.\\n]*(?:annual|yearly|facility|maintenance|joining|registration)\\s+(?:facility\\s+)?(?:maintenance\\s+)?fee\\s+(?:of\\s+)?(₹|rs\\.?\\s?|us\\$|a\\$)\\s*([\\d,]+(?:\\.\\d+)?)[^.\\n]*",
+                    "[^.\\n]*((?:annual|yearly|facility|maintenance|joining|registration)\\s+(?:facility\\s+)?(?:maintenance\\s+)?fee)\\s+(?:of\\s+)?(₹|rs\\.?\\s?|us\\$|a\\$)\\s*([\\d,]+(?:\\.\\d+)?)[^.\\n]*",
                     RegexOption.IGNORE_CASE
                 )
                 val waivedFeeRegex = Regex("\\b(?:no|waived|free|₹\\s*0|zero)\\b", RegexOption.IGNORE_CASE)
-                val extraFeeMatch = extraFeeRegex.findAll(approvedText).firstOrNull { !waivedFeeRegex.containsMatchIn(it.value) }
-                if (extraFeeMatch != null && findings.none { it.title.contains("maintenance", ignoreCase = true) }) {
-                    val rawSym = extraFeeMatch.groupValues[1].trim()
-                    val sym = if (rawSym.startsWith("rs", ignoreCase = true)) "₹" else rawSym.uppercase()
-                    val amt = extraFeeMatch.groupValues[2]
-                    val quote = extraFeeMatch.value.trim()
-                    val mentionedInAd = linked?.text?.contains(amt) == true && linked.text.contains("maintenance", ignoreCase = true)
-                    findings.add(
-                        AuditFinding(
-                            id = "extra-maintenance",
-                            field = null,
-                            title = "$sym$amt extra contract fee",
-                            detail = if (mentionedInAd) "Also mentioned in the ad." else "Not mentioned in the advertised offer.",
-                            quote = quote,
-                            page = ContractAuditor.pageOf(quote, approvedDoc),
-                            comparison = when {
-                                linked == null -> AdComparison.NoAd
-                                mentionedInAd -> AdComparison.MatchesAd
-                                else -> AdComparison.NotInAd
-                            }
+                val seenExtraFees = mutableSetOf<String>()
+                extraFeeRegex.findAll(approvedText)
+                    .filter { !waivedFeeRegex.containsMatchIn(it.value) }
+                    .forEachIndexed { idx, extraFeeMatch ->
+                        val feeLabel = extraFeeMatch.groupValues[1].trim().lowercase()
+                        val rawSym = extraFeeMatch.groupValues[2].trim()
+                        val sym = if (rawSym.startsWith("rs", ignoreCase = true)) "₹" else rawSym.uppercase()
+                        val amt = extraFeeMatch.groupValues[3]
+                        val dedupKey = "$feeLabel|$sym|${amt.replace(",", "")}"
+                        if (!seenExtraFees.add(dedupKey)) return@forEachIndexed
+                        val quote = extraFeeMatch.value.trim()
+                        val mentionedInAd = linked?.text?.contains(amt) == true &&
+                            feeLabel.split(Regex("\\s+")).any { token -> token.length > 3 && linked.text.contains(token, ignoreCase = true) }
+                        findings.add(
+                            AuditFinding(
+                                id = if (idx == 0) "extra-maintenance" else "extra-maintenance-$idx",
+                                field = null,
+                                title = "$sym$amt extra contract fee",
+                                detail = if (mentionedInAd) "Also mentioned in the ad." else "Not mentioned in the advertised offer.",
+                                quote = quote,
+                                page = ContractAuditor.pageOf(quote, approvedDoc),
+                                comparison = when {
+                                    linked == null -> AdComparison.NoAd
+                                    mentionedInAd -> AdComparison.MatchesAd
+                                    else -> AdComparison.NotInAd
+                                }
+                            )
                         )
-                    )
-                }
+                    }
 
                 val result = AuditResult(
                     fileName = doc.fileName,

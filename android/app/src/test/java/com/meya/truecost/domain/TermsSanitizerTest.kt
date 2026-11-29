@@ -281,5 +281,21 @@ class TermsSanitizerTest {
             evidence = listOf(TermEvidence("cancellation_fee", regularPriceSource))
         )
         assertNull(TermsSanitizer.sanitize(bogusCancelFee, regularPriceSource).cancellationFee)
+
+        // GST on a cancellation fee must not be applied to the subscription total.
+        val feeGstSource = "₹500/month. Cancellation fee of ₹2,000 plus 18% GST."
+        val feeGstTerms = OfferTerms(
+            taxExcludedPercent = 18.0,
+            evidence = listOf(TermEvidence("tax_excluded_percent", "plus 18% GST"))
+        )
+        assertNull(TermsSanitizer.sanitize(feeGstTerms, feeGstSource).taxExcludedPercent)
+
+        // Conditional cooling-off waiver must not be accepted as a blanket ₹0 exit fee.
+        val conditionalZeroSource = "No early cancellation fee is charged if cancelled during the 7-day cooling-off window."
+        val conditionalZeroTerms = OfferTerms(
+            cancellationFee = 0.0,
+            evidence = listOf(TermEvidence("cancellation_fee", conditionalZeroSource))
+        )
+        assertNull(TermsSanitizer.sanitize(conditionalZeroTerms, conditionalZeroSource).cancellationFee)
     }
 }
