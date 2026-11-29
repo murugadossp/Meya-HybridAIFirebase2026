@@ -39,15 +39,17 @@ data class TrackedCommitment(
 
     /** Notice-adjusted cancellation deadline used consistently across Home bell, Subscriptions list, and Detail. */
     val effectiveCancelBy: LocalDate?
-        get() {
-            if (hasRenewalNoticeConflict) return null
-            val sched = schedule ?: return null
-            val renewalBoundary = sched.cancelBy ?: return null
-            val notice = renewalNoticeDays ?: return renewalBoundary
-            // Notice periods are relative to expiry (last day of the term = day before next renewal boundary).
-            val expiry = sched.currentCycleExpiry ?: renewalBoundary.minusDays(1)
-            return expiry.minusDays(notice.toLong())
-        }
+        get() = effectiveCancelBy(LocalDate.now())
+
+    fun effectiveCancelBy(asOf: LocalDate): LocalDate? {
+        if (hasRenewalNoticeConflict) return null
+        val sched = schedule ?: return null
+        val renewalBoundary = sched.cancelBy(asOf) ?: return null
+        val notice = renewalNoticeDays ?: return renewalBoundary
+        // Notice periods are relative to expiry (last day of the term = day before next renewal boundary).
+        val expiry = renewalBoundary.minusDays(1)
+        return expiry.minusDays(notice.toLong())
+    }
 }
 
 /**
@@ -74,8 +76,16 @@ class CommitmentSchedule private constructor(
         BillingPeriod.MONTHLY -> start.plusMonths(index.toLong())
     }
 
+    /** Contractual initial term length in months (distinct from rounded installment count for e.g. 18-month annual plans). */
+    val initialTermMonths: Long
+        get() = terms.minimumCommitmentMonths?.takeIf { it > 0 }?.toLong() ?: when (period) {
+            BillingPeriod.YEARLY -> paymentCount.toLong() * 12L
+            BillingPeriod.MONTHLY -> paymentCount.toLong()
+            BillingPeriod.ONE_TIME -> 0L
+        }
+
     val endDate: LocalDate?
-        get() = if (period == BillingPeriod.ONE_TIME) null else dateOf(paymentCount)
+        get() = if (period == BillingPeriod.ONE_TIME || initialTermMonths <= 0L) null else start.plusMonths(initialTermMonths)
 
     private fun roundHalfUp(x: Double): Double =
         if (x >= 0.0) kotlin.math.floor(x + 0.5) else kotlin.math.ceil(x - 0.5)
@@ -132,24 +142,23 @@ class CommitmentSchedule private constructor(
     fun renewalBoundaryForCycle(cycle: Long): LocalDate? {
         if (cycle <= 0L) return null
         if (cycle == 1L) return endDate
-        val initialMonths = when (period) {
-            BillingPeriod.YEARLY -> paymentCount.toLong() * 12L
-            BillingPeriod.MONTHLY -> paymentCount.toLong()
-            BillingPeriod.ONE_TIME -> return null
-        }
+        if (period == BillingPeriod.ONE_TIME || initialTermMonths <= 0L) return null
         val explicitInterval = renewalIntervalMonths?.takeIf { it in 1..60 }?.toLong()
         if (explicitInterval != null) {
-            return start.plusMonths(initialMonths + (cycle - 1L) * explicitInterval)
+            return start.plusMonths(initialTermMonths + (cycle - 1L) * explicitInterval)
         }
         return when (period) {
-            BillingPeriod.YEARLY -> if (paymentCount == 1) start.plusYears(cycle) else null
-            BillingPeriod.MONTHLY -> if (paymentCount == 1) start.plusMonths(cycle) else null
+            BillingPeriod.YEARLY -> if (initialTermMonths == 12L) start.plusMonths(initialTermMonths + (cycle - 1L) * 12L) else null
+            BillingPeriod.MONTHLY -> if (initialTermMonths == 1L) start.plusMonths(cycle) else null
             BillingPeriod.ONE_TIME -> null
         }
     }
 
     val cancelBy: LocalDate?
-        get() = upcomingRenewalBoundaries(count = 1).firstOrNull()
+        get() = cancelBy(LocalDate.now())
+
+    fun cancelBy(asOf: LocalDate): LocalDate? =
+        upcomingRenewalBoundaries(count = 1, asOf = asOf).firstOrNull()
 
     /** Upcoming confirmed renewal boundaries (1-based cycles anchored to [start]) on or after [asOf]. */
     fun upcomingRenewalBoundaries(count: Int = 3, asOf: LocalDate = LocalDate.now()): List<LocalDate> {

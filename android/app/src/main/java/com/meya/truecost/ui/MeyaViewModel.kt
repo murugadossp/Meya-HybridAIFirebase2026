@@ -1331,15 +1331,38 @@ class MeyaViewModel(
         val today = LocalDate.now()
         val items = mutableListOf<Pair<LocalDate, String>>()
 
-        // 1. Renewal / cancel-by deadline reminders (schedule current + next 2 auto-renewal cycles; suppress if notice conflict)
+        // 1. Renewal / cancel-by deadline reminders (suppress if notice conflict; self-replenishing when interval is confirmed)
+        var recurringIntervalMonths: Int? = null
+        var firstRecurringCycle: Pair<Long, Pair<LocalDate, LocalDate>>? = null
         if (!target.hasRenewalNoticeConflict && target.terms.autoRenews == true) {
-            val boundaries = schedule.upcomingRenewalBoundaries(count = 3, asOf = today)
+            val confirmedInterval = target.renewalIntervalMonths?.takeIf { it in 1..60 }
+                ?: when (schedule.period) {
+                    com.meya.truecost.domain.BillingPeriod.YEARLY -> if (schedule.initialTermMonths == 12L) 12 else null
+                    com.meya.truecost.domain.BillingPeriod.MONTHLY -> if (schedule.initialTermMonths == 1L) 1 else null
+                    com.meya.truecost.domain.BillingPeriod.ONE_TIME -> null
+                }
             val notice = target.renewalNoticeDays
-            boundaries.forEach { boundary ->
-                val deadline = if (notice != null) boundary.minusDays(1).minusDays(notice.toLong()) else boundary
-                if (!deadline.isBefore(today)) {
-                    val alertDate = deadline.minusDays(3).let { if (it.isBefore(today)) today else it }
-                    items.add(alertDate to "Cancel by $deadline to avoid renewal of ${target.name}.")
+            if (confirmedInterval != null) {
+                recurringIntervalMonths = confirmedInterval
+                var cycle = 1L
+                while (cycle <= 120L) {
+                    val boundary = schedule.renewalBoundaryForCycle(cycle) ?: break
+                    val deadline = if (notice != null) boundary.minusDays(1).minusDays(notice.toLong()) else boundary
+                    if (!deadline.isBefore(today)) {
+                        val alertDate = deadline.minusDays(3).let { if (it.isBefore(today)) today else it }
+                        firstRecurringCycle = cycle to (alertDate to deadline)
+                        break
+                    }
+                    cycle++
+                }
+            } else {
+                val boundary = schedule.renewalBoundaryForCycle(1L)
+                if (boundary != null) {
+                    val deadline = if (notice != null) boundary.minusDays(1).minusDays(notice.toLong()) else boundary
+                    if (!deadline.isBefore(today)) {
+                        val alertDate = deadline.minusDays(3).let { if (it.isBefore(today)) today else it }
+                        items.add(alertDate to "Cancel by $deadline to avoid renewal of ${target.name}.")
+                    }
                 }
             }
         }
@@ -1360,6 +1383,23 @@ class MeyaViewModel(
                 commitmentId = target.id,
                 title = "${target.name} reminder",
                 items = items
+            )
+        }
+        val interval = recurringIntervalMonths
+        val firstCycle = firstRecurringCycle
+        if (interval != null && firstCycle != null) {
+            ReminderScheduler.scheduleRecurringRenewalAlert(
+                context = getApplication(),
+                commitmentId = target.id,
+                subName = target.name,
+                title = "${target.name} reminder",
+                alertDate = firstCycle.second.first,
+                deadline = firstCycle.second.second,
+                startDate = target.startDate,
+                initialTermMonths = schedule.initialTermMonths,
+                intervalMonths = interval,
+                noticeDays = target.renewalNoticeDays,
+                cycle = firstCycle.first
             )
         }
     }

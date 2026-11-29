@@ -888,7 +888,7 @@ class MeyaLiveVoiceAgent(
         }
 
         val firstMonthIntro = Regex(
-            "(?:first\\s+month\\s*(?:₹|rs\\.?\\s?)?([\\d,]+(?:\\.\\d+)?)(?:\\s*rupees?)?|(?:₹|rs\\.?\\s?)?([\\d,]+(?:\\.\\d+)?)\\s*(?:rupees?\\s*)?(?:/\\s*month|per month)?\\s*for\\s+the\\s+first\\s+(\\d+)\\s+months?)",
+            "(?:first\\s+month\\s*(?:₹|rs\\.?\\s?)?([\\d,]+(?:\\.\\d+)?)(?:\\s*rupees?)?|(?:₹|rs\\.?\\s?)?([\\d,]+(?:\\.\\d+)?)\\s*(?:rupees?\\s*)?(?:/\\s*(?:month|mo)|per month|a month|monthly)\\s*for\\s+the\\s+first\\s+(\\d+)\\s+months?)",
             RegexOption.IGNORE_CASE
         ).find(cleanText)
         val thenPriceMatch = Regex(

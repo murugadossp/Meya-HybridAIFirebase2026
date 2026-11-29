@@ -124,10 +124,17 @@ object ContractAuditor {
             if (!terms.hasValue(field)) return@mapNotNull null
             val (title, detail) = describeField(field, terms, cost) ?: return@mapNotNull null
             val quote = terms.quoteFor(field)
+            val matchesAd = if (field == TermField.INTRO_PRICE && validAd != null) {
+                sameField(TermField.INTRO_PRICE, validAd, terms) && sameField(TermField.INTRO_MONTHS, validAd, terms)
+            } else if (validAd != null) {
+                sameField(field, validAd, terms)
+            } else {
+                false
+            }
             val comparison = when {
                 validAd == null -> AdComparison.NoAd
                 !validAd.hasValue(field) -> AdComparison.NotInAd
-                !sameField(field, validAd, terms) -> {
+                !matchesAd -> {
                     val adText = describeField(field, validAd, Finance.commitmentCost(validAd))?.first ?: "something else"
                     AdComparison.Differs(adText)
                 }

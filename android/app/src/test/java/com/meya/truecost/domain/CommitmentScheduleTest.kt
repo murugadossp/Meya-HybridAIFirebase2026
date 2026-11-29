@@ -22,7 +22,7 @@ class CommitmentScheduleTest {
         val cost = Finance.commitmentCost(terms)
         assertEquals(12, schedule!!.paymentCount)
         assertEquals(cost.total, schedule.totalPaise)
-        assertEquals(LocalDate.of(2027, 11, 5), schedule.cancelBy)
+        assertEquals(LocalDate.of(2027, 11, 5), schedule.cancelBy(LocalDate.of(2026, 11, 5)))
     }
 
     @Test
@@ -91,10 +91,15 @@ class CommitmentScheduleTest {
             startDateIso = "2026-11-05",
             renewalNoticeDays = 30
         )
-        assertEquals(LocalDate.of(2027, 10, 5), commitment.effectiveCancelBy)
+        assertEquals(LocalDate.of(2027, 10, 5), commitment.effectiveCancelBy(LocalDate.of(2026, 11, 5)))
 
         // Conflicting notice periods suppress effectiveCancelBy so we never alert too late.
-        assertEquals(null, commitment.copy(renewalNoticeDays = null, hasRenewalNoticeConflict = true).effectiveCancelBy)
+        assertEquals(null, commitment.copy(renewalNoticeDays = null, hasRenewalNoticeConflict = true).effectiveCancelBy(LocalDate.of(2026, 11, 5)))
+
+        // 18-month commitment billed yearly anchors renewal to month 18 (not 24-month rounded installment count).
+        val annual18 = terms.copy(billingPeriod = BillingPeriod.YEARLY, minimumCommitmentMonths = 18)
+        val annual18Sched = CommitmentSchedule.create(annual18, LocalDate.of(2026, 1, 1))!!
+        assertEquals(LocalDate.of(2027, 7, 1), annual18Sched.renewalBoundaryForCycle(1))
 
         // Anchored renewal cycles preserve month-end day (Jan 31 -> Mar 31, not Mar 28).
         val monthlyOne = terms.copy(minimumCommitmentMonths = 1)

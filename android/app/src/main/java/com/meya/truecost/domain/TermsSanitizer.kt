@@ -48,7 +48,16 @@ object TermsSanitizer {
             "(?:renews?\\s+automatically|automatically\\s+renews?|auto[- ]?renews?(?!\\s+(?:is\\s+)?(?:off|disabled))|auto[- ]?renewal\\s+(?:is\\s+)?(?:enabled|on|active|applies))",
             autoQuote
         )
-        if (out.autoRenews != true || preNegatedRenew || postNegatedRenew || modalOrOptionalRenew || !affirmativeRenew) {
+        if (out.autoRenews == true) {
+            if (preNegatedRenew || postNegatedRenew || modalOrOptionalRenew || !affirmativeRenew) {
+                out = out.copy(autoRenews = null)
+            }
+        } else if (out.autoRenews == false) {
+            // Preserve explicit contractual non-renewal (e.g. "does not auto-renew") so linked ads cannot override it.
+            if (!preNegatedRenew && !postNegatedRenew) {
+                out = out.copy(autoRenews = null)
+            }
+        } else {
             out = out.copy(autoRenews = null)
         }
         val introWording = "intro|introductory|first\\s+(month|\\d+)|discount"
@@ -96,12 +105,15 @@ object TermsSanitizer {
         }
 
         out.billingPeriod?.let { period ->
+            val periodQuote = out.quoteFor(TermField.BILLING_PERIOD)
+            val priceQuote = out.quoteFor(TermField.ADVERTISED_PRICE)
+            val unsupportedOnPrice = rxTest("(?:/\\s*(?:week|wk|day)\\b|\\b(?:per|a)\\s+(?:week|day)\\b|\\b(?:weekly|daily)\\b)", priceQuote)
             val wording = when (period) {
-                BillingPeriod.MONTHLY -> "month|/\\s*mo\\b|\\bper\\s+mo\\b"
-                BillingPeriod.YEARLY -> "year|annual|/\\s*yr\\b|\\bper\\s+yr\\b"
+                BillingPeriod.MONTHLY -> "(?:/\\s*(?:month|mo)\\b|\\b(?:per|a)\\s+(?:month|mo)\\b|\\bmonthly\\b)"
+                BillingPeriod.YEARLY -> "(?:/\\s*(?:year|yr)\\b|\\b(?:per|a)\\s+(?:year|yr)\\b|\\b(?:yearly|annually|annual)\\b)"
                 BillingPeriod.ONE_TIME -> "one[- ]?time|one[- ]off|single payment|lifetime"
             }
-            if (!rxTest(wording, out.quoteFor(TermField.BILLING_PERIOD))) {
+            if (unsupportedOnPrice || !rxTest(wording, periodQuote)) {
                 out = out.copy(billingPeriod = null)
             }
         }
@@ -265,8 +277,11 @@ object TermsSanitizer {
             }
         }
         out.introPrice?.let { v ->
-            if (!quoteContainsAmount(out.quoteFor(TermField.INTRO_PRICE), v)) {
-                out = out.copy(introPrice = null)
+            val iq = out.quoteFor(TermField.INTRO_PRICE)
+            val multiMonth = (out.introMonths ?: 1) > 1
+            val perMonthIntro = rxTest("(?:/\\s*(?:month|mo)\\b|\\b(?:per|a)\\s+(?:month|mo)\\b|\\bmonthly\\b)", iq)
+            if (!quoteContainsAmount(iq, v) || (multiMonth && !perMonthIntro)) {
+                out = out.copy(introPrice = null, introMonths = if (multiMonth && !perMonthIntro) null else out.introMonths)
             }
         }
         out.introMonths?.let { m ->

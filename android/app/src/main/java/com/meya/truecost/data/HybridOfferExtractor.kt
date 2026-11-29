@@ -409,7 +409,7 @@ class HybridOfferExtractor(private val context: Context) {
         }
 
         val firstMonthIntro = Regex(
-            "(?:first\\s+month\\s*(?:₹|rs\\.?\\s?)|(?:₹|rs\\.?\\s?)\\s*([\\d,]+(?:\\.\\d+)?)\\s*(?:/\\s*month|per month)?\\s*for\\s+the\\s+first\\s+(\\d+)\\s+months?)([\\d,]+(?:\\.\\d+)?)?",
+            "(?:first\\s+month\\s*(?:₹|rs\\.?\\s?)|(?:₹|rs\\.?\\s?)\\s*([\\d,]+(?:\\.\\d+)?)\\s*(?:/\\s*(?:month|mo)|per month|a month|monthly)\\s*for\\s+the\\s+first\\s+(\\d+)\\s+months?)([\\d,]+(?:\\.\\d+)?)?",
             RegexOption.IGNORE_CASE
         ).find(cleanText)
         val thenPriceMatch = Regex("then\\s*(?:₹|rs\\.?\\s?)\\s*([\\d,]+(?:\\.\\d+)?)(?:\\s*/\\s*(?:month|year)|\\s+(?:per|a)\\s+(?:month|year))?", RegexOption.IGNORE_CASE)
@@ -500,6 +500,9 @@ class HybridOfferExtractor(private val context: Context) {
         )
         val feeMatch = (Regex(
             "[^.\\n]*(?:cancel(?:lation)?|termination|exit)[^.\\n]{0,30}?(?:fee|charge|penalty)[^.\\n]{0,24}?(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*",
+            RegexOption.IGNORE_CASE
+        ).findAll(cleanText) + Regex(
+            "[^.\\n]*(?:cancel(?:lation)?|termination|exit)[^.\\n]{0,65}?(?:₹|rs\\.?\\s?)\\s*([\\d,]+)\\s*(?:fee|charge|penalty)[^.\\n]*",
             RegexOption.IGNORE_CASE
         ).findAll(cleanText) + Regex(
             "(?:₹|rs\\.?\\s?)\\s*([\\d,]+)\\s*(?:early[- ]?)?(?:cancel(?:lation)?|termination|exit)\\s+(?:fee|charge|penalty)",

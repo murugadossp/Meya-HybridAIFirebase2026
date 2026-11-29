@@ -305,5 +305,29 @@ class TermsSanitizerTest {
         // Fee-only inclusive tax must not set subscription taxExcludedPercent to 0.
         val feeInclusiveSource = "Membership is ₹999/month. The joining fee is inclusive of all taxes."
         assertNull(TermsSanitizer.sanitize(OfferTerms(), feeInclusiveSource).taxExcludedPercent)
+
+        // Weekly price with 12-month commitment must NOT pass monthly billing period validation.
+        val weeklySource = "₹99/week. 12-month minimum commitment."
+        val badMonthly = OfferTerms(
+            currency = Currency.INR,
+            advertisedPrice = 99.0,
+            billingPeriod = BillingPeriod.MONTHLY,
+            minimumCommitmentMonths = 12,
+            evidence = listOf(
+                TermEvidence("currency", "₹99/week"),
+                TermEvidence("advertised_price", "₹99/week"),
+                TermEvidence("billing_period", "12-month minimum commitment"),
+                TermEvidence("minimum_commitment_months", "12-month minimum commitment")
+            )
+        )
+        assertNull(TermsSanitizer.sanitize(badMonthly, weeklySource).billingPeriod)
+
+        // Explicit non-renewal (auto_renews = false) is preserved when backed by explicit negation.
+        val nonRenewSource = "₹999/month. Membership does not renew automatically."
+        val explicitFalse = OfferTerms(
+            autoRenews = false,
+            evidence = listOf(TermEvidence("auto_renews", "Membership does not renew automatically."))
+        )
+        assertEquals(false, TermsSanitizer.sanitize(explicitFalse, nonRenewSource).autoRenews)
     }
 }

@@ -49,6 +49,40 @@ class ReminderWorker(
                 NotificationManagerCompat.from(applicationContext).notify(notificationId, notification)
             }
         }
+
+        // Self-replenish confirmed recurring renewal reminders while reminders remain enabled for this commitment.
+        val commitmentId = inputData.getString(KEY_COMMITMENT_ID)
+        val intervalMonths = inputData.getInt(KEY_RENEWAL_INTERVAL_MONTHS, 0)
+        val startIso = inputData.getString(KEY_START_DATE_ISO)
+        val initialTermMonths = inputData.getLong(KEY_INITIAL_TERM_MONTHS, 0L)
+        val cycle = inputData.getLong(KEY_CYCLE, 0L)
+        val noticeDays = inputData.getInt(KEY_NOTICE_DAYS, -1)
+        val subName = inputData.getString(KEY_SUB_NAME)
+        if (!commitmentId.isNullOrBlank() && intervalMonths > 0 && !startIso.isNullOrBlank() && initialTermMonths > 0L && cycle > 0L && !subName.isNullOrBlank()) {
+            val start = runCatching { LocalDate.parse(startIso) }.getOrNull()
+            if (start != null) {
+                val nextCycle = cycle + 1L
+                val nextBoundary = start.plusMonths(initialTermMonths + (nextCycle - 1L) * intervalMonths.toLong())
+                val nextDeadline = if (noticeDays >= 0) nextBoundary.minusDays(1).minusDays(noticeDays.toLong()) else nextBoundary
+                val today = LocalDate.now()
+                if (!nextDeadline.isBefore(today)) {
+                    val alertDate = nextDeadline.minusDays(3).let { if (it.isBefore(today)) today else it }
+                    ReminderScheduler.scheduleRecurringRenewalAlert(
+                        context = applicationContext,
+                        commitmentId = commitmentId,
+                        subName = subName,
+                        title = title,
+                        alertDate = alertDate,
+                        deadline = nextDeadline,
+                        startDate = start,
+                        initialTermMonths = initialTermMonths,
+                        intervalMonths = intervalMonths,
+                        noticeDays = noticeDays.takeIf { it >= 0 },
+                        cycle = nextCycle
+                    )
+                }
+            }
+        }
         return Result.success()
     }
 
@@ -56,6 +90,13 @@ class ReminderWorker(
         const val KEY_TITLE = "title"
         const val KEY_BODY = "body"
         const val KEY_ID = "id"
+        const val KEY_COMMITMENT_ID = "commitment_id"
+        const val KEY_SUB_NAME = "sub_name"
+        const val KEY_START_DATE_ISO = "start_date_iso"
+        const val KEY_INITIAL_TERM_MONTHS = "initial_term_months"
+        const val KEY_RENEWAL_INTERVAL_MONTHS = "renewal_interval_months"
+        const val KEY_NOTICE_DAYS = "notice_days"
+        const val KEY_CYCLE = "cycle"
     }
 }
 
@@ -124,6 +165,53 @@ object ReminderScheduler {
                 request
             )
         }
+    }
+
+    fun scheduleRecurringRenewalAlert(
+        context: Context,
+        commitmentId: String,
+        subName: String,
+        title: String,
+        alertDate: LocalDate,
+        deadline: LocalDate,
+        startDate: LocalDate,
+        initialTermMonths: Long,
+        intervalMonths: Int,
+        noticeDays: Int?,
+        cycle: Long
+    ) {
+        ensureChannel(context)
+        val wm = WorkManager.getInstance(context)
+        val tag = "meya_reminder_$commitmentId"
+        val nowMs = System.currentTimeMillis()
+        val targetMs = alertDate.atTime(9, 0)
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+        val delayMs = (targetMs - nowMs).coerceAtLeast(5_000L)
+        val request = OneTimeWorkRequestBuilder<ReminderWorker>()
+            .addTag(tag)
+            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            .setInputData(
+                Data.Builder()
+                    .putString(ReminderWorker.KEY_TITLE, title)
+                    .putString(ReminderWorker.KEY_BODY, "Cancel by $deadline to avoid renewal of $subName.")
+                    .putInt(ReminderWorker.KEY_ID, (commitmentId.hashCode() * 31) + 900)
+                    .putString(ReminderWorker.KEY_COMMITMENT_ID, commitmentId)
+                    .putString(ReminderWorker.KEY_SUB_NAME, subName)
+                    .putString(ReminderWorker.KEY_START_DATE_ISO, startDate.toString())
+                    .putLong(ReminderWorker.KEY_INITIAL_TERM_MONTHS, initialTermMonths)
+                    .putInt(ReminderWorker.KEY_RENEWAL_INTERVAL_MONTHS, intervalMonths)
+                    .putInt(ReminderWorker.KEY_NOTICE_DAYS, noticeDays ?: -1)
+                    .putLong(ReminderWorker.KEY_CYCLE, cycle)
+                    .build()
+            )
+            .build()
+        wm.enqueueUniqueWork(
+            "${tag}_recurring_renewal",
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
     }
 
     fun cancelReminder(context: Context, commitmentId: String) {
