@@ -165,7 +165,9 @@ object TermsSanitizer {
                 "\\b(?:if\\s+cancelled?|within\\s+\\d+|during\\s+(?:the\\s+)?(?:\\d+[- ]?day|cooling[- ]?off|trial|intro)|cooling[- ]?off|after\\s+the\\s+(?:minimum|commitment|initial|first)|provided\\s+that|subject\\s+to|only\\s+if|unless)\\b",
                 zeroFeeEnclosing
             )
-            if (!rxTest("no (early )?(cancellation|termination|exit) fee|no fee", zeroFeeQuote) || conditionalWaiver) {
+            val zeroFeeValid = rxTest("\\b(?:no|zero|without)\\s+(?:early[- ]?)?(?:cancel(?:lation)?|termination|exit)\\s+(?:fee|charge|penalty)\\b", zeroFeeEnclosing) ||
+                (rxTest("\\bno\\s+fee\\b", zeroFeeQuote) && rxTest("\\b(?:cancel(?:lation)?|termination|exit)\\b", zeroFeeEnclosing))
+            if (!zeroFeeValid || conditionalWaiver) {
                 out = out.copy(cancellationFee = null)
             }
         }
@@ -279,19 +281,13 @@ object TermsSanitizer {
         // Value-in-quote verification: parse complete numeric tokens so ₹1 never matches ₹1,500 and ₹999 matches ₹999.00.
         out.advertisedPrice?.let { v ->
             val priceQuote = out.quoteFor(TermField.ADVERTISED_PRICE)
-            val feeOnlyClausePattern = "(?:cancel(?:lation)?|termination|exit|penalty|joining|registration|maintenance|facility|deposit)\\s+(?:fee|charge|penalty|cost)"
-            val recurringPricePattern = "(?:/\\s*(?:month|mo|year|yr)|\\b(?:per|a)\\s+(?:month|mo|year|yr)|\\b(?:monthly|yearly|annually|one[- ]?time|plan|membership|subscription|dues)\\b)"
-            val enclosingPriceClause = if (hasSource && priceQuote.isNotBlank()) {
-                sourceText.split(Regex("[.\\n]+")).firstOrNull { clause ->
-                    Finance.normalise(clause).contains(Finance.normalise(priceQuote))
-                }
-            } else {
-                null
-            }
-            val looksLikeOtherFee = (rxTest(feeOnlyClausePattern, priceQuote) ||
-                (enclosingPriceClause != null && rxTest(feeOnlyClausePattern, enclosingPriceClause))) &&
-                !rxTest(recurringPricePattern, priceQuote)
-            if (!quoteContainsAmount(priceQuote, v) || looksLikeOtherFee) {
+            val feeSegmentPattern = Regex(
+                "(?:cancel(?:lation)?|termination|exit|penalty|joining|registration|maintenance|facility|deposit)\\s+(?:fee|charge|penalty|cost)\\s*(?:of\\s+)?(?:₹|rs\\.?|inr|us\\$|a\\$|€|£)?\\s*[\\d,]+(?:\\.\\d+)?|(?:₹|rs\\.?|inr|us\\$|a\\$|€|£)?\\s*[\\d,]+(?:\\.\\d+)?\\s*(?:cancel(?:lation)?|termination|exit|penalty|joining|registration|maintenance|facility|deposit)\\s+(?:fee|charge|penalty|cost)",
+                RegexOption.IGNORE_CASE
+            )
+            // Strip fee-specific amount segments before checking whether the quote supports advertisedPrice v.
+            val priceOnlyQuote = priceQuote.replace(feeSegmentPattern, " ")
+            if (!quoteContainsAmount(priceOnlyQuote, v)) {
                 out = out.copy(advertisedPrice = null)
             }
         }

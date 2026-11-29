@@ -178,8 +178,8 @@ class HybridOfferExtractor(private val context: Context) {
                     // For SMART mode, fall through to consent check before cloud
                 }
             } else if (useSampleFallbackWhenUnconfigured) {
-                // Emulator / unconfigured build: deterministic local parser for demo & UI walkthroughs
-                return fallbackLocalDemoExtraction(cleanText, startedNs, filtered.removed)
+                // Emulator / unconfigured build: deterministic local parser clearly badged as LOCAL_DEMO.
+                return fallbackLocalDemoExtraction(cleanText, startedNs, filtered.removed, source = InferenceSourceKind.LOCAL_DEMO)
             } else if (mode == ScanMode.PRIVATE) {
                 throw ExtractionException.OnDeviceUnavailable()
             }
@@ -337,9 +337,11 @@ class HybridOfferExtractor(private val context: Context) {
                 }
             }
         }
-        // Deterministic local fallback parser for offline/unconfigured emulator testing
-        val amountMatch = Regex("(?:₹|rs\\.?|inr)?\\s*([\\d,]+(?:\\.\\d{1,2})?)", RegexOption.IGNORE_CASE).find(trimmed)
-        val rupees = amountMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
+        // Deterministic local fallback parser: prefer explicitly currency-marked amounts ("Bought 2 coffees for ₹350" -> ₹350).
+        val currencyMarked = Regex("(?:₹|rs\\.?|inr)\\s*([\\d,]+(?:\\.\\d{1,2})?)|([\\d,]+(?:\\.\\d{1,2})?)\\s*rupees?\\b", RegexOption.IGNORE_CASE).find(trimmed)
+        val bareAmount = Regex("\\b([\\d,]+(?:\\.\\d{1,2})?)\\b").find(trimmed)
+        val rawNum = currencyMarked?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } } ?: bareAmount?.groupValues?.getOrNull(1)
+        val rupees = rawNum?.replace(",", "")?.toDoubleOrNull()
         return ExpenseDraft(
             rawInput = trimmed,
             amountPaise = rupees?.let { (it * 100.0).roundToLong() },

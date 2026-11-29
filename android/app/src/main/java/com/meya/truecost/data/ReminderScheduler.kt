@@ -56,7 +56,11 @@ class ReminderWorker(
                 applicationContext,
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
-        if (canNotify) {
+        val deadlineIso = inputData.getString(KEY_DEADLINE_ISO)
+        val deadlinePassed = deadlineIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?.isBefore(LocalDate.now()) == true
+
+        if (canNotify && !deadlinePassed) {
             runCatching {
                 NotificationManagerCompat.from(applicationContext).notify(notificationId, notification)
             }
@@ -117,6 +121,7 @@ class ReminderWorker(
         const val KEY_RENEWAL_INTERVAL_MONTHS = "renewal_interval_months"
         const val KEY_NOTICE_DAYS = "notice_days"
         const val KEY_NOTICE_FROM_RENEWAL = "notice_from_renewal"
+        const val KEY_DEADLINE_ISO = "deadline_iso"
         const val KEY_CYCLE = "cycle"
     }
 }
@@ -227,6 +232,7 @@ object ReminderScheduler {
                     .putInt(ReminderWorker.KEY_RENEWAL_INTERVAL_MONTHS, intervalMonths)
                     .putInt(ReminderWorker.KEY_NOTICE_DAYS, noticeDays ?: -1)
                     .putBoolean(ReminderWorker.KEY_NOTICE_FROM_RENEWAL, noticeFromRenewalDate)
+                    .putString(ReminderWorker.KEY_DEADLINE_ISO, deadline.toString())
                     .putLong(ReminderWorker.KEY_CYCLE, cycle)
                     .build()
             )

@@ -1178,12 +1178,17 @@ class MeyaViewModel(
                     return@launch
                 }
 
-                val linked = _ui.value.linkedAuditOffer
+                // Keep sample PDF audits strictly standalone so demo FitZone terms never override a real scan.
+                val linked = if (isSampleContract && _ui.value.linkedAuditOffer?.id != "scan-fitzone") {
+                    null
+                } else {
+                    _ui.value.linkedAuditOffer
+                }
                 val findings = ContractAuditor.findings(merged, approvedDoc, linked?.terms).toMutableList()
 
-                // Extract mandatory renewal/cancellation notice days (require obligation wording; accept straight/curly possessives & "before the renewal date").
+                // Extract mandatory renewal/cancellation notice days (require renewal/non-renewal/expiry context).
                 val noticeRegex = Regex(
-                    "[^.\\n]*(?:unless\\s+cancelled?\\s+(?:in\\s+writing\\s+)?(\\d+)\\s+days?['’]?\\s+before\\s+(?:the\\s+)?(?:expiry|expiration|renewal)(?:\\s+date)?|(?:must|shall|required|requires|needs?\\s+to|at\\s+least|minimum)\\b[^.\\n]{0,35}?(\\d+)\\s+days?['’]?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:to\\s+cancel|before\\s+(?:the\\s+)?(?:expiry|expiration|renewal)(?:\\s+date)?|of\\s+(?:cancellation|non[- ]?renewal))|(\\d+)\\s+days?['’]?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:to\\s+cancel|before\\s+(?:the\\s+)?(?:expiry|expiration|renewal)(?:\\s+date)?|of\\s+(?:cancellation|non[- ]?renewal))[^.\\n]{0,25}\\b(?:is\\s+required|must\\s+be\\s+given|required|mandatory))[^.\\n]*",
+                    "[^.\\n]*(?:unless\\s+cancelled?\\s+(?:in\\s+writing\\s+)?(\\d+)\\s+days?['’]?\\s+before\\s+(?:the\\s+)?(?:expiry|expiration|renewal)(?:\\s+date)?|(?:must|shall|required|requires|needs?\\s+to|at\\s+least|minimum)\\b[^.\\n]{0,35}?(\\d+)\\s+days?['’]?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:before\\s+(?:the\\s+)?(?:expiry|expiration|renewal)(?:\\s+date)?|of\\s+non[- ]?renewal)|(\\d+)\\s+days?['’]?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:before\\s+(?:the\\s+)?(?:expiry|expiration|renewal)(?:\\s+date)?|of\\s+non[- ]?renewal)[^.\\n]{0,25}\\b(?:is\\s+required|must\\s+be\\s+given|required|mandatory))[^.\\n]*",
                     RegexOption.IGNORE_CASE
                 )
                 val negatedNoticeRegex = Regex(
