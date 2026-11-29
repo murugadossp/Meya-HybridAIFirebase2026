@@ -44,11 +44,14 @@ data class TrackedCommitment(
     fun effectiveCancelBy(asOf: LocalDate): LocalDate? {
         if (hasRenewalNoticeConflict) return null
         val sched = schedule ?: return null
-        val renewalBoundary = sched.cancelBy(asOf) ?: return null
-        val notice = renewalNoticeDays ?: return renewalBoundary
-        // Notice periods are relative to expiry (last day of the term = day before next renewal boundary).
-        val expiry = renewalBoundary.minusDays(1)
-        return expiry.minusDays(notice.toLong())
+        val boundaries = sched.upcomingRenewalBoundaries(count = 6, asOf = asOf)
+        if (boundaries.isEmpty()) return null
+        val notice = renewalNoticeDays
+        if (notice == null) return boundaries.first()
+        // Pick the first actionable notice-adjusted deadline on or after asOf (consistent with reminder scheduling).
+        val actionable = boundaries.map { it.minusDays(1).minusDays(notice.toLong()) }
+            .firstOrNull { !it.isBefore(asOf) }
+        return actionable ?: boundaries.first().minusDays(1).minusDays(notice.toLong())
     }
 }
 
@@ -184,9 +187,22 @@ class CommitmentSchedule private constructor(
 
     fun monthlyPaise(asOf: LocalDate = LocalDate.now()): Long? {
         if (!isActive(asOf)) return null
+        val upcoming = nextPayment(asOf)?.paise
+        if (upcoming != null) {
+            return when (period) {
+                BillingPeriod.MONTHLY -> upcoming
+                BillingPeriod.YEARLY -> upcoming / 12L
+                BillingPeriod.ONE_TIME -> null
+            }
+        }
+        // Initial term finished on an auto-renewing plan: use verified post-promotion standard rate (never a ₹0 trial installment).
+        val stdPrice = terms.advertisedPrice ?: return null
+        val base = roundHalfUp(stdPrice * 100.0)
+        val tax = terms.taxExcludedPercent ?: 0.0
+        val postPromo = (base + Finance.roundHalfUp(base * tax / 100.0)).roundToLong()
         return when (period) {
-            BillingPeriod.MONTHLY -> nextPayment(asOf)?.paise ?: amounts.lastOrNull()
-            BillingPeriod.YEARLY -> (nextPayment(asOf)?.paise ?: amounts.lastOrNull())?.div(12L)
+            BillingPeriod.MONTHLY -> postPromo
+            BillingPeriod.YEARLY -> postPromo / 12L
             BillingPeriod.ONE_TIME -> null
         }
     }

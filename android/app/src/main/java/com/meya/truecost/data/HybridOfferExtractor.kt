@@ -436,6 +436,10 @@ class HybridOfferExtractor(private val context: Context) {
             // Strip cancellation / termination / exit / joining / maintenance fee clauses so they are never mistaken for the recurring price.
             Regex("[^.\\n]*(?:cancel(?:lation)?|termination|exit|penalty|joining|registration|maintenance|deposit)\\s+(?:fee|charge|penalty|cost)[^.\\n]*", RegexOption.IGNORE_CASE),
             " "
+        ).replace(
+            // Strip introductory / promotional / trial price clauses when no explicit "then ₹X" post-intro price exists.
+            Regex("[^.\\n]*\\b(?:intro(?:ductory)?|promo(?:tional)?|trial|first\\s+(?:month|\\d+\\s+months?))\\b[^.\\n]*", RegexOption.IGNORE_CASE),
+            " "
         )
         val periodBoundPriceMatch = Regex(
             "(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)\\s*(?:/\\s*(month|year|mo|yr)|(?:per|a)\\s+(month|year)|\\b(monthly|yearly|annually)\\b)",

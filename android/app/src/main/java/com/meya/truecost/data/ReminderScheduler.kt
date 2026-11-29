@@ -61,25 +61,31 @@ class ReminderWorker(
         if (!commitmentId.isNullOrBlank() && intervalMonths > 0 && !startIso.isNullOrBlank() && initialTermMonths > 0L && cycle > 0L && !subName.isNullOrBlank()) {
             val start = runCatching { LocalDate.parse(startIso) }.getOrNull()
             if (start != null) {
-                val nextCycle = cycle + 1L
-                val nextBoundary = start.plusMonths(initialTermMonths + (nextCycle - 1L) * intervalMonths.toLong())
-                val nextDeadline = if (noticeDays >= 0) nextBoundary.minusDays(1).minusDays(noticeDays.toLong()) else nextBoundary
                 val today = LocalDate.now()
-                if (!nextDeadline.isBefore(today)) {
-                    val alertDate = nextDeadline.minusDays(3).let { if (it.isBefore(today)) today else it }
-                    ReminderScheduler.scheduleRecurringRenewalAlert(
-                        context = applicationContext,
-                        commitmentId = commitmentId,
-                        subName = subName,
-                        title = title,
-                        alertDate = alertDate,
-                        deadline = nextDeadline,
-                        startDate = start,
-                        initialTermMonths = initialTermMonths,
-                        intervalMonths = intervalMonths,
-                        noticeDays = noticeDays.takeIf { it >= 0 },
-                        cycle = nextCycle
-                    )
+                // Advance past any delayed/missed cycles to find the next actionable renewal deadline on or after today.
+                var nextCycle = cycle + 1L
+                val maxCycle = cycle + 120L
+                while (nextCycle <= maxCycle) {
+                    val nextBoundary = start.plusMonths(initialTermMonths + (nextCycle - 1L) * intervalMonths.toLong())
+                    val nextDeadline = if (noticeDays >= 0) nextBoundary.minusDays(1).minusDays(noticeDays.toLong()) else nextBoundary
+                    if (!nextDeadline.isBefore(today)) {
+                        val alertDate = nextDeadline.minusDays(3).let { if (it.isBefore(today)) today else it }
+                        ReminderScheduler.scheduleRecurringRenewalAlert(
+                            context = applicationContext,
+                            commitmentId = commitmentId,
+                            subName = subName,
+                            title = title,
+                            alertDate = alertDate,
+                            deadline = nextDeadline,
+                            startDate = start,
+                            initialTermMonths = initialTermMonths,
+                            intervalMonths = intervalMonths,
+                            noticeDays = noticeDays.takeIf { it >= 0 },
+                            cycle = nextCycle
+                        )
+                        break
+                    }
+                    nextCycle++
                 }
             }
         }

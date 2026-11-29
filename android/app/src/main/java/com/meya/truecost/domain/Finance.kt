@@ -65,6 +65,9 @@ object Finance {
         if (t.introPrice != null && (t.introMonths == null || t.introMonths < 0)) {
             return CommitmentCost(total = null, missing = listOf("intro period"))
         }
+        if (t.introPrice == null && t.introMonths != null && t.introMonths > 0) {
+            return CommitmentCost(total = null, missing = listOf("intro price"))
+        }
 
         var years = 0
         var introMonths = 0

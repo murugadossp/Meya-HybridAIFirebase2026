@@ -36,7 +36,7 @@ object PersonalInfoRedactor {
         Rule(Kind.ACCOUNT, Regex("\\b\\d{9,12}\\b")),
         Rule(
             Kind.NAME,
-            Regex("\\b(?:Member|Name|Customer|Client|Subscriber|Holder|Mr|Mrs|Ms|Dr)\\.?[: ]\\s*([A-Z][a-z]+(?:\\s+[A-Z][a-z]*\\.?){0,2})"),
+            Regex("(?i)\\b(?:Member|Name|Customer|Client|Subscriber|Holder|Mr|Mrs|Ms|Dr)\\.?[: ]\\s*(?!PAN\\b|ID\\b|GST\\b|GSTIN\\b|UID\\b|AADHAAR\\b|PHONE\\b|EMAIL\\b|NO\\b|NUMBER\\b)((?-i:(?:[A-Z][a-z]+|[A-Z]{2,})(?:\\s+(?:[A-Z][a-z]*\\.?|[A-Z]{2,}\\.?)){0,2}))"),
             group = 1
         )
     )

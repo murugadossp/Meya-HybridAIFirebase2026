@@ -185,9 +185,11 @@ object ContractAuditor {
     private fun describeField(field: TermField, t: OfferTerms, cost: CommitmentCost): Pair<String, String>? {
         val sym = currencyPrefix(t.currency)
         return when (field) {
-            TermField.AUTO_RENEWS -> if (t.autoRenews == true) {
-                "Auto-renews" to "Membership renews automatically unless cancelled in time."
-            } else null
+            TermField.AUTO_RENEWS -> when (t.autoRenews) {
+                true -> "Auto-renews" to "Membership renews automatically unless cancelled in time."
+                false -> "Does not auto-renew" to "Contract states membership does not renew automatically."
+                null -> null
+            }
             TermField.CANCELLATION_FEE -> t.cancellationFee?.let { fee ->
                 if (fee == 0.0) "No cancellation fee" to "The offer states there is no exit fee."
                 else "$sym${Finance.plain(fee)} cancellation fee" to "Charged if cancelled before the minimum term."

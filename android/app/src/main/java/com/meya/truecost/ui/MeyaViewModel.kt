@@ -770,7 +770,8 @@ class MeyaViewModel(
         val scan = resolveSession(scanId)
         val canRemind = currentData.remindersEnabled && hasNotificationPermission()
         val matchingAudit = _ui.value.auditResult?.takeIf { it.auditedOfferId == scan.id }
-        val mergedTerms = if (scan.terms.autoRenews == null && matchingAudit?.terms?.autoRenews == true) {
+        val auditAutoRenewDisputed = matchingAudit?.conflicts?.contains(TermField.AUTO_RENEWS) == true
+        val mergedTerms = if (scan.terms.autoRenews == null && !auditAutoRenewDisputed && matchingAudit?.terms?.autoRenews == true) {
             scan.terms.copy(autoRenews = true)
         } else {
             scan.terms

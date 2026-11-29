@@ -8,8 +8,29 @@ object TermsSanitizer {
 
     fun sanitize(input: OfferTerms, sourceText: String = ""): OfferTerms {
         var out = input.copy(evidence = input.evidence.filter { it.field.isNotBlank() })
-        val evidence = out.evidence.toMutableList()
         val hasSource = sourceText.isNotBlank()
+        val earlyNormalizedSource = if (hasSource) Finance.normalise(sourceText) else ""
+        val numericFieldsEarly = setOf(
+            TermField.ADVERTISED_PRICE.rawValue,
+            TermField.INTRO_PRICE.rawValue,
+            TermField.INTRO_MONTHS.rawValue,
+            TermField.MINIMUM_COMMITMENT_MONTHS.rawValue,
+            TermField.TAX_EXCLUDED_PERCENT.rawValue,
+            TermField.CANCELLATION_FEE.rawValue
+        )
+        // Drop ungrounded quotes and deduplicate per field BEFORE deterministic guards run
+        // so every field guard inspects the exact grounded quote that will be retained.
+        val groundedInitial = if (hasSource) {
+            out.evidence.filter { item ->
+                val q = Finance.normalise(item.quote)
+                if (q.isEmpty()) return@filter false
+                if (item.field in numericFieldsEarly) quoteExistsAtNumericBoundary(q, earlyNormalizedSource)
+                else earlyNormalizedSource.contains(q)
+            }
+        } else {
+            out.evidence
+        }
+        val evidence = groundedInitial.distinctBy { it.field }.toMutableList()
 
         if (hasSource) {
             for (field in TermField.entries) {

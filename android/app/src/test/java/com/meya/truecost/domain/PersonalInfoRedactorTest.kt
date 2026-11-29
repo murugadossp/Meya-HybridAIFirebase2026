@@ -29,4 +29,13 @@ class PersonalInfoRedactorTest {
         assertFalse(res.clean.contains("AbCdE9876z"))
         assertTrue(res.removed.size == 2)
     }
+
+    @Test
+    fun `redacts uppercase labeled names from PDF or OCR text`() {
+        val raw = "MEMBER: PRIYA SHARMA agrees to ₹999/month."
+        val res = PersonalInfoRedactor.redact(raw)
+
+        assertFalse(res.clean.contains("PRIYA SHARMA"))
+        assertTrue(res.clean.contains("₹999/month"))
+    }
 }
