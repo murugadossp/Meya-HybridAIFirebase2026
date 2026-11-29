@@ -493,10 +493,10 @@ class HybridOfferExtractor(private val context: Context) {
             RegexOption.IGNORE_CASE
         )
         val feeMatch = (Regex(
-            "[^.\\n]*(?:cancel(?:lation)?|termination|exit)[^.\\n]*?(?:fee|charge|penalty)[^.\\n]*?(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*",
+            "[^.\\n]*(?:cancel(?:lation)?|termination|exit)[^.\\n]{0,30}?(?:fee|charge|penalty)[^.\\n]{0,24}?(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*",
             RegexOption.IGNORE_CASE
         ).findAll(cleanText) + Regex(
-            "[^.\\n]*(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*?(?:cancel(?:lation)?|termination|exit)[^.\\n]*?(?:fee|charge|penalty)[^.\\n]*",
+            "(?:₹|rs\\.?\\s?)\\s*([\\d,]+)\\s*(?:early[- ]?)?(?:cancel(?:lation)?|termination|exit)\\s+(?:fee|charge|penalty)",
             RegexOption.IGNORE_CASE
         ).findAll(cleanText)).firstOrNull { !waivedFeeRegex.containsMatchIn(it.value) }
         val fee = feeMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()

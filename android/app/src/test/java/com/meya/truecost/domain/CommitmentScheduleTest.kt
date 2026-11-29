@@ -87,5 +87,13 @@ class CommitmentScheduleTest {
             renewalNoticeDays = 30
         )
         assertEquals(LocalDate.of(2027, 10, 5), commitment.effectiveCancelBy)
+
+        // Conflicting notice periods suppress effectiveCancelBy so we never alert too late.
+        assertEquals(null, commitment.copy(renewalNoticeDays = null, hasRenewalNoticeConflict = true).effectiveCancelBy)
+
+        // Anchored renewal cycles preserve month-end day (Jan 31 -> Mar 31, not Mar 28).
+        val monthlyOne = terms.copy(minimumCommitmentMonths = 1)
+        val jan31Schedule = CommitmentSchedule.create(monthlyOne, LocalDate.of(2026, 1, 31))!!
+        assertEquals(LocalDate.of(2026, 3, 31), jan31Schedule.renewalBoundaryForCycle(2))
     }
 }

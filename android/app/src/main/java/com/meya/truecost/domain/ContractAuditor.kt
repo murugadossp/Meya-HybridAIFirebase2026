@@ -82,7 +82,8 @@ data class AuditResult(
     val auditedOfferId: String? = null,
     val failedChunks: Int = 0,
     val unauditedPages: List<Int> = emptyList(),
-    val renewalNoticeDays: Int? = null
+    val renewalNoticeDays: Int? = null,
+    val hasRenewalNoticeConflict: Boolean = false
 ) {
     val newCount: Int get() = findings.count { it.isNewInformation }
     val isIncomplete: Boolean get() = failedChunks > 0 || unauditedPages.isNotEmpty()

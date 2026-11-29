@@ -26,6 +26,7 @@ data class TrackedCommitment(
     val startDateIso: String, // YYYY-MM-DD
     val remindersOn: Boolean = false,
     val renewalNoticeDays: Int? = null,
+    val hasRenewalNoticeConflict: Boolean = false,
     val contractFindings: List<ContractExtraFinding> = emptyList(),
     val isPrivate: Boolean = false
 ) {
@@ -38,6 +39,7 @@ data class TrackedCommitment(
     /** Notice-adjusted cancellation deadline used consistently across Home bell, Subscriptions list, and Detail. */
     val effectiveCancelBy: LocalDate?
         get() {
+            if (hasRenewalNoticeConflict) return null
             val sched = schedule ?: return null
             val renewalBoundary = sched.cancelBy ?: return null
             val notice = renewalNoticeDays ?: return renewalBoundary
@@ -119,25 +121,33 @@ class CommitmentSchedule private constructor(
         return Payment(number = idx + 1, date = dateOf(idx), paise = amounts[idx])
     }
 
-    val cancelBy: LocalDate?
-        get() {
-            if (terms.autoRenews != true) return null
-            val baseEnd = endDate ?: return null
-            val today = LocalDate.now()
-            if (!baseEnd.isBefore(today)) return baseEnd
-            // Advance auto-renewing deadline by the commitment cadence so expired initial terms still show the current cycle deadline.
-            var next = baseEnd
-            var guard = 0
-            while (next.isBefore(today) && guard < 120) {
-                next = when (period) {
-                    BillingPeriod.YEARLY -> next.plusYears(1)
-                    BillingPeriod.MONTHLY -> next.plusMonths(paymentCount.toLong().coerceAtLeast(1L))
-                    BillingPeriod.ONE_TIME -> return null
-                }
-                guard++
-            }
-            return if (!next.isBefore(today)) next else null
+    /** Computes renewal boundary for 1-based [cycle] anchored to [start] so shorter months (e.g. Feb 28) never drift billing day. */
+    fun renewalBoundaryForCycle(cycle: Long): LocalDate? {
+        if (cycle <= 0L) return null
+        return when (period) {
+            BillingPeriod.YEARLY -> start.plusYears(cycle * paymentCount.toLong().coerceAtLeast(1L))
+            BillingPeriod.MONTHLY -> start.plusMonths(cycle * paymentCount.toLong().coerceAtLeast(1L))
+            BillingPeriod.ONE_TIME -> null
         }
+    }
+
+    val cancelBy: LocalDate?
+        get() = upcomingRenewalBoundaries(count = 1).firstOrNull()
+
+    /** Upcoming renewal boundaries (1-based cycles anchored to [start]) on or after [asOf]. */
+    fun upcomingRenewalBoundaries(count: Int = 3, asOf: LocalDate = LocalDate.now()): List<LocalDate> {
+        if (terms.autoRenews != true || period == BillingPeriod.ONE_TIME) return emptyList()
+        val out = mutableListOf<LocalDate>()
+        var cycle = 1L
+        while (out.size < count && cycle <= 120L) {
+            val boundary = renewalBoundaryForCycle(cycle) ?: break
+            if (!boundary.isBefore(asOf)) {
+                out.add(boundary)
+            }
+            cycle++
+        }
+        return out
+    }
 
     /** Last day of the current auto-renewing term (one day before the next renewal billing boundary). */
     val currentCycleExpiry: LocalDate?

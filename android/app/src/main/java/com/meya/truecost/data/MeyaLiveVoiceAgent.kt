@@ -139,6 +139,8 @@ class MeyaLiveVoiceAgent(
     private val _state = MutableStateFlow(LiveVoiceState())
     val state: StateFlow<LiveVoiceState> = _state.asStateFlow()
 
+    private val sessionLock = Any()
+
     @Volatile
     private var activeSession: LiveSession? = null
     private var sessionJob: Job? = null
@@ -268,7 +270,18 @@ class MeyaLiveVoiceAgent(
                 return@launch
             }
 
-            activeSession = session
+            val published = synchronized(sessionLock) {
+                if (sessionToken.get() != token) {
+                    false
+                } else {
+                    activeSession = session
+                    true
+                }
+            }
+            if (!published) {
+                cleanupScope.launch { runCatching { session.close() } }
+                return@launch
+            }
             _state.update {
                 it.copy(
                     status = LiveVoiceStatus.ACTIVE,
@@ -314,11 +327,30 @@ class MeyaLiveVoiceAgent(
                         }
                     }
                 )
+                // If stop() raced while startAudioConversation() was starting internal jobs, tear down immediately.
+                val cancelledDuringStart = synchronized(sessionLock) {
+                    if (sessionToken.get() != token) {
+                        if (activeSession === session) activeSession = null
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (cancelledDuringStart) {
+                    timeoutJob?.cancel()
+                    timeoutJob = null
+                    cleanupScope.launch {
+                        runCatching { session.stopAudioConversation() }
+                        runCatching { session.close() }
+                    }
+                }
             } catch (e: CancellationException) {
                 timeoutJob?.cancel()
                 timeoutJob = null
-                if (activeSession === session) {
-                    activeSession = null
+                synchronized(sessionLock) {
+                    if (activeSession === session) {
+                        activeSession = null
+                    }
                 }
                 cleanupScope.launch {
                     runCatching { session.stopAudioConversation() }
@@ -329,8 +361,10 @@ class MeyaLiveVoiceAgent(
                 Log.w(TAG, "Gemini Live ($modelName) failed to start audio conversation: ${e.message}")
                 timeoutJob?.cancel()
                 timeoutJob = null
-                if (activeSession === session) {
-                    activeSession = null
+                synchronized(sessionLock) {
+                    if (activeSession === session) {
+                        activeSession = null
+                    }
                 }
                 cleanupScope.launch {
                     runCatching { session.stopAudioConversation() }
@@ -349,11 +383,14 @@ class MeyaLiveVoiceAgent(
     }
 
     fun stop() {
-        sessionToken.incrementAndGet()
+        val sess = synchronized(sessionLock) {
+            sessionToken.incrementAndGet()
+            val current = activeSession
+            activeSession = null
+            current
+        }
         timeoutJob?.cancel()
         timeoutJob = null
-        val sess = activeSession
-        activeSession = null
         sessionJob?.cancel()
         sessionJob = null
         if (sess != null) {

@@ -796,6 +796,7 @@ class MeyaViewModel(
             startDateIso = startDate.toString(),
             remindersOn = canRemind,
             renewalNoticeDays = matchingAudit?.renewalNoticeDays,
+            hasRenewalNoticeConflict = matchingAudit?.hasRenewalNoticeConflict == true,
             contractFindings = persistedFindings,
             isPrivate = scan.mode == ScanMode.PRIVATE
         )
@@ -808,11 +809,14 @@ class MeyaViewModel(
 
     fun effectiveAuditTerms(result: AuditResult?): OfferTerms? {
         result ?: return null
-        // Block saving when contract sections conflict on core pricing/tracking fields.
+        // Block saving when contract sections conflict on ANY schedule-affecting pricing/tracking field.
         val blockingConflictFields = setOf(
+            TermField.CURRENCY,
             TermField.ADVERTISED_PRICE,
             TermField.BILLING_PERIOD,
             TermField.MINIMUM_COMMITMENT_MONTHS,
+            TermField.INTRO_PRICE,
+            TermField.INTRO_MONTHS,
             TermField.TAX_EXCLUDED_PERCENT
         )
         if (result.conflicts.any { it in blockingConflictFields }) return null
@@ -821,21 +825,33 @@ class MeyaViewModel(
             return result.terms
         }
         val linked = _ui.value.linkedAuditOffer?.takeIf { it.id == result.auditedOfferId } ?: return null
-        // Never fall back to the linked ad if the contract verified a contradicting core pricing term.
+        // Never fall back to the linked ad if the contract verified a contradicting core pricing/schedule term.
         val ad = linked.terms
         val c = result.terms
         val contradictsAd = (c.advertisedPrice != null && ad.advertisedPrice != null && c.advertisedPrice != ad.advertisedPrice) ||
             (c.billingPeriod != null && ad.billingPeriod != null && c.billingPeriod != ad.billingPeriod) ||
             (c.minimumCommitmentMonths != null && ad.minimumCommitmentMonths != null && c.minimumCommitmentMonths != ad.minimumCommitmentMonths) ||
             (c.taxExcludedPercent != null && ad.taxExcludedPercent != null && c.taxExcludedPercent != ad.taxExcludedPercent) ||
-            (c.currency != null && ad.currency != null && c.currency != ad.currency)
+            (c.currency != null && ad.currency != null && c.currency != ad.currency) ||
+            (c.introPrice != null && ad.introPrice != null && c.introPrice != ad.introPrice) ||
+            (c.introMonths != null && ad.introMonths != null && c.introMonths != ad.introMonths)
         if (contradictsAd) return null
-        val base = ad.takeIf { Finance.commitmentCost(it).total != null } ?: return null
-        return if (base.autoRenews == null && c.autoRenews == true) {
-            base.copy(autoRenews = true)
-        } else {
-            base
-        }
+        // Fill missing gaps from the linked ad while preserving EVERY verified contract term (e.g. GST, fee, auto-renew).
+        val contractFields = c.evidence.map { it.field }.toSet()
+        val mergedEvidence = c.evidence + ad.evidence.filter { it.field !in contractFields }
+        val filled = OfferTerms(
+            currency = c.currency ?: ad.currency,
+            advertisedPrice = c.advertisedPrice ?: ad.advertisedPrice,
+            billingPeriod = c.billingPeriod ?: ad.billingPeriod,
+            minimumCommitmentMonths = c.minimumCommitmentMonths ?: ad.minimumCommitmentMonths,
+            introPrice = c.introPrice ?: ad.introPrice,
+            introMonths = c.introMonths ?: ad.introMonths,
+            taxExcludedPercent = c.taxExcludedPercent ?: ad.taxExcludedPercent,
+            cancellationFee = c.cancellationFee ?: ad.cancellationFee,
+            autoRenews = c.autoRenews ?: ad.autoRenews,
+            evidence = mergedEvidence
+        )
+        return filled.takeIf { Finance.commitmentCost(it).total != null }
     }
 
     fun defaultAuditSaveName(result: AuditResult?): String {
@@ -860,9 +876,18 @@ class MeyaViewModel(
                     note = f.detail
                 )
             }
-        val rawQuoteText = linked?.text ?: result.findings
-            .mapNotNull { it.quote.takeIf { q -> q.isNotBlank() } }
+        val contractQuotes = (result.terms.evidence.map { it.quote } + result.findings.map { it.quote })
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
             .joinToString("\n\n")
+        val usedContractAlone = Finance.commitmentCost(result.terms).total != null
+        val rawQuoteText = when {
+            usedContractAlone && contractQuotes.isNotBlank() -> contractQuotes
+            linked != null && contractQuotes.isNotBlank() -> "$contractQuotes\n\n${linked.text}"
+            linked != null -> linked.text
+            else -> contractQuotes
+        }
         val commitment = TrackedCommitment(
             id = "sub-${UUID.randomUUID().toString().take(8)}",
             name = name.ifBlank { defaultAuditSaveName(result) },
@@ -873,6 +898,7 @@ class MeyaViewModel(
             startDateIso = startDate.toString(),
             remindersOn = canRemind,
             renewalNoticeDays = result.renewalNoticeDays,
+            hasRenewalNoticeConflict = result.hasRenewalNoticeConflict,
             contractFindings = persistedFindings,
             isPrivate = linked?.mode == ScanMode.PRIVATE
         )
@@ -1214,7 +1240,8 @@ class MeyaViewModel(
                     auditedOfferId = linked?.id,
                     failedChunks = failedChunks,
                     unauditedPages = unauditedPages.sorted(),
-                    renewalNoticeDays = extractedNoticeDays
+                    renewalNoticeDays = extractedNoticeDays,
+                    hasRenewalNoticeConflict = distinctNoticeDays.size > 1
                 )
                 _ui.update { it.copy(readingPreview = null, auditResult = result) }
                 emitNav(route = Routes.AUDIT_RESULTS, popReading = true)
@@ -1259,12 +1286,16 @@ class MeyaViewModel(
         val today = LocalDate.now()
         val items = mutableListOf<Pair<LocalDate, String>>()
 
-        // 1. Renewal / cancel-by deadline reminder (scheduled 3 days BEFORE the effective deadline so the user can act)
-        val effectiveDeadline = target.effectiveCancelBy
-        if (effectiveDeadline != null) {
-            val alertDate = effectiveDeadline.minusDays(3).let { if (it.isBefore(today)) today else it }
-            if (!effectiveDeadline.isBefore(today)) {
-                items.add(alertDate to "Cancel by $effectiveDeadline to avoid renewal of ${target.name}.")
+        // 1. Renewal / cancel-by deadline reminders (schedule current + next 2 auto-renewal cycles; suppress if notice conflict)
+        if (!target.hasRenewalNoticeConflict && target.terms.autoRenews == true) {
+            val boundaries = schedule.upcomingRenewalBoundaries(count = 3, asOf = today)
+            val notice = target.renewalNoticeDays
+            boundaries.forEach { boundary ->
+                val deadline = if (notice != null) boundary.minusDays(1).minusDays(notice.toLong()) else boundary
+                if (!deadline.isBefore(today)) {
+                    val alertDate = deadline.minusDays(3).let { if (it.isBefore(today)) today else it }
+                    items.add(alertDate to "Cancel by $deadline to avoid renewal of ${target.name}.")
+                }
             }
         }
 

@@ -19,4 +19,14 @@ class PersonalInfoRedactorTest {
         assertTrue(res.clean.contains("₹999"))
         assertTrue(res.removed.size >= 5)
     }
+
+    @Test
+    fun `redacts lowercase and mixed-case PAN numbers`() {
+        val raw = "Member PAN abcde1234f and secondary AbCdE9876z on file."
+        val res = PersonalInfoRedactor.redact(raw)
+
+        assertFalse(res.clean.contains("abcde1234f"))
+        assertFalse(res.clean.contains("AbCdE9876z"))
+        assertTrue(res.removed.size == 2)
+    }
 }

@@ -27,7 +27,7 @@ object PersonalInfoRedactor {
 
     private val rules = listOf(
         Rule(Kind.EMAIL, Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE)),
-        Rule(Kind.ID_NUMBER, Regex("\\b[A-Z]{5}[0-9]{4}[A-Z]\\b")), // PAN
+        Rule(Kind.ID_NUMBER, Regex("\\b[A-Z]{5}[0-9]{4}[A-Z]\\b", RegexOption.IGNORE_CASE)), // PAN
         Rule(Kind.ID_NUMBER, Regex("\\b\\d{4}[ -]\\d{4}[ -]\\d{4}\\b")), // Aadhaar
         Rule(Kind.PHONE, Regex("(?:\\+91[ -]?)?\\b[6-9]\\d{4}[ -]?\\d{5}\\b")), // Indian mobile
         Rule(Kind.PHONE, Regex("\\+\\d{1,3}[ -]?\\d{6,12}\\b")),
