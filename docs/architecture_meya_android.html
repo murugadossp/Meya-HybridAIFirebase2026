@@ -1,0 +1,1628 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>✦ meya — Android Architecture</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: var(--font-sans);
+      color: #f7f8f7;
+      background: #0b0c0c;
+      --muted: #b8bfbb;
+      --line: #363c38;
+      --device: #6be65b;
+      --cloud: #f2b84b;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    h1, h2, h3, p, ul, ol { margin: 0; }
+    h1, h2, h3 { font-family: var(--font-display); }
+    a, button { color: inherit; font: inherit; }
+    a:focus-visible, button:focus-visible { outline: 2px solid var(--device); outline-offset: 4px; }
+
+    .deck {
+      min-height: 100dvh;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 14px;
+      padding: 16px;
+    }
+
+    .slide {
+      width: min(100vw - 32px, (100dvh - 84px) * 16 / 9);
+      aspect-ratio: 16 / 9;
+      container-type: inline-size;
+      background: #101112;
+      background-image: radial-gradient(ellipse at 9% 0%, #1b2920, transparent 49%);
+      box-shadow: 0 0 0 1px var(--line), 0 24px 70px #0008;
+    }
+
+    .canvas {
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 2.35cqw;
+      padding: 3.15cqw 3.5cqw 2.65cqw;
+      font-size: 1.22cqw;
+      line-height: 1.4;
+    }
+
+    .masthead { display: flex; justify-content: space-between; align-items: flex-start; gap: 2cqw; }
+    .eyebrow, .stack, .lane {
+      font: 650 0.94cqw / 1.3 ui-monospace, "SF Mono", Consolas, monospace;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .eyebrow { color: var(--device); }
+    .stack { color: var(--muted); padding-top: 0.2cqw; text-align: right; }
+    h1 { margin: 0.52cqw 0 0.54cqw; font-size: 4.35cqw; line-height: 1; letter-spacing: -0.055em; }
+    .summary { color: var(--muted); font-size: 1.38cqw; }
+
+    code {
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 0.9em;
+      overflow-wrap: anywhere;
+    }
+
+    .arrow::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      top: 0;
+      width: 0.34cqw;
+      height: 0.34cqw;
+      border: solid currentColor;
+      border-width: 1px 1px 0 0;
+      transform: translate(-1px, -55%) rotate(45deg);
+    }
+    .footer {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2cqw;
+      border-top: 1px solid var(--line);
+      padding-top: 1cqw;
+    }
+    .footer h2 { font-size: 1.2cqw; }
+    .footer p { font-size: 1.05cqw; color: var(--muted); margin-top: 0.2cqw; }
+    .stack-facts { grid-template-columns: 1fr 1.15fr 1fr; gap: 1.65cqw; }
+
+    /* Slide 1: Interactive Trace */
+    .trace-slide {
+      background: radial-gradient(ellipse at 19% 50%, #1e3022, transparent 47%), #101112;
+    }
+    .trace-canvas { grid-template-rows: auto minmax(0, 1fr); gap: 1.75cqw; }
+    .trace-layout { display: grid; grid-template-columns: 28fr 72fr; gap: 2.5cqw; min-height: 0; }
+    .trace-intake {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      margin: 0;
+      padding-right: 1.9cqw;
+      border-right: 1px solid var(--line);
+      min-width: 0;
+    }
+    .trace-artwork { display: grid; place-items: center; min-height: 0; }
+    .trace-artwork img { display: block; width: 114%; height: 100%; min-height: 0; object-fit: contain; }
+    .trace-intake figcaption { padding: 0.9cqw 0 0.7cqw; }
+
+    .trace-system {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: 0.85cqw;
+      min-height: 0;
+    }
+    .trace-intake h2, .trace-system h2 {
+      font-size: 1.7cqw;
+      line-height: 1.1;
+      letter-spacing: -0.034em;
+    }
+    .trace-intake p, .trace-system p { margin-top: 0.34cqw; color: var(--muted); }
+    .trace-flow-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1cqw; }
+    .trace-picker { display: flex; flex-wrap: wrap; justify-content: flex-end; flex: 0 0 auto; gap: 0.34cqw; }
+    .trace-picker button {
+      padding: 0.53cqw 0.85cqw;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #171a18;
+      color: var(--muted);
+      font-size: 0.99cqw;
+      cursor: pointer;
+    }
+    .trace-picker [data-show-route="offline"] { --button-accent: var(--device); }
+    .trace-picker [data-show-route="online"] { --button-accent: var(--cloud); }
+    .trace-picker [aria-pressed="true"] { border-color: var(--button-accent); color: var(--button-accent); }
+    .trace-picker button:hover { background: #252a26; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+    .trace-prepare { max-width: 68%; border-radius: 0.4cqw; }
+    .trace-prepare h2 { font-size: 1.51cqw; }
+    .trace-prepare p { font-size: 1.07cqw; }
+    .trace-circuit {
+      --rail: 1.35cqw;
+      --rail-inset: 0.55cqw;
+      --lane-gap: 0.65cqw;
+      --first-lane: calc(20% + (2 * var(--rail-inset) - var(--lane-gap)) / 4);
+      --second-lane: calc(100% - var(--first-lane));
+      position: relative;
+      display: grid;
+      grid-template-rows: 0.72fr 1.28fr;
+      gap: var(--lane-gap);
+      padding: var(--rail-inset) var(--rail);
+      min-height: 0;
+      isolation: isolate;
+    }
+    .trace-circuit::before, .trace-circuit::after {
+      position: absolute;
+      content: "";
+      width: 50%;
+      height: var(--second-lane);
+      border: solid #59695e;
+      border-width: 0;
+      pointer-events: none;
+      z-index: -1;
+    }
+    .trace-circuit::before { top: 0; left: 0; border-top-width: 1px; border-left-width: 1px; border-top-left-radius: 0.38cqw; }
+    .trace-circuit::after { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; border-bottom-right-radius: 0.38cqw; }
+    .trace-path {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 0.75cqw;
+      border: 1px solid var(--line);
+      border-radius: 0.6cqw;
+      background: #171a18;
+      --wire: #59695e;
+    }
+    .trace-path::before, .trace-path::after {
+      position: absolute;
+      top: 50%;
+      content: "";
+      width: calc(var(--rail) + 1px);
+      border-top: 1px solid var(--wire);
+    }
+    .trace-path::before { right: 100%; }
+    .trace-path::after { left: 100%; }
+    .trace-local { --accent: var(--device); --tint: #18251c; }
+    .trace-remote { --accent: var(--cloud); --tint: #262016; }
+    .trace-slide[data-route="offline"] { --trace: var(--device); --result-step: 7; }
+    .trace-slide[data-route="online"] { --trace: var(--cloud); --result-step: 7; }
+    .trace-slide[data-route="offline"] .trace-circuit { --selected-lane: var(--first-lane); }
+    .trace-slide[data-route="online"] .trace-circuit { --selected-lane: var(--second-lane); }
+    .trace-slide[data-route="offline"] .trace-local,
+    .trace-slide[data-route="online"] .trace-remote {
+      background: var(--tint);
+      border-color: var(--accent);
+      --wire: var(--accent);
+    }
+    .trace-lane-heading { display: flex; justify-content: space-between; gap: 0.5cqw; padding: 0 0.18cqw; }
+    .trace-system .path-name { color: var(--accent); margin: 0 0 0.43cqw; font-size: 0.94cqw; line-height: 1.3; letter-spacing: 0.09em; }
+    .trace-system .path-location { margin: 0; color: var(--muted); font-size: 0.84cqw; text-align: right; }
+    .trace-steps {
+      display: grid;
+      grid-template-columns: minmax(0, 0.95fr) 1.5cqw minmax(0, 1.15fr) 1.5cqw minmax(0, 0.9fr);
+      align-items: center;
+      gap: 0.42cqw;
+    }
+    .trace-component {
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+      padding: 0.57cqw 0.72cqw;
+      border: 1px solid #455047;
+      border-radius: 0.36cqw;
+      background: #101512;
+    }
+    .trace-component h3 { font-size: 1.23cqw; line-height: 1.12; }
+    .trace-component p { font-size: 0.96cqw; line-height: 1.23; }
+    .trace-component.firebase { border-color: #c79242; background: #3b2b13; color: #ffcd76; }
+    .trace-component.firebase p { color: #f1dab6; }
+    .trace-local .trace-component.firebase { border-color: #47734f; background: #1d3122; color: #a4ed94; }
+    .trace-local .trace-component.firebase p { color: #c0d9c1; }
+    .trace-step-arrow { border-top: 1px solid var(--wire); color: var(--wire); position: relative; }
+    .trace-step-arrow.boundary { border-top-style: dashed; }
+    .trace-remote .trace-steps { grid-template-columns: 0.85fr 1.5cqw 0.88fr 1.5cqw 1.45fr; }
+    .trace-branch {
+      position: relative;
+      display: grid;
+      grid-template-rows: repeat(3, 1fr);
+      gap: 0.32cqw;
+      padding-left: 0.85cqw;
+      border-left: 1.5px solid var(--wire);
+    }
+    .trace-branch-item {
+      position: relative;
+      padding: 0.34cqw 0.62cqw;
+      border: 1px solid #c79242;
+      border-radius: 0.42cqw;
+      background: #2b2112;
+      display: grid;
+      align-content: center;
+    }
+    .trace-branch-item::before {
+      content: "";
+      position: absolute;
+      left: -0.9cqw;
+      top: 50%;
+      width: 0.85cqw;
+      border-top: 1.5px solid var(--wire);
+    }
+    .trace-branch-item h3 { font-size: 0.96cqw; line-height: 1.1; color: #ffcd76; }
+    .trace-branch-item p { font-size: 0.78cqw; line-height: 1.16; margin-top: 0.1cqw; color: #f1dab6; }
+    .trace-slide[data-route="online"].is-playing .trace-branch-item {
+      animation: trace-node 690ms ease-out calc(var(--step, 5) * 450ms) both;
+    }
+    .trace-results { border-top: 1px solid var(--line); border-radius: 0.4cqw; padding-top: 0.57cqw; }
+    .trace-results > h2 { text-align: center; margin-bottom: 0.62cqw; }
+    .trace-results-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.95cqw; }
+    .trace-results-grid section + section { border-left: 1px solid var(--line); padding-left: 0.9cqw; }
+    .trace-results h3 { font-size: 1.22cqw; line-height: 1.15; }
+    .trace-results p { font-size: 1.01cqw; line-height: 1.28; }
+    .trace-packet { display: none; }
+
+    @media screen and (prefers-reduced-motion: no-preference) {
+      .trace-slide.is-playing :is(.trace-prepare, .trace-results),
+      .trace-slide[data-route="offline"].is-playing .trace-local .trace-component,
+      .trace-slide[data-route="online"].is-playing .trace-remote .trace-component {
+        animation: trace-node 690ms ease-out calc(var(--step, 0) * 450ms) both;
+      }
+      .trace-slide.is-playing .trace-results { --step: var(--result-step); }
+      .trace-slide[data-route="offline"].is-playing .trace-local .trace-step-arrow::before,
+      .trace-slide[data-route="online"].is-playing .trace-remote .trace-step-arrow::before,
+      .trace-slide.is-playing .trace-packet {
+        position: absolute;
+        width: clamp(6px, 0.58cqw, 10px);
+        aspect-ratio: 1;
+        top: 0;
+        border-radius: 50%;
+        background: #f7f8f7;
+        box-shadow: 0 0 0 2px var(--trace), 0 0 0.7cqw var(--trace);
+        pointer-events: none;
+        transform: translate(-50%, -50%);
+        opacity: 0;
+      }
+      .trace-slide[data-route="offline"].is-playing .trace-local .trace-step-arrow::before,
+      .trace-slide[data-route="online"].is-playing .trace-remote .trace-step-arrow::before {
+        content: "";
+        animation: var(--packet-animation, trace-packet) 410ms linear calc(var(--step) * 450ms) both;
+      }
+    }
+
+    @media screen and (min-width: 881px) and (min-height: 521px) and (prefers-reduced-motion: no-preference) {
+      .trace-slide.is-playing .trace-packet { display: block; z-index: 1; }
+      .trace-slide.is-playing .trace-packet.inbound { animation: trace-in 540ms linear 110ms both; }
+      .trace-slide.is-playing .trace-packet.outbound {
+        animation: trace-out 540ms linear calc((var(--result-step) - 1) * 450ms) both;
+      }
+    }
+
+    @keyframes trace-node {
+      0%, 100% { box-shadow: 0 0 0 1px transparent; }
+      36% { box-shadow: 0 0 0 1px var(--trace), 0 0 0.9cqw color-mix(in srgb, var(--trace) 35%, transparent); }
+    }
+    @keyframes trace-packet {
+      0% { opacity: 0; left: 0; }
+      16%, 84% { opacity: 1; }
+      100% { opacity: 0; left: 100%; }
+    }
+    @keyframes trace-in {
+      0% { opacity: 0; left: 50%; top: 0; }
+      10%, 94% { opacity: 1; }
+      70% { left: 0; top: 0; }
+      96% { left: 0; top: var(--selected-lane); }
+      100% { opacity: 0; left: var(--rail); top: var(--selected-lane); }
+    }
+    @keyframes trace-out {
+      0% { opacity: 0; left: calc(100% - var(--rail)); top: var(--selected-lane); }
+      8%, 93% { opacity: 1; }
+      5% { left: 100%; top: var(--selected-lane); }
+      32% { left: 100%; top: 100%; }
+      100% { opacity: 0; left: 50%; top: 100%; }
+    }
+
+    /* Shared stack & card layouts */
+    .stack-canvas { grid-template-rows: auto minmax(0, 1fr) auto; gap: 1.45cqw; }
+    .stack-routes { display: grid; grid-template-columns: 0.95fr 1.05fr; gap: 1.4cqw; min-height: 0; }
+    .stack-route {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      padding: 1.1cqw 1.35cqw;
+      border-top: 2px solid var(--path-color);
+      border-radius: 0 0 0.58cqw 0.58cqw;
+      background: var(--path-bg);
+    }
+    .stack-offline { --path-color: var(--device); --path-bg: #17241b; }
+    .stack-cloud { --path-color: var(--cloud); --path-bg: #261f15; }
+    .stack-neutral { --path-color: #7c8b81; --path-bg: #171a18; }
+    .stack-route .lane { color: var(--path-color); }
+    .stack-route h2 { margin-top: 0.25cqw; font-size: 1.75cqw; line-height: 1.12; letter-spacing: -0.033em; }
+    .stack-constraint { margin-top: 0.25cqw; color: var(--muted); font-size: 1.05cqw; }
+    .stack-steps {
+      display: grid;
+      flex: 1;
+      align-content: space-evenly;
+      margin-top: 0.75cqw;
+      padding: 0;
+      list-style: none;
+      border-left: 1px solid var(--path-color);
+    }
+    .stack-steps li { position: relative; padding-left: 0.85cqw; }
+    .stack-steps li + li { margin-top: 0.55cqw; }
+    .stack-steps li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.55em;
+      width: 0.4em;
+      height: 0.4em;
+      border-radius: 50%;
+      background: var(--path-color);
+      transform: translateX(-50%);
+    }
+    .stack-route h3 { font-size: 1.12cqw; line-height: 1.2; }
+    .stack-steps p { color: var(--muted); margin-top: 0.16cqw; font-size: 1.02cqw; line-height: 1.32; }
+    .stack-route-note { margin-top: auto; padding-top: 0.6cqw; color: var(--muted); font-size: 0.98cqw; }
+
+    /* 2x2 Pillar Grid (Slide 2) */
+    .pillars-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 0.9cqw;
+      min-height: 0;
+    }
+    .pillar-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      padding: 0.82cqw 1.1cqw;
+      border-top: 2px solid var(--path-color);
+      border-radius: 0 0 0.55cqw 0.55cqw;
+      background: var(--path-bg);
+    }
+    .pillar-card .lane { color: var(--path-color); font-size: 0.86cqw; }
+    .pillar-card h2 { margin-top: 0.2cqw; font-size: 1.52cqw; line-height: 1.12; letter-spacing: -0.03em; }
+    .pillar-list {
+      margin-top: 0.45cqw;
+      padding-left: 1.1cqw;
+      display: grid;
+      gap: 0.25cqw;
+      color: var(--muted);
+      font-size: 0.94cqw;
+      line-height: 1.24;
+    }
+    .pillar-list strong { color: #f7f8f7; font-weight: 600; }
+
+    /* Pills (Slide 3) & Tool Chips (Slide 4) */
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35cqw;
+      margin-top: 0.45cqw;
+    }
+    .chip {
+      padding: 0.22cqw 0.55cqw;
+      border: 1px solid #59695e;
+      border-radius: 999px;
+      background: #101512;
+      font-size: 0.92cqw;
+      line-height: 1.25;
+      color: #e4eae6;
+    }
+    .chip.accent-cloud { border-color: #8f6b32; background: #1e1810; color: #ffcd76; }
+    .chip.accent-device { border-color: #3f6e44; background: #132117; color: #a4ed94; }
+
+    .tools-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.32cqw;
+      margin-top: 0.38cqw;
+    }
+    .tool-item {
+      padding: 0.32cqw 0.5cqw;
+      border: 1px solid #354739;
+      border-radius: 0.36cqw;
+      background: #101712;
+    }
+    .tool-item.span-2 { grid-column: 1 / -1; }
+    .tool-item > code { color: #a4ed94; font-size: 0.85cqw; font-weight: 600; display: block; }
+    .tool-item p { color: var(--muted); font-size: 0.82cqw; line-height: 1.16; margin-top: 0.1cqw; }
+
+    /* Live API Dedicated Slide (Slide 4) */
+    .live-layout {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 0.65cqw;
+      min-height: 0;
+    }
+    .live-loop {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 1.5cqw minmax(0, 1.15fr) 1.5cqw minmax(0, 1.15fr) 1.5cqw minmax(0, 1fr);
+      align-items: center;
+      gap: 0.4cqw;
+      padding: 0.45cqw 0.7cqw;
+      border: 1px solid #3d5243;
+      border-radius: 0.55cqw;
+      background: #141d17;
+    }
+    .live-node {
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 0.4cqw 0.58cqw;
+      border: 1px solid #455047;
+      border-radius: 0.36cqw;
+      background: #101512;
+      min-width: 0;
+    }
+    .live-node.cloud { border-color: #c79242; background: #2b2011; color: #ffcd76; }
+    .live-node.cloud p { color: #f1dab6; }
+    .live-node.kotlin { border-color: #47734f; background: #1a2d1f; color: #a4ed94; }
+    .live-node.kotlin p { color: #c0d9c1; }
+    .live-node h3 { font-size: 1.02cqw; line-height: 1.15; }
+    .live-node p { font-size: 0.84cqw; line-height: 1.18; color: var(--muted); margin-top: 0.12cqw; }
+    .live-arrow {
+      border-top: 1px solid var(--device);
+      color: var(--device);
+      position: relative;
+    }
+    .live-arrow.bidir { border-top-style: dashed; border-top-color: var(--cloud); color: var(--cloud); }
+    .live-arrow.bidir::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 0.34cqw;
+      height: 0.34cqw;
+      border: solid currentColor;
+      border-width: 0 0 1px 1px;
+      transform: translate(1px, -55%) rotate(45deg);
+    }
+    .live-columns {
+      display: grid;
+      grid-template-columns: 1.32fr 0.88fr;
+      gap: 1.15cqw;
+      min-height: 0;
+    }
+    #live-agent .stack-route { padding: 0.75cqw 1cqw; }
+    #live-agent .stack-route h2 { font-size: 1.4cqw; }
+    .guardrail-list {
+      display: grid;
+      flex: 1;
+      align-content: space-evenly;
+      gap: 0.38cqw;
+      margin-top: 0.38cqw;
+      padding: 0;
+      list-style: none;
+    }
+    .guardrail-item {
+      padding: 0.38cqw 0.56cqw;
+      border-left: 2px solid var(--path-color);
+      border-radius: 0 0.36cqw 0.36cqw 0;
+      background: #1a1610;
+    }
+    .guardrail-item h3 { font-size: 0.96cqw; color: #ffcd76; }
+    .guardrail-item p { font-size: 0.84cqw; line-height: 1.2; color: var(--muted); margin-top: 0.12cqw; }
+
+    /* 19 Screens Grid (Slide 5) */
+    .screens-grid {
+      display: grid;
+      grid-template-columns: 1.12fr 0.88fr;
+      grid-template-rows: auto 1fr;
+      gap: 1.05cqw;
+      min-height: 0;
+    }
+    .screen-group {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      padding: 0.85cqw 1.05cqw;
+      border-top: 2px solid var(--path-color);
+      border-radius: 0 0 0.5cqw 0.5cqw;
+      background: var(--path-bg);
+    }
+    .screen-group.span-rows { grid-row: 1 / -1; }
+    .screen-group .lane { color: var(--path-color); font-size: 0.84cqw; margin-bottom: 0.35cqw; }
+    .screen-list {
+      list-style: none;
+      padding: 0;
+      display: grid;
+      gap: 0.34cqw;
+      font-size: 0.94cqw;
+      line-height: 1.24;
+    }
+    .screen-list li {
+      display: grid;
+      grid-template-columns: 1.75cqw 1fr;
+      gap: 0.42cqw;
+      align-items: baseline;
+    }
+    .screen-num {
+      font: 700 0.84cqw / 1.2 ui-monospace, "SF Mono", Consolas, monospace;
+      color: var(--path-color);
+    }
+    .screen-desc { color: var(--muted); }
+    .screen-desc strong { color: #f7f8f7; font-weight: 600; }
+    .cta-tag {
+      display: inline-block;
+      padding: 0.04cqw 0.38cqw;
+      border: 1px solid #47734f;
+      border-radius: 999px;
+      background: #182b1d;
+      color: #a4ed94;
+      font-size: 0.82cqw;
+      font-weight: 600;
+      vertical-align: baseline;
+    }
+
+    /* Trust Core 3-column Grid (Slide 6) */
+    .core-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.2cqw;
+      min-height: 0;
+    }
+
+    /* Backup B6: Cross-Platform Image & OCR Table */
+    .ocr-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid var(--line);
+      border-radius: 0.7cqw;
+      overflow: hidden;
+      background: #141715;
+    }
+    .ocr-table th, .ocr-table td {
+      text-align: left;
+      padding: 1.25cqw 1.35cqw;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    .ocr-table th {
+      font: 650 1.02cqw / 1.2 ui-monospace, "SF Mono", Consolas, monospace;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: #191d1a;
+    }
+    .ocr-table td { font-size: 1.24cqw; line-height: 1.46; color: var(--muted); }
+    .ocr-table td strong { color: #f7f8f7; }
+    .ocr-table tr:last-child td { border-bottom: 0; }
+    .ocr-table tr.is-android td { background: rgba(107, 230, 91, 0.06); }
+    .ocr-table tr.is-android td:first-child strong { color: var(--device); }
+    #ocr-accuracy .stack-route { padding: 1.35cqw 1.55cqw; }
+    #ocr-accuracy .stack-route > div { height: 100%; display: flex; flex-direction: column; }
+    #ocr-accuracy .stack-steps {
+      flex: 1;
+      display: grid;
+      grid-template-rows: repeat(3, 1fr);
+      align-items: center;
+      gap: 1.05cqw;
+      margin-top: 1.1cqw;
+    }
+    #ocr-accuracy .stack-steps li {
+      padding: 0.72cqw 0.95cqw;
+      border-radius: 0.55cqw;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    #ocr-accuracy .stack-steps h3 { font-size: 1.18cqw; margin-bottom: 0.25cqw; }
+    #ocr-accuracy .stack-steps p { font-size: 1.02cqw; line-height: 1.36; }
+
+    /* Controls */
+    .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+    .controls a, .controls button {
+      min-height: 36px;
+      padding: 7px 13px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: var(--muted);
+      background: transparent;
+      font-size: 14px;
+      line-height: 20px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .controls [aria-current="page"] { color: var(--device); border-color: var(--line); background: #17231b; }
+    .controls :is(a, button):hover { background: #202522; color: #f7f8f7; }
+    .controls { align-items: center; }
+    .controls .nav-divider { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+    .controls .nav-group-label {
+      font: 650 11px / 1 ui-monospace, "SF Mono", Consolas, monospace;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--cloud);
+      padding: 0 4px;
+    }
+    .controls a.backup-link {
+      border-style: dashed;
+      border-color: color-mix(in srgb, var(--cloud) 40%, var(--line));
+    }
+    .controls a.backup-link[aria-current="page"] {
+      color: var(--cloud);
+      border-style: solid;
+      border-color: var(--cloud);
+      background: #2b2112;
+    }
+    .backup-badge {
+      display: inline-block;
+      margin-left: 0.5cqw;
+      padding: 0.12cqw 0.48cqw;
+      border: 1px solid color-mix(in srgb, var(--cloud) 55%, transparent);
+      border-radius: 999px;
+      color: var(--cloud);
+      background: color-mix(in srgb, var(--cloud) 12%, transparent);
+      font: 650 0.78cqw / 1.2 ui-monospace, "SF Mono", Consolas, monospace;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      vertical-align: middle;
+    }
+
+    @media screen and (max-width: 880px), screen and (max-height: 520px) {
+      .deck { place-content: start center; padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+      .slide { width: min(100vw - 32px, 760px); aspect-ratio: auto; }
+      .canvas { height: auto; gap: 22px; padding: clamp(18px, 4cqw, 30px); font-size: 15px; }
+      .masthead { display: block; }
+      .stack { margin-top: 8px; text-align: left; }
+      .eyebrow, .stack, .lane, .pillar-card .lane, .screen-group .lane { font-size: 12px; }
+      h1 { margin: 8px 0; font-size: clamp(32px, 7.5cqw, 52px); }
+      .summary { font-size: 16px; }
+      .footer, .stack-facts { grid-template-columns: 1fr; gap: 14px; padding-top: 14px; }
+      .footer h2 { font-size: 17px; }
+      .footer p { font-size: 14px; }
+      .trace-layout { grid-template-columns: 1fr; gap: 22px; }
+      .trace-intake { grid-template-rows: auto auto; padding: 0 0 18px; border-right: 0; border-bottom: 1px solid var(--line); }
+      .trace-artwork img { width: min(100%, 310px); height: clamp(180px, 62cqw, 285px); }
+      .trace-intake h2, .trace-system h2, .stack-route h2, #live-agent .stack-route h2, .pillar-card h2 { font-size: 20px; }
+      .trace-flow-header { display: grid; gap: 12px; }
+      .trace-prepare { max-width: none; }
+      .trace-picker { justify-content: flex-start; gap: 6px; }
+      .trace-picker button { padding: 8px 12px; font-size: 14px; min-height: 44px; }
+      .trace-circuit { padding: 0; gap: 12px; grid-template-rows: auto auto; }
+      .trace-circuit::before, .trace-circuit::after, .trace-path::before, .trace-path::after { display: none; }
+      .trace-steps { grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr) 12px minmax(0, 1fr); }
+      .trace-results-grid { grid-template-columns: 1fr; gap: 12px; }
+      .trace-results-grid section + section { border-left: 0; border-top: 1px solid var(--line); padding: 12px 0 0; }
+      .stack-routes, .pillars-grid, .screens-grid, .core-grid, .tools-grid, .live-columns { grid-template-columns: 1fr; grid-template-rows: auto; gap: 14px; }
+      .live-loop { grid-template-columns: 1fr; gap: 8px; }
+      .live-arrow { display: none; }
+      .live-node h3, .guardrail-item h3 { font-size: 15px; }
+      .live-node p, .guardrail-item p { font-size: 13px; }
+      .screen-group.span-rows, .tool-item.span-2 { grid-row: auto; grid-column: auto; }
+      .pillar-list, .stack-steps p, .stack-constraint, .stack-route-note, .screen-list, .tool-item p { font-size: 14px; }
+      .stack-route h3, .tool-item code, .chip, .cta-tag { font-size: 13px; }
+      .screen-list li { grid-template-columns: 28px 1fr; }
+      .screen-num { font-size: 12px; }
+    }
+
+    @page { size: 13.3333in 7.5in; margin: 0; }
+    @media print {
+      :root { print-color-adjust: exact; }
+      .deck { display: block; padding: 0; min-height: 0; }
+      .slide, .slide[hidden] { display: block; width: 13.3333in; height: 7.5in; box-shadow: none; break-inside: avoid; }
+      .slide + .slide { break-before: page; }
+      .controls, .trace-picker { display: none; }
+      .trace-slide .trace-path { background: var(--tint); border-color: var(--accent); --wire: var(--accent); }
+    }
+  </style>
+</head>
+<body>
+  <main class="deck" aria-label="Meya Android architecture slides">
+    <!-- SLIDE 1: INTERACTIVE DATA FLOW -->
+    <section class="slide trace-slide" id="android" aria-labelledby="android-title" data-route="offline">
+      <div class="canvas trace-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">System architecture</p>
+            <h1 id="android-title"><span style="color: var(--device);">✦</span> meya</h1>
+            <p class="summary">See the true cost behind every offer, fine print, and renewal — privately, in your own language, before you pay.</p>
+          </div>
+          <p class="stack">Android · Kotlin 2.4 / Jetpack Compose</p>
+        </header>
+
+        <div class="trace-layout">
+          <figure class="trace-intake">
+            <div class="trace-artwork"><img src="architecture-assets/ios-intake.png" alt="Illustration of a phone beside a paper contract, with matching highlighted clauses"></div>
+            <figcaption>
+              <h2>Offer or contract</h2>
+              <p>Paste text, capture full-res camera via <code>TakePicture</code> + <code>FileProvider</code>, or import a screenshot, PDF or text file.</p>
+            </figcaption>
+          </figure>
+
+          <div class="trace-system" role="region" aria-label="Android data flow">
+            <div class="trace-flow-header">
+              <section class="trace-prepare">
+                <h2>Prepare text on Android</h2>
+                <p>ML Kit OCR and PDFBox-Android extract images and per-page PDF text locally. <code>PromptInjectionFilter</code> strips adversarial lines before any model sees text.</p>
+              </section>
+              <div class="trace-picker" role="group" aria-label="Animate an Android inference path">
+                <button type="button" data-show-route="offline" data-announcement="Offline selected. Firebase AI Logic routes to Gemini Nano via Android AICore on this device." aria-pressed="true">Offline</button>
+                <button type="button" data-show-route="online" data-announcement="Online selected. User-approved redacted text goes through Firebase AI Logic with App Check to Gemini on Agent Platform." aria-pressed="false">Online</button>
+                <button type="button" data-replay aria-label="Replay the selected path">Replay</button>
+              </div>
+            </div>
+            <p class="sr-only" data-route-status role="status"></p>
+
+            <div class="trace-circuit">
+              <span class="trace-packet inbound" aria-hidden="true"></span>
+              <span class="trace-packet outbound" aria-hidden="true"></span>
+              <section class="trace-path trace-local" aria-labelledby="android-offline-label">
+                <div class="trace-lane-heading">
+                  <h2 class="lane path-name" id="android-offline-label">Offline inference</h2>
+                  <p class="lane path-location">Stays on Android phone</p>
+                </div>
+                <div class="trace-steps">
+                  <div class="trace-component firebase" style="--step: 1">
+                    <h3>Firebase AI Logic</h3>
+                    <p><code>ONLY_ON_DEVICE</code> Private &amp; Smart first-try</p>
+                  </div>
+                  <span class="trace-step-arrow arrow" style="--step: 2" aria-hidden="true"></span>
+                  <div class="trace-component" style="--step: 3">
+                    <h3>Android AICore</h3>
+                    <p><code>firebase-ai-ondevice:16.0.0-beta08</code></p>
+                  </div>
+                  <span class="trace-step-arrow arrow" style="--step: 4" aria-hidden="true"></span>
+                  <div class="trace-component" style="--step: 5">
+                    <h3>Gemini Nano</h3>
+                    <p>Structured JSON terms &amp; verbatim quotes</p>
+                  </div>
+                </div>
+              </section>
+
+              <section class="trace-path trace-remote" aria-labelledby="android-online-label">
+                <div class="trace-lane-heading">
+                  <h2 class="lane path-name" id="android-online-label">Online inference</h2>
+                  <p class="lane path-location">Smart fallback, Cloud scans, PDF audit, Gemini TTS &amp; Live API</p>
+                </div>
+                <div class="trace-steps">
+                  <div class="trace-component" style="--step: 1">
+                    <h3>Approve masked text</h3>
+                    <p><code>PersonalInfoRedactor</code> masks PII; no raw bitmaps</p>
+                  </div>
+                  <span class="trace-step-arrow arrow boundary" style="--step: 2" aria-hidden="true"></span>
+                  <div class="trace-component firebase" style="--step: 3">
+                    <h3>Firebase AI Logic</h3>
+                    <p>Play Integrity + limited-use App Check tokens</p>
+                  </div>
+                  <span class="trace-step-arrow arrow" style="--step: 4" aria-hidden="true"></span>
+                  <div class="trace-branch" aria-label="Agent Platform 3-way cloud branch">
+                    <div class="trace-branch-item" style="--step: 5">
+                      <h3>Gemini 4 / 3.8 · Extraction &amp; Audit</h3>
+                      <p><strong>When:</strong> Smart fallback &amp; multi-page PDF contracts after PII consent</p>
+                    </div>
+                    <div class="trace-branch-item" style="--step: 5">
+                      <h3>Gemini TTS · 5 Indian Languages</h3>
+                      <p><strong>When:</strong> Tap Listen → 24 kHz PCM stream (standing Cloud Voice opt-in)</p>
+                    </div>
+                    <div class="trace-branch-item" style="--step: 5">
+                      <h3>Gemini Live · 7 Kotlin Tools</h3>
+                      <p><strong>When:</strong> Tap Talk live → 2-way voice + local paise math &amp; save confirm</p>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <section class="trace-results">
+              <h2>Results on Android</h2>
+              <div class="trace-results-grid">
+                <section><h3>Offer cost &amp; voice</h3><p>Verify value-in-quote evidence, calculate totals in integer paise, stream 5-language Meya Voice via <code>AudioTrack</code>, or chat live.</p></section>
+                <section><h3>Contract audit</h3><p>Preserve PDF page provenance, flag ad-vs-contract differences, extract renewal notice days, and Save to Subscriptions directly.</p></section>
+                <section><h3>Local persistence</h3><p>Store scans, commitments &amp; expenses atomically in DataStore. Schedule multi-payment &amp; cancel-by reminders via WorkManager.</p></section>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: FIREBASE AI LOGIC 4 PILLARS OVERVIEW (AIRY EXECUTIVE SUMMARY) -->
+    <section class="slide" id="firebase-ai" aria-labelledby="firebase-ai-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Firebase AI Logic stack · Overview</p>
+            <h1 id="firebase-ai-title">4 Pillars of Meya AI</h1>
+            <p class="summary">Four modular Firebase AI Logic pillars — each detailed on the following slides.</p>
+          </div>
+          <p class="stack">Firebase BoM 35.2.0 / Agent Platform</p>
+        </header>
+
+        <div class="pillars-grid">
+          <section class="pillar-card stack-offline" aria-labelledby="pillar-1-title">
+            <div>
+              <p class="lane">Pillar 01 · Backup B1</p>
+              <h2 id="pillar-1-title">Hybrid Inference</h2>
+              <p class="stack-route-note">Runs on-device Gemini Nano first, escalating to Cloud Gemini only with user consent.</p>
+              <div class="chip-row">
+                <span class="chip accent">ONLY_ON_DEVICE</span>
+                <span class="chip">Gemini Nano (AICore)</span>
+                <span class="chip">Gemini 4 / 3.8 Fallback</span>
+              </div>
+            </div>
+            <p class="stack-constraint"><a href="#pillar-hybrid">Open Backup B1 →</a></p>
+          </section>
+
+          <section class="pillar-card stack-cloud" aria-labelledby="pillar-2-title">
+            <div>
+              <p class="lane">Pillar 02 · Backup B2</p>
+              <h2 id="pillar-2-title">Security &amp; App Check</h2>
+              <p class="stack-route-note">Replay-protected attestation, prompt-injection defense, and pre-cloud PII redaction.</p>
+              <div class="chip-row">
+                <span class="chip accent">Play Integrity</span>
+                <span class="chip">Limited-Use Tokens</span>
+                <span class="chip">Zero Raw Bitmaps</span>
+              </div>
+            </div>
+            <p class="stack-constraint"><a href="#pillar-security">Open Backup B2 →</a></p>
+          </section>
+
+          <section class="pillar-card stack-cloud" aria-labelledby="pillar-3-title">
+            <div>
+              <p class="lane">Pillar 03 · Backup B3</p>
+              <h2 id="pillar-3-title">Streaming Gemini TTS</h2>
+              <p class="stack-route-note">Low-latency 24 kHz PCM spoken summaries across 5 voices and 5 Indian languages.</p>
+              <div class="chip-row">
+                <span class="chip accent">gemini-3.8-flash-tts</span>
+                <span class="chip">EN · தமிழ் · తెలుగు · हिन्दी · ಕನ್ನಡ</span>
+                <span class="chip">AudioTrack</span>
+              </div>
+            </div>
+            <p class="stack-constraint"><a href="#meya-voice">Open Backup B3 →</a></p>
+          </section>
+
+          <section class="pillar-card stack-offline" aria-labelledby="pillar-4-title">
+            <div>
+              <p class="lane">Pillar 04 · Backup B4</p>
+              <h2 id="pillar-4-title">Talk to Meya (Live)</h2>
+              <p class="stack-route-note">Bidirectional voice conversation backed by 7 deterministic Kotlin Function Calling tools.</p>
+              <div class="chip-row">
+                <span class="chip accent">Gemini Live API</span>
+                <span class="chip">7 Kotlin Tools</span>
+                <span class="chip">3-Min Auto-Stop</span>
+              </div>
+            </div>
+            <p class="stack-constraint"><a href="#live-agent">Open Backup B4 →</a></p>
+          </section>
+        </div>
+
+        <footer class="footer stack-facts">
+          <section>
+            <h2>Consent Granularity</h2>
+            <p>Cloud scans &amp; PDF audits pause at masked-text consent; Cloud Voice uses a one-time toggle in Settings.</p>
+          </section>
+          <section>
+            <h2>Graceful Local Demo Mode</h2>
+            <p>Builds and runs all 19 screens + 33 unit tests offline even before <code>google-services.json</code> is added.</p>
+          </section>
+          <section>
+            <h2>Cross-Platform Parity</h2>
+            <p>Shared extraction prompt, integer-paise math, and verbatim evidence verification across Android, iOS &amp; Web.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: PILLAR 01 · HYBRID INFERENCE -->
+    <section class="slide" id="pillar-hybrid" aria-labelledby="pillar-hybrid-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Pillar 01 · HybridOfferExtractor <span class="backup-badge">Backup B1</span></p>
+            <h1 id="pillar-hybrid-title">Hybrid Inference Pipeline</h1>
+            <p class="summary">On-device Gemini Nano by default, escalating through masked consent to Agent Platform Cloud Gemini.</p>
+          </div>
+          <p class="stack">firebase-ai-ondevice:16.0.0-beta08 · Agent Platform</p>
+        </header>
+
+        <div class="stack-routes">
+          <section class="stack-route stack-offline" aria-labelledby="hybrid-ondevice-title">
+            <div>
+              <p class="lane">On-Device Path · Zero Egress</p>
+              <h2 id="hybrid-ondevice-title">Gemini Nano via Android AICore</h2>
+              <ol class="stack-steps">
+                <li>
+                  <h3>1 · Local Intake &amp; Injection Scrub</h3>
+                  <p>ML Kit OCR + PDFBox extract text locally; <code>PromptInjectionFilter</code> removes adversarial directives.</p>
+                </li>
+                <li>
+                  <h3>2 · Strictly On-Device Inference</h3>
+                  <p><code>InferenceMode.ONLY_ON_DEVICE</code> executes structured JSON extraction on Gemini Nano for Private scans, Smart first-try, and natural-language expense drafts.</p>
+                </li>
+                <li>
+                  <h3>3 · Honest Availability Fallback</h3>
+                  <p>If AICore / Nano is unavailable, Private mode routes to Screen 10 (never leaks to cloud); Smart mode offers the Cloud Consent sheet.</p>
+                </li>
+              </ol>
+            </div>
+            <p class="stack-constraint"><strong>Badge source:</strong> <code>● On-device</code> driven strictly from <code>response.inferenceSource</code>.</p>
+          </section>
+
+          <section class="stack-route stack-cloud" aria-labelledby="hybrid-cloud-title">
+            <div>
+              <p class="lane">Cloud Path · User-Approved Only</p>
+              <h2 id="hybrid-cloud-title">Agent Platform Model Fallback Chain</h2>
+              <ol class="stack-steps">
+                <li>
+                  <h3>1 · Explicit Masked Consent Gate</h3>
+                  <p>Smart fallback, Cloud scans, and multi-page PDF Deep Audits pause at Screen 12 (<code>CloudConsentScreen</code>) with editable redacted text.</p>
+                </li>
+                <li>
+                  <h3>2 · Resilient Model Cascade</h3>
+                  <p><code>InferenceMode.ONLY_IN_CLOUD</code> tries <code>gemini-4-hydrogen</code> → <code>gemini-3.8-flash</code> → <code>gemini-3.5-flash-lite</code> on <code>GenerativeBackend.agentPlatform()</code>.</p>
+                </li>
+                <li>
+                  <h3>3 · Smart Retry &amp; Page Chunking</h3>
+                  <p>Retries transient <code>500/503</code> demand spikes, skips unavailable <code>404</code> models, and merges multi-page contract chunks with conflict tracking.</p>
+                </li>
+              </ol>
+            </div>
+            <p class="stack-constraint"><strong>Honesty guarantee:</strong> Missing or unverified fields stay <code>null</code> (“Needs your input”).</p>
+          </section>
+        </div>
+
+        <footer class="footer">
+          <section>
+            <h2>Why Hybrid Matters</h2>
+            <p>Sensitive everyday offers stay fast and free on-device ($0), while 4+ page contracts get full cloud reasoning only when the user taps <strong>Allow and send</strong>.</p>
+          </section>
+          <section>
+            <h2>Deterministic Post-Processing</h2>
+            <p>Both Nano and Cloud outputs pass through <code>TermsSanitizer</code> + integer-paise <code>Finance.kt</code> before any rupee total renders.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: PILLAR 02 · SECURITY, PRIVACY & APP CHECK -->
+    <section class="slide" id="pillar-security" aria-labelledby="pillar-security-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Pillar 02 · CloudConfig &amp; Privacy Guards <span class="backup-badge">Backup B2</span></p>
+            <h1 id="pillar-security-title">Security, Privacy &amp; App Check</h1>
+            <p class="summary">Defense-in-depth from on-device PII redaction to replay-protected Firebase App Check attestation.</p>
+          </div>
+          <p class="stack">Play Integrity · Limited-Use Tokens · Zero Raw Bitmaps</p>
+        </header>
+
+        <div class="stack-routes">
+          <section class="stack-route stack-cloud" aria-labelledby="sec-appcheck-title">
+            <div>
+              <p class="lane">Backend Attestation</p>
+              <h2 id="sec-appcheck-title">Firebase App Check + Replay Protection</h2>
+              <ol class="stack-steps">
+                <li>
+                  <h3>1 · Release &amp; Debug Providers</h3>
+                  <p><code>PlayIntegrityAppCheckProviderFactory</code> attests release APKs; <code>DebugAppCheckProviderFactory</code> authenticates emulators via git-ignored <code>APP_CHECK_DEBUG_TOKEN</code>.</p>
+                </li>
+                <li>
+                  <h3>2 · Single-Use Limited Tokens</h3>
+                  <p><code>useLimitedUseAppCheckTokens = true</code> is enabled across Cloud extraction, Deep Audit, Streaming TTS, and Gemini Live to block token replay attacks.</p>
+                </li>
+                <li>
+                  <h3>3 · Zero Secrets in Git</h3>
+                  <p><code>google-services.json</code> and <code>local.properties</code> are git-ignored; conditional Google Services plugin keeps builds green without keys.</p>
+                </li>
+              </ol>
+            </div>
+            <p class="stack-constraint"><strong>Verified live:</strong> Registered emulator debug token authenticated <code>☁ Cloud</code> audits &amp; TTS.</p>
+          </section>
+
+          <section class="stack-route stack-offline" aria-labelledby="sec-privacy-title">
+            <div>
+              <p class="lane">On-Device Privacy Boundary</p>
+              <h2 id="sec-privacy-title">Redaction, Injection Filter &amp; Isolation</h2>
+              <ol class="stack-steps">
+                <li>
+                  <h3>1 · Pre-Cloud PII Redaction</h3>
+                  <p><code>PersonalInfoRedactor</code> strips names, phones, emails, PAN, Aadhaar, and account numbers with visual strikethroughs before any cloud send.</p>
+                </li>
+                <li>
+                  <h3>2 · Prompt-Injection Defense</h3>
+                  <p><code>PromptInjectionFilter</code> removes untrusted instructions embedded in ads or PDFs before either Nano or Cloud models process text.</p>
+                </li>
+                <li>
+                  <h3>3 · Strict Private Mode &amp; Zero Bitmaps</h3>
+                  <p>Raw camera/gallery bitmaps are never uploaded (OCR runs locally). <code>ScanMode.PRIVATE</code> scans are blocked from Cloud AI, Cloud TTS, and Live API tools.</p>
+                </li>
+              </ol>
+            </div>
+            <p class="stack-constraint"><strong>Local storage:</strong> <code>android:allowBackup="false"</code> + atomic DataStore Preferences.</p>
+          </section>
+        </div>
+
+        <footer class="footer">
+          <section>
+            <h2>User Controls Every Cloud Byte</h2>
+            <p>Users can inspect and edit the exact redacted text before tapping <strong>Allow and send</strong>, or disable Cloud AI globally in Settings.</p>
+          </section>
+          <section>
+            <h2>Transparent Attribution</h2>
+            <p>Every screen displays an honest source badge (<code>● On-device</code>, <code>☁ Cloud</code>, or <code>● Local demo</code>) — never misleading labels.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: PILLAR 03 · MEYA VOICE (STREAMING GEMINI TTS) -->
+    <section class="slide" id="meya-voice" aria-labelledby="meya-voice-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Streaming voice · MeyaSpeechPlayer <span class="backup-badge">Backup B3</span></p>
+            <h1 id="meya-voice-title">Meya Voice (Gemini TTS)</h1>
+            <p class="summary">Low-latency 24 kHz PCM streaming across 5 personas and 5 Indian languages with strict on-device privacy fallback.</p>
+          </div>
+          <p class="stack">Gemini TTS · AudioTrack · 5 Indian Languages</p>
+        </header>
+
+        <div class="stack-routes">
+          <section class="stack-route stack-cloud" aria-labelledby="voice-pipeline-title">
+            <p class="lane">Cloud Streaming Pipeline</p>
+            <h2 id="voice-pipeline-title">24 kHz PCM into AudioTrack</h2>
+            <p class="stack-constraint"><code>gemini-3.8-flash-tts</code> → <code>gemini-3.1-flash-tts-preview</code> · <code>ResponseModality.AUDIO</code></p>
+            <ol class="stack-steps" role="list">
+              <li>
+                <h3>Deterministic Scripts &amp; Audio Directives</h3>
+                <p><code>SpeechScriptBuilder</code> composes Reveal, Ask Meya, and Deep Audit summaries from verified Kotlin paise totals with warm companion cues (<code>[Audio Profile]</code>, <code>[Director's Note]</code>).</p>
+              </li>
+              <li>
+                <h3>Replay-Protected Streaming Synthesis</h3>
+                <p>Calls <code>Firebase.ai(backend = GenerativeBackend.agentPlatform(), useLimitedUseAppCheckTokens = true)</code> with <code>SpeechConfig(voice, languageCode)</code>.</p>
+              </li>
+              <li>
+                <h3>Zero-Buffer Playback via <code>AudioTrack</code></h3>
+                <p>Streams raw 24 kHz mono 16-bit PCM chunks from <code>generateContentStream(...)</code> directly into Android <code>AudioTrack (MODE_STREAM)</code>.</p>
+              </li>
+            </ol>
+          </section>
+
+          <section class="stack-route stack-offline" aria-labelledby="voice-locales-title">
+            <p class="lane">Personas, Languages &amp; Privacy</p>
+            <h2 id="voice-locales-title">5 Voices × 5 Indian Languages</h2>
+            <p class="stack-constraint">Standing one-time Cloud Voice consent in Settings · Native offline templates</p>
+            <ol class="stack-steps" role="list">
+              <li>
+                <h3>5 Selectable Meya Voices</h3>
+                <div class="chip-row" aria-label="Voices">
+                  <span class="chip accent-cloud">Aoede</span>
+                  <span class="chip accent-cloud">Puck</span>
+                  <span class="chip accent-cloud">Kore</span>
+                  <span class="chip accent-cloud">Fenrir</span>
+                  <span class="chip accent-cloud">Charon</span>
+                </div>
+              </li>
+              <li>
+                <h3>5 Indian Languages + Native Offline Templates</h3>
+                <div class="chip-row" aria-label="Indian languages">
+                  <span class="chip accent-device">English (en-IN)</span>
+                  <span class="chip accent-device">தமிழ் (ta-IN)</span>
+                  <span class="chip accent-device">తెలుగు (te-IN)</span>
+                  <span class="chip accent-device">हिन्दी (hi-IN)</span>
+                  <span class="chip accent-device">ಕನ್ನಡ (kn-IN)</span>
+                </div>
+              </li>
+              <li>
+                <h3>Standing Consent &amp; Strict Private Isolation</h3>
+                <p>One-time <em>Allow Cloud Voice</em> toggle in Settings enables tap-to-listen without per-tap prompts. <code>ScanMode.PRIVATE</code> always stays strictly on-device via verified offline Android <code>TextToSpeech</code>.</p>
+              </li>
+            </ol>
+          </section>
+        </div>
+
+        <footer class="footer">
+          <section>
+            <h2>Verified Offline Android TTS</h2>
+            <p>When offline, Cloud Voice is off, or a scan is Private, Meya renders native localized templates and verifies <code>setVoice(...) == SUCCESS</code> on an offline-only voice.</p>
+          </section>
+          <section>
+            <h2>Consistent Voice Across Screens</h2>
+            <p>Available via <code>ListenPillButton</code> on Home (<code>✦ Ask Meya</code>), Offer Reveal, and Deep Audit Results, persisted in DataStore.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: TALK TO MEYA (LIVE) & DETERMINISTIC KOTLIN FUNCTION CALLING -->
+    <section class="slide" id="live-agent" aria-labelledby="live-agent-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Gemini Live API · MeyaLiveVoiceAgent <span class="backup-badge">Backup B4</span></p>
+            <h1 id="live-agent-title">Talk to Meya (Live) &amp; Kotlin Tools</h1>
+            <p class="summary">Bidirectional WebSocket audio loop grounded by 7 deterministic Function Calling tools — AI reads, exact math calculates, you confirm.</p>
+          </div>
+          <p class="stack">liveModel · 16 kHz ↔ 24 kHz PCM</p>
+        </header>
+
+        <div class="live-layout">
+          <div class="live-loop" role="region" aria-label="Bidirectional Gemini Live WebSocket audio and tool loop">
+            <div class="live-node">
+              <h3>1. Android Mic</h3>
+              <p><code>LiveSession.startAudioConversation()</code> captures 16 kHz PCM + user transcript.</p>
+            </div>
+            <span class="live-arrow arrow bidir" aria-hidden="true"></span>
+            <div class="live-node cloud">
+              <h3>2. Gemini Live WebSocket</h3>
+              <p>Firebase AI Logic <code>liveModel</code> with limited-use App Check token.</p>
+            </div>
+            <span class="live-arrow arrow bidir" aria-hidden="true"></span>
+            <div class="live-node kotlin">
+              <h3>3. Kotlin Tool Dispatch</h3>
+              <p>Executes deterministic Kotlin locally; displays <code>⚡ Kotlin tool</code> badge.</p>
+            </div>
+            <span class="live-arrow arrow" aria-hidden="true"></span>
+            <div class="live-node">
+              <h3>4. Speaker &amp; Preview</h3>
+              <p><code>LiveSession</code> plays 24 kHz PCM + live transcript &amp; offer preview card.</p>
+            </div>
+          </div>
+
+          <div class="live-columns">
+            <section class="stack-route stack-offline" aria-labelledby="live-tools-title">
+              <p class="lane">7 Deterministic Kotlin Function Calling Tools</p>
+              <h2 id="live-tools-title">Zero-Hallucination Local Execution</h2>
+              <div class="tools-grid" role="list" aria-label="7 deterministic Kotlin Function Calling tools">
+                <div class="tool-item" role="listitem">
+                  <code>get_spending_summary</code>
+                  <p>4-week totals &amp; category shares in integer paise (<code>ExpenseAnalytics</code>).</p>
+                </div>
+                <div class="tool-item" role="listitem">
+                  <code>get_active_subscriptions</code>
+                  <p>Active plans, monthly paise cost &amp; upcoming cancel-by dates.</p>
+                </div>
+                <div class="tool-item" role="listitem">
+                  <code>get_recent_offer_scans</code>
+                  <p>Non-private scan history (<code>ScanMode.PRIVATE</code> strictly excluded).</p>
+                </div>
+                <div class="tool-item" role="listitem">
+                  <code>calculate_offer_cost</code>
+                  <p>Runs deterministic <code>Finance.kt</code> commitment, tax &amp; cancellation math.</p>
+                </div>
+                <div class="tool-item" role="listitem">
+                  <code>analyze_spoken_offer</code>
+                  <p>Parses spoken offer terms, flags hidden fees &amp; surfaces missing fields.</p>
+                </div>
+                <div class="tool-item" role="listitem">
+                  <code>confirm_save_subscription</code>
+                  <p>Saves user-confirmed plan to DataStore &amp; schedules WorkManager alerts.</p>
+                </div>
+                <div class="tool-item span-2" role="listitem">
+                  <code>log_spoken_expense</code>
+                  <p>Validates finite paise amount &amp; logs user-confirmed spoken expense atomically into local Activity.</p>
+                </div>
+              </div>
+            </section>
+
+            <section class="stack-route stack-cloud" aria-labelledby="live-guardrails-title">
+              <p class="lane">Trust, Privacy &amp; Cost Safety</p>
+              <h2 id="live-guardrails-title">Voice-to-Screen Guardrails</h2>
+              <ul class="guardrail-list">
+                <li class="guardrail-item">
+                  <h3>AI Reads, Kotlin Calculates, User Confirms</h3>
+                  <p>Spoken offers render an on-screen preview card with <code>⚡ Kotlin tool</code> transparency; mutations (<code>confirm_save_subscription</code>, <code>log_spoken_expense</code>) require explicit user confirmation (<code>user_confirmed=true</code>).</p>
+                </li>
+                <li class="guardrail-item">
+                  <h3>Private Scan Exclusion</h3>
+                  <p><code>ScanMode.PRIVATE</code> scans are excluded from Live session context and <code>get_recent_offer_scans</code> before reaching Gemini Live.</p>
+                </li>
+                <li class="guardrail-item">
+                  <h3>3-Minute Cost-Safety Auto-Timeout</h3>
+                  <p>Live sessions auto-end after 3 minutes, releasing <code>LiveSession</code> audio &amp; cloud streams to protect mic privacy, battery, and API spend.</p>
+                </li>
+              </ul>
+            </section>
+          </div>
+        </div>
+
+        <footer class="footer stack-facts">
+          <section>
+            <h2>Live Transcripts &amp; Tool Badge</h2>
+            <p>Real-time user and Meya captions stream on-screen with inline <code>⚡ Kotlin tool</code> badges whenever local Kotlin runs.</p>
+          </section>
+          <section>
+            <h2>App Check Protected Handshake</h2>
+            <p>Every Live WebSocket session uses Play Integrity (release) or Debug token with <code>useLimitedUseAppCheckTokens = true</code>.</p>
+          </section>
+          <section>
+            <h2>Seamless 19-Screen Sync</h2>
+            <p>Confirmed subscriptions and spoken expenses update StateFlow and DataStore immediately across Home, Subscriptions, and Activity.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: ALL 19 NATIVE JETPACK COMPOSE SCREENS -->
+    <section class="slide" id="screens" aria-labelledby="screens-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Jetpack Compose UI · Material 3 <span class="backup-badge">Backup B5</span></p>
+            <h1 id="screens-title">All 19 Native Screens</h1>
+            <p class="summary">Full <code>product_v2</code> parity with direct Save to Subscriptions on both Offer Reveal and Deep Audit Results.</p>
+          </div>
+          <p class="stack">Navigation Compose / 19 Routes</p>
+        </header>
+
+        <div class="screens-grid">
+          <section class="screen-group stack-offline span-rows" aria-labelledby="group-truecost-title">
+            <p class="lane" id="group-truecost-title">Meya Offer Scanner (03–10) &amp; Deep Audit (11–13)</p>
+            <ol class="screen-list">
+              <li><span class="screen-num">03</span><span class="screen-desc"><strong>Scanner · Home</strong> — Animated scanline preview, Last reveal hero, category filters, recent scans.</span></li>
+              <li><span class="screen-num">04</span><span class="screen-desc"><strong>Scanner · Intake</strong> — Full-res <code>TakePicture</code> OCR, photo/text import, samples, <code>Private / Smart / Cloud</code>.</span></li>
+              <li><span class="screen-num">05</span><span class="screen-desc"><strong>Scanner · Reading</strong> — Live source badge, animated viewfinder, 3-step checklist, rotation-safe.</span></li>
+              <li><span class="screen-num">06</span><span class="screen-desc"><strong>Scanner · Confirm details</strong> — Unclear term review, GST-on-fee disclosure, inline field editor.</span></li>
+              <li><span class="screen-num">07</span><span class="screen-desc"><strong>Offer · Reveal</strong> — Paise total, amber quote chips, early-cancel toggle, TTS, <span class="cta-tag">Save to Subscriptions</span>, Deep audit.</span></li>
+              <li><span class="screen-num">08</span><span class="screen-desc"><strong>Offer · Needs your input</strong> — Honesty state for incomplete offers; Currency &amp; Billing period pickers.</span></li>
+              <li><span class="screen-num">09</span><span class="screen-desc"><strong>Offer · Evidence</strong> — Highlighted <code>OfferPaperCard</code> + deterministic <code>Source matched</code> / <code>Needs confirmation</code>.</span></li>
+              <li><span class="screen-num">10</span><span class="screen-desc"><strong>Scanner · No on-device AI</strong> — AICore guidance &amp; Smart scan retry preserving <code>fromScreenshot</code>.</span></li>
+              <li><span class="screen-num">11</span><span class="screen-desc"><strong>Deep audit · Choose PDF</strong> — SAF PDF picker with loading guard and linked offer summary.</span></li>
+              <li><span class="screen-num">12</span><span class="screen-desc"><strong>Cloud · Consent</strong> — <code>PersonalInfoRedactor</code> masked PII preview, inline editor, <code>Allow and send</code>.</span></li>
+              <li><span class="screen-num">13</span><span class="screen-desc"><strong>Cloud · Deep Audit Results</strong> — Linked/standalone audit, partial &amp; conflict warnings, page quotes, renewal notice, TTS, <span class="cta-tag">Save to Subscriptions</span>.</span></li>
+            </ol>
+          </section>
+
+          <section class="screen-group stack-cloud" aria-labelledby="group-companion-title">
+            <p class="lane" id="group-companion-title">Meya Companion &amp; Settings (01, 02, 19)</p>
+            <ol class="screen-list">
+              <li><span class="screen-num">01</span><span class="screen-desc"><strong>Welcome</strong> — Radial green glow, <code>✦ meya</code> wordmark, Get started / Skip.</span></li>
+              <li><span class="screen-num">02</span><span class="screen-desc"><strong>Home</strong> — 4-week sparkline, 2×2 action grid, <code>✦ Ask Meya</code> + TTS + <strong>Talk to Meya (Live)</strong>.</span></li>
+              <li><span class="screen-num">19</span><span class="screen-desc"><strong>Settings</strong> — Cloud AI &amp; standing Cloud Voice toggles, 5 voices × 5 languages, Default scan, Reminders.</span></li>
+            </ol>
+          </section>
+
+          <section class="screen-group stack-neutral" aria-labelledby="group-money-title">
+            <p class="lane" id="group-money-title">Subscriptions &amp; Expenses (14–18)</p>
+            <ol class="screen-list">
+              <li><span class="screen-num">14</span><span class="screen-desc"><strong>Subscriptions</strong> — Active-only monthly paise total, cancel-by alert badge, category tabs, renewals.</span></li>
+              <li><span class="screen-num">15</span><span class="screen-desc"><strong>Subscription detail</strong> — Next payment, verified renewal notice, paid so far, contract quotes, WorkManager reminders.</span></li>
+              <li><span class="screen-num">16</span><span class="screen-desc"><strong>Add Expense</strong> — Strictly on-device NL entry + local fallback, finite-guarded amount, category, note.</span></li>
+              <li><span class="screen-num">17</span><span class="screen-desc"><strong>Expense · Activity</strong> — <code>THIS WEEK</code> integer-paise total, confirmed cards, native Share (WhatsApp/Messages) &amp; atomic delete.</span></li>
+              <li><span class="screen-num">18</span><span class="screen-desc"><strong>Insights</strong> — Compose Canvas 4-week spline + delta chip, donut chart, exact totals, <code>✦ Meya noticed</code>.</span></li>
+            </ol>
+          </section>
+        </div>
+
+        <footer class="footer">
+          <section>
+            <h2>Direct Save to Subscriptions CTA</h2>
+            <p>Both <strong>07 Offer · Reveal</strong> and <strong>13 Deep Audit Results</strong> offer one-tap saving into tracked Subscriptions with start-date selection and reminder scheduling.</p>
+          </section>
+          <section>
+            <h2>Dark-First Material 3 Design System</h2>
+            <p><code>#080C09</code> / <code>#101112</code> surfaces, <code>#6BE65B</code> lime &amp; <code>#F2B84B</code> amber accents, bundled <code>SpaceGrotesk</code> + <code>Inter</code> fonts, and edge-to-edge <code>MeyaBottomBar</code>.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <!-- BACKUP B6: CROSS-PLATFORM IMAGE & OCR COMPARISON -->
+    <section class="slide" id="image-ocr" aria-labelledby="image-ocr-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Cross-Platform Image Pipeline <span class="backup-badge">Backup B6</span></p>
+            <h1 id="image-ocr-title">Image Processing: Android vs. iOS vs. Web</h1>
+            <p class="summary">Android matches iOS’s privacy-first local OCR pattern — avoiding raw-image cloud uploads.</p>
+          </div>
+          <p class="stack">ML Kit OCR · Vision OCR · bitmap = null</p>
+        </header>
+
+        <div style="display: grid; align-content: center; min-height: 0;">
+          <table class="ocr-table" aria-label="Cross-platform image processing comparison">
+            <thead>
+              <tr>
+                <th style="width: 18%;">Platform</th>
+                <th style="width: 48%;">How Images Are Processed</th>
+                <th style="width: 34%;">Privacy &amp; PII Redaction</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="is-android">
+                <td><strong>Android</strong><br><span style="font-size: 0.95cqw; color: var(--device);">This build</span></td>
+                <td>Full-res <code>TakePicture</code> / Gallery → <strong>on-device ML Kit OCR</strong> → <strong>text only</strong> (<code>bitmap = null</code>) to Gemini Nano or redacted text to Cloud.</td>
+                <td>Full <strong>strikethrough PII redaction</strong> before any cloud send; works 100% offline in Private mode.</td>
+              </tr>
+              <tr>
+                <td><strong>iOS</strong></td>
+                <td>On-device Vision OCR → <strong>text only</strong> to Apple Foundation Model (or redacted text to Cloud).</td>
+                <td>Full text PII redaction before cloud; raw photos stay on device.</td>
+              </tr>
+              <tr>
+                <td><strong>Web</strong></td>
+                <td>Browser lacks native Vision/ML Kit OCR → sends image directly to Cloud multimodal Gemini (with consent).</td>
+                <td>Cannot auto-redact PII inside raw image pixels before upload.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <footer class="footer">
+          <section>
+            <h2>Zero Raw Bitmaps in Cloud</h2>
+            <p><code>MeyaViewModel</code> enforces <code>bitmap = null</code> on every cloud call — only user-approved redacted text leaves the phone.</p>
+          </section>
+          <section>
+            <h2>Next: OCR Accuracy Safeguards</h2>
+            <p>See <a href="#ocr-accuracy" style="color: var(--device);">Backup B7 →</a> for how Android keeps OCR accurate on fine print without sacrificing privacy.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <!-- BACKUP B7: HOW ANDROID HANDLES OCR ACCURACY TODAY -->
+    <section class="slide" id="ocr-accuracy" aria-labelledby="ocr-accuracy-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Android OCR Quality &amp; Fintech Safety <span class="backup-badge">Backup B7</span></p>
+            <h1 id="ocr-accuracy-title">How Android Handles OCR Accuracy Today</h1>
+            <p class="summary">Full-resolution capture, auto-expanded user confirmation, and deterministic text verification.</p>
+          </div>
+          <p class="stack">TakePicture · FileProvider · TermsSanitizer</p>
+        </header>
+
+        <div class="stack-routes">
+          <section class="stack-route stack-offline">
+            <div>
+              <p class="lane">Accuracy Safeguards</p>
+              <h2>Full-Res Capture + Human-in-the-Loop</h2>
+              <ol class="stack-steps">
+                <li>
+                  <h3>1 · Full-Resolution Camera Capture</h3>
+                  <p><code>TakePicture</code> + <code>FileProvider</code> keeps small tax &amp; fee print crisp for ML Kit OCR.</p>
+                </li>
+                <li>
+                  <h3>2 · Auto-Expanded Confirm Screen</h3>
+                  <p>When <code>fromScreenshot == true</code>, Screen 06 opens all fields so users catch any OCR slip fast.</p>
+                </li>
+                <li>
+                  <h3>3 · Stylized-Poster Escape Hatch</h3>
+                  <p>Optional editable OCR preview fixes a misread digit locally — zero raw photo uploads.</p>
+                </li>
+              </ol>
+            </div>
+          </section>
+
+          <section class="stack-route stack-cloud">
+            <div>
+              <p class="lane">Why Text-Only Beats Raw Images for Fintech</p>
+              <h2>4 Guarantees Enabled by Local OCR</h2>
+              <ol class="stack-steps">
+                <li>
+                  <h3>1 · Pre-Cloud Strikethrough Redaction</h3>
+                  <p><code>PersonalInfoRedactor</code> masks names, phones, emails, PAN &amp; Aadhaar before Cloud Consent.</p>
+                </li>
+                <li>
+                  <h3>2 · Prompt-Injection Defense</h3>
+                  <p><code>PromptInjectionFilter</code> strips adversarial instructions inside screenshots before any model runs.</p>
+                </li>
+                <li>
+                  <h3>3 · Verbatim Grounding &amp; Offline Private Mode</h3>
+                  <p><code>TermsSanitizer</code> verifies every digit against verbatim quotes; Private mode runs 100% offline.</p>
+                </li>
+              </ol>
+            </div>
+          </section>
+        </div>
+
+        <footer class="footer">
+          <section>
+            <h2>Honest by Design</h2>
+            <p>If OCR misses a price or period on a noisy photo, Meya never guesses — it routes cleanly to <strong>Needs your input</strong>.</p>
+          </section>
+          <section>
+            <h2>Privacy + Accuracy Together</h2>
+            <p>Text-only extraction gives users both pixel-free privacy and auditable, editable financial truth.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: DETERMINISTIC TRUST CORE & ENGINEERING HARDENING -->
+    <section class="slide" id="trust-core" aria-labelledby="trust-core-title" hidden>
+      <div class="canvas stack-canvas">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow">Deterministic core &amp; engineering</p>
+            <h1 id="trust-core-title">Trust Core &amp; Hardening</h1>
+            <p class="summary">AI reads, exact math calculates, you confirm — hardened across 30+ unit tests and 5 independent review rounds.</p>
+          </div>
+          <p class="stack">AGP 9.5.3 / Gradle 9.6.0 / SDK 37</p>
+        </header>
+
+        <div class="core-grid">
+          <section class="stack-route stack-offline" aria-labelledby="core-math-title">
+            <p class="lane">01 · Financial Math</p>
+            <h2 id="core-math-title">Integer-Paise Long Core</h2>
+            <ol class="stack-steps" role="list">
+              <li>
+                <h3><code>Finance.kt</code></h3>
+                <p>All commitment totals, tax, and early-cancellation fees run in integer paise (<code>Long</code>) with half-away-from-zero rounding.</p>
+              </li>
+              <li>
+                <h3><code>TrackedCommitment.kt</code></h3>
+                <p><code>CommitmentSchedule</code> shares cumulative tax rounding with <code>Finance.commitmentCost</code> for exact 1-paise parity with iOS &amp; Web.</p>
+              </li>
+              <li>
+                <h3>Honesty-First Nulls</h3>
+                <p>Missing prices, periods, or tax rates stay <code>null</code> ("Needs your input"); <code>ExpenseAnalytics</code> drives deterministic 4-week insights.</p>
+              </li>
+            </ol>
+          </section>
+
+          <section class="stack-route stack-cloud" aria-labelledby="core-safety-title">
+            <p class="lane">02 · Grounding &amp; Safety</p>
+            <h2 id="core-safety-title">Sanitizers &amp; Redaction</h2>
+            <ol class="stack-steps" role="list">
+              <li>
+                <h3><code>TermsSanitizer.kt</code></h3>
+                <p>Enforces verbatim quote evidence with numeric-boundary &amp; decimal tax guards (rejects <code>₹99</code> vs <code>₹99.99</code>) and modal/negated clause guards (rejects <code>"does not auto-renew"</code>).</p>
+              </li>
+              <li>
+                <h3><code>PromptInjectionFilter.kt</code></h3>
+                <p>Strips adversarial prompt-injection sentences from untrusted offer or PDF text before on-device or cloud inference.</p>
+              </li>
+              <li>
+                <h3><code>PersonalInfoRedactor.kt</code></h3>
+                <p>Masks emails, PAN, Aadhaar, Indian/intl phones, card/account numbers &amp; labelled names before Cloud Consent.</p>
+              </li>
+            </ol>
+          </section>
+
+          <section class="stack-route stack-neutral" aria-labelledby="core-platform-title">
+            <p class="lane">03 · Capture &amp; Persistence</p>
+            <h2 id="core-platform-title">On-Device Android Infra</h2>
+            <ol class="stack-steps" role="list">
+              <li>
+                <h3>Full-Res Camera OCR</h3>
+                <p><code>TakePicture</code> + <code>FileProvider</code> captures full-resolution photos for ML Kit Text Recognition (no thumbnail blur).</p>
+              </li>
+              <li>
+                <h3>PDF Provenance &amp; Audit</h3>
+                <p><code>PDFBox-Android</code> + <code>ContractAuditor</code> preserve <code>Set&lt;Int&gt;</code> page provenance, conflict alerts, and ad-vs-contract diffs.</p>
+              </li>
+              <li>
+                <h3>Atomic Storage &amp; Reminders</h3>
+                <p><code>DataStore.edit</code> persists scans/commitments/expenses; <code>WorkManager</code> schedules multi-payment &amp; cancel-by alerts (Android 13+ permission-safe).</p>
+              </li>
+            </ol>
+          </section>
+        </div>
+
+        <footer class="footer stack-facts">
+          <section>
+            <h2>Modern Android Toolchain</h2>
+            <p><code>AGP 9.5.3</code> · <code>Gradle 9.6.0</code> · <code>Kotlin 2.4.0</code> · <code>compileSdk = 37</code> · <code>minSdk = 26</code> · <code>Firebase BoM 35.2.0</code>.</p>
+          </section>
+          <section>
+            <h2>30+ Automated Unit Tests</h2>
+            <p>7 JVM test suites covering <code>Finance</code>, <code>TermsSanitizer</code>, <code>PersonalInfoRedactor</code>, <code>PromptInjectionFilter</code>, <code>CommitmentSchedule</code>, <code>ContractAuditor</code> &amp; <code>SpeechScriptBuilder</code>.</p>
+          </section>
+          <section>
+            <h2>5 Independent Review Rounds</h2>
+            <p>Audited across privacy boundaries, quote/numeric grounding, modal negation, rotation-safe state, and Live/TTS voice consent.</p>
+          </section>
+        </footer>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Slide navigation">
+      <a href="#android" aria-current="page">1 · Data Flow</a>
+      <a href="#firebase-ai">2 · 4 Pillars</a>
+      <a href="#trust-core">3 · Trust Core</a>
+      <span class="nav-divider" aria-hidden="true"></span>
+      <span class="nav-group-label">Backup</span>
+      <a href="#pillar-hybrid" class="backup-link">B1 · Hybrid AI</a>
+      <a href="#pillar-security" class="backup-link">B2 · App Check</a>
+      <a href="#meya-voice" class="backup-link">B3 · Meya Voice</a>
+      <a href="#live-agent" class="backup-link">B4 · Live &amp; Tools</a>
+      <a href="#screens" class="backup-link">B5 · 19 Screens</a>
+      <a href="#image-ocr" class="backup-link">B6 · Platform OCR</a>
+      <a href="#ocr-accuracy" class="backup-link">B7 · OCR Accuracy</a>
+      <span class="nav-divider" aria-hidden="true"></span>
+      <button type="button" id="fullscreen">Full screen</button>
+      <button type="button" id="print">Print slides</button>
+    </nav>
+  </main>
+
+  <script>
+    const navigation = [...document.querySelectorAll('.controls a')];
+    const slides = navigation
+      .map(link => document.querySelector(link.hash))
+      .filter(Boolean);
+    const fullscreen = document.querySelector('#fullscreen');
+    const traceSlides = slides.filter(slide => slide.hasAttribute('data-route'));
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    function tracePath(slide, route, announce = true) {
+      slide.dataset.route = route;
+      for (const button of slide.querySelectorAll('[data-show-route]')) {
+        const selected = button.dataset.showRoute === route;
+        button.setAttribute('aria-pressed', String(selected));
+        if (selected && announce) {
+          slide.querySelector('[data-route-status]').textContent = button.dataset.announcement;
+        }
+      }
+      slide.classList.remove('is-playing');
+      if (!reducedMotion.matches) {
+        void slide.offsetWidth;
+        slide.classList.add('is-playing');
+      }
+    }
+
+    for (const slide of traceSlides) {
+      for (const button of slide.querySelectorAll('[data-show-route]')) {
+        button.addEventListener('click', () => tracePath(slide, button.dataset.showRoute));
+      }
+      slide.querySelector('[data-replay]').addEventListener('click', () => tracePath(slide, slide.dataset.route));
+      slide.querySelector('.trace-results').addEventListener('animationend', event => {
+        if (event.animationName === 'trace-node') slide.classList.remove('is-playing');
+      });
+    }
+
+    function selectedSlide() {
+      return slides.find(slide => `#${slide.id}` === location.hash) ?? slides[0];
+    }
+
+    function syncSlide() {
+      const current = selectedSlide();
+      for (const slide of slides) slide.hidden = slide !== current;
+      for (const link of navigation) {
+        if (link.hash === `#${current.id}`) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+      document.title = `${current.querySelector('h1').textContent} | Architecture`;
+      window.scrollTo(0, 0);
+      for (const slide of traceSlides) {
+        if (slide === current) tracePath(slide, slide.dataset.route, false);
+        else slide.classList.remove('is-playing');
+      }
+    }
+
+    window.addEventListener('hashchange', syncSlide);
+    document.addEventListener('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.target.closest?.('.trace-picker')) return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        const offset = event.key === 'ArrowLeft' ? -1 : 1;
+        const next = slides[slides.indexOf(selectedSlide()) + offset];
+        if (next) location.hash = next.id;
+      }
+    });
+
+    if (document.fullscreenEnabled) {
+      fullscreen.addEventListener('click', async () => {
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else await document.documentElement.requestFullscreen();
+        } catch {
+          fullscreen.textContent = 'Full screen unavailable';
+        }
+      });
+      document.addEventListener('fullscreenchange', () => {
+        fullscreen.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+      });
+    } else {
+      fullscreen.hidden = true;
+    }
+
+    document.querySelector('#print').addEventListener('click', () => window.print());
+    syncSlide();
+  </script>
+</body>
+</html>
