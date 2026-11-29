@@ -140,6 +140,7 @@ class MeyaViewModel(
     private var activeWorkJob: Job? = null
     private var intakeImportJob: Job? = null
     private var pdfLoadJob: Job? = null
+    private var pendingLiveStartJob: Job? = null
     private var pdfLoadSeq: Long = 0L
     private var expenseParseSeq: Long = 0L
 
@@ -225,6 +226,8 @@ class MeyaViewModel(
     }
 
     fun startLiveVoice() {
+        pendingLiveStartJob?.cancel()
+        pendingLiveStartJob = null
         speechPlayer.stop()
         liveVoiceAgent.start(
             voice = currentData.selectedVoice,
@@ -236,7 +239,8 @@ class MeyaViewModel(
     }
 
     fun enableCloudVoiceAndStartLive() {
-        viewModelScope.launch {
+        pendingLiveStartJob?.cancel()
+        pendingLiveStartJob = viewModelScope.launch {
             if (!currentData.allowCloudAi) store.setAllowCloudAi(true)
             store.setAllowCloudVoice(true)
             speechPlayer.stop()
@@ -251,6 +255,8 @@ class MeyaViewModel(
     }
 
     fun stopLiveVoice() {
+        pendingLiveStartJob?.cancel()
+        pendingLiveStartJob = null
         liveVoiceAgent.stop()
     }
 
@@ -771,8 +777,9 @@ class MeyaViewModel(
         val canRemind = currentData.remindersEnabled && hasNotificationPermission()
         val matchingAudit = _ui.value.auditResult?.takeIf { it.auditedOfferId == scan.id }
         val auditAutoRenewDisputed = matchingAudit?.conflicts?.contains(TermField.AUTO_RENEWS) == true
-        val mergedTerms = if (scan.terms.autoRenews == null && !auditAutoRenewDisputed && matchingAudit?.terms?.autoRenews == true) {
-            scan.terms.copy(autoRenews = true)
+        val mergedTerms = if (!auditAutoRenewDisputed && matchingAudit?.terms?.autoRenews != null) {
+            // Prefer verified, undisputed contract renewal status (true OR false) over ad text.
+            scan.terms.copy(autoRenews = matchingAudit.terms.autoRenews)
         } else {
             scan.terms
         }
@@ -797,6 +804,7 @@ class MeyaViewModel(
             startDateIso = startDate.toString(),
             remindersOn = canRemind,
             renewalNoticeDays = matchingAudit?.renewalNoticeDays,
+            renewalNoticeFromRenewalDate = matchingAudit?.renewalNoticeFromRenewalDate == true,
             hasRenewalNoticeConflict = matchingAudit?.hasRenewalNoticeConflict == true,
             renewalIntervalMonths = matchingAudit?.renewalIntervalMonths,
             contractFindings = persistedFindings,
@@ -913,6 +921,7 @@ class MeyaViewModel(
             startDateIso = startDate.toString(),
             remindersOn = canRemind,
             renewalNoticeDays = result.renewalNoticeDays,
+            renewalNoticeFromRenewalDate = result.renewalNoticeFromRenewalDate,
             hasRenewalNoticeConflict = result.hasRenewalNoticeConflict,
             renewalIntervalMonths = result.renewalIntervalMonths,
             contractFindings = persistedFindings,
@@ -1185,6 +1194,9 @@ class MeyaViewModel(
                     .toList()
                 val distinctNoticeDays = qualifyingNoticeMatches.map { it.first }.distinct()
                 val extractedNoticeDays = if (distinctNoticeDays.size == 1) distinctNoticeDays.first() else null
+                val noticeMeasuredFromRenewal = extractedNoticeDays != null &&
+                    Regex("\\bbefore\\s+renewal\\b", RegexOption.IGNORE_CASE).containsMatchIn(qualifyingNoticeMatches.first().second) &&
+                    !Regex("\\bbefore\\s+expiry\\b", RegexOption.IGNORE_CASE).containsMatchIn(qualifyingNoticeMatches.first().second)
                 if (extractedNoticeDays != null) {
                     val quote = qualifyingNoticeMatches.first().second
                     findings.add(
@@ -1286,6 +1298,7 @@ class MeyaViewModel(
                     failedChunks = failedChunks,
                     unauditedPages = unauditedPages.sorted(),
                     renewalNoticeDays = extractedNoticeDays,
+                    renewalNoticeFromRenewalDate = noticeMeasuredFromRenewal,
                     hasRenewalNoticeConflict = distinctNoticeDays.size > 1,
                     renewalIntervalMonths = extractedRenewalInterval
                 )
@@ -1343,12 +1356,14 @@ class MeyaViewModel(
                     com.meya.truecost.domain.BillingPeriod.ONE_TIME -> null
                 }
             val notice = target.renewalNoticeDays
+            val fromRenewal = target.renewalNoticeFromRenewalDate
             if (confirmedInterval != null) {
                 recurringIntervalMonths = confirmedInterval
                 var cycle = 1L
                 while (cycle <= 120L) {
                     val boundary = schedule.renewalBoundaryForCycle(cycle) ?: break
-                    val deadline = if (notice != null) boundary.minusDays(1).minusDays(notice.toLong()) else boundary
+                    val refDate = if (fromRenewal) boundary else boundary.minusDays(1)
+                    val deadline = if (notice != null) refDate.minusDays(notice.toLong()) else boundary
                     if (!deadline.isBefore(today)) {
                         val alertDate = deadline.minusDays(3).let { if (it.isBefore(today)) today else it }
                         firstRecurringCycle = cycle to (alertDate to deadline)
@@ -1359,7 +1374,8 @@ class MeyaViewModel(
             } else {
                 val boundary = schedule.renewalBoundaryForCycle(1L)
                 if (boundary != null) {
-                    val deadline = if (notice != null) boundary.minusDays(1).minusDays(notice.toLong()) else boundary
+                    val refDate = if (fromRenewal) boundary else boundary.minusDays(1)
+                    val deadline = if (notice != null) refDate.minusDays(notice.toLong()) else boundary
                     if (!deadline.isBefore(today)) {
                         val alertDate = deadline.minusDays(3).let { if (it.isBefore(today)) today else it }
                         items.add(alertDate to "Cancel by $deadline to avoid renewal of ${target.name}.")
@@ -1400,6 +1416,7 @@ class MeyaViewModel(
                 initialTermMonths = schedule.initialTermMonths,
                 intervalMonths = interval,
                 noticeDays = target.renewalNoticeDays,
+                noticeFromRenewalDate = target.renewalNoticeFromRenewalDate,
                 cycle = firstCycle.first
             )
         }

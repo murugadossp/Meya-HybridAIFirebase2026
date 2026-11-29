@@ -148,6 +148,7 @@ class HybridOfferExtractor(private val context: Context) {
 
         val filtered = PromptInjectionFilter.clean(trimmed)
         val cleanText = filtered.cleaned
+        if (cleanText.isBlank() && bitmap == null) throw ExtractionException.EmptyText()
         val startedNs = System.nanoTime()
 
         // 1. Try On-Device first for PRIVATE and SMART (for text scans)
@@ -442,7 +443,7 @@ class HybridOfferExtractor(private val context: Context) {
             " "
         )
         val periodBoundPriceMatch = Regex(
-            "(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)\\s*(?:/\\s*(month|year|mo|yr)|(?:per|a)\\s+(month|year)|\\b(monthly|yearly|annually)\\b)",
+            "(?:₹|rs\\.?\\s?|inr\\s?)\\s*([\\d,]+(?:\\.\\d+)?)\\s*(?:/\\s*(month|year|mo|yr)|(?:per|a)\\s+(month|year)|\\b(monthly|yearly|annually|one[- ]?time|single payment)\\b)",
             RegexOption.IGNORE_CASE
         ).find(priceSearchText)
         val labelledPriceMatch = Regex(

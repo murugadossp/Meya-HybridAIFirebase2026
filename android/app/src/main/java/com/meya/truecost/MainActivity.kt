@@ -538,6 +538,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                     val commitment = persisted.commitments.firstOrNull { it.id == id }
                     SubscriptionDetailScreen(
                         commitment = commitment,
+                        globalRemindersEnabled = persisted.remindersEnabled,
                         onBack = { navController.popBackStack() },
                         onToggleReminder = vm::toggleCommitmentReminder,
                         onSeeOriginalTerms = { c ->

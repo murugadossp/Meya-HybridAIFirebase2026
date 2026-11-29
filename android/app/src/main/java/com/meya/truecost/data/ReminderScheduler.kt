@@ -57,6 +57,7 @@ class ReminderWorker(
         val initialTermMonths = inputData.getLong(KEY_INITIAL_TERM_MONTHS, 0L)
         val cycle = inputData.getLong(KEY_CYCLE, 0L)
         val noticeDays = inputData.getInt(KEY_NOTICE_DAYS, -1)
+        val noticeFromRenewal = inputData.getBoolean(KEY_NOTICE_FROM_RENEWAL, false)
         val subName = inputData.getString(KEY_SUB_NAME)
         if (!commitmentId.isNullOrBlank() && intervalMonths > 0 && !startIso.isNullOrBlank() && initialTermMonths > 0L && cycle > 0L && !subName.isNullOrBlank()) {
             val start = runCatching { LocalDate.parse(startIso) }.getOrNull()
@@ -67,7 +68,8 @@ class ReminderWorker(
                 val maxCycle = cycle + 120L
                 while (nextCycle <= maxCycle) {
                     val nextBoundary = start.plusMonths(initialTermMonths + (nextCycle - 1L) * intervalMonths.toLong())
-                    val nextDeadline = if (noticeDays >= 0) nextBoundary.minusDays(1).minusDays(noticeDays.toLong()) else nextBoundary
+                    val refDate = if (noticeFromRenewal) nextBoundary else nextBoundary.minusDays(1)
+                    val nextDeadline = if (noticeDays >= 0) refDate.minusDays(noticeDays.toLong()) else nextBoundary
                     if (!nextDeadline.isBefore(today)) {
                         val alertDate = nextDeadline.minusDays(3).let { if (it.isBefore(today)) today else it }
                         ReminderScheduler.scheduleRecurringRenewalAlert(
@@ -81,6 +83,7 @@ class ReminderWorker(
                             initialTermMonths = initialTermMonths,
                             intervalMonths = intervalMonths,
                             noticeDays = noticeDays.takeIf { it >= 0 },
+                            noticeFromRenewalDate = noticeFromRenewal,
                             cycle = nextCycle
                         )
                         break
@@ -102,6 +105,7 @@ class ReminderWorker(
         const val KEY_INITIAL_TERM_MONTHS = "initial_term_months"
         const val KEY_RENEWAL_INTERVAL_MONTHS = "renewal_interval_months"
         const val KEY_NOTICE_DAYS = "notice_days"
+        const val KEY_NOTICE_FROM_RENEWAL = "notice_from_renewal"
         const val KEY_CYCLE = "cycle"
     }
 }
@@ -184,6 +188,7 @@ object ReminderScheduler {
         initialTermMonths: Long,
         intervalMonths: Int,
         noticeDays: Int?,
+        noticeFromRenewalDate: Boolean = false,
         cycle: Long
     ) {
         ensureChannel(context)
@@ -209,6 +214,7 @@ object ReminderScheduler {
                     .putLong(ReminderWorker.KEY_INITIAL_TERM_MONTHS, initialTermMonths)
                     .putInt(ReminderWorker.KEY_RENEWAL_INTERVAL_MONTHS, intervalMonths)
                     .putInt(ReminderWorker.KEY_NOTICE_DAYS, noticeDays ?: -1)
+                    .putBoolean(ReminderWorker.KEY_NOTICE_FROM_RENEWAL, noticeFromRenewalDate)
                     .putLong(ReminderWorker.KEY_CYCLE, cycle)
                     .build()
             )

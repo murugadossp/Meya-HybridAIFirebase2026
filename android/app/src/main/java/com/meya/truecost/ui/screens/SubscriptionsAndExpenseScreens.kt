@@ -268,6 +268,7 @@ fun SubscriptionsScreen(
 @Composable
 fun SubscriptionDetailScreen(
     commitment: TrackedCommitment?,
+    globalRemindersEnabled: Boolean = true,
     onBack: () -> Unit,
     onToggleReminder: (String) -> Unit,
     onSeeOriginalTerms: (TrackedCommitment) -> Unit
@@ -359,11 +360,10 @@ fun SubscriptionDetailScreen(
             }
         }
 
-        // Renewal notice warning card (only when auto-renews is confirmed; never invent a 30-day notice)
-        val renewalBoundary = schedule?.cancelBy
-        val cycleExpiry = schedule?.currentCycleExpiry ?: renewalBoundary?.minusDays(1)
-        val deadlineDate = commitment.effectiveCancelBy
-        if (commitment.terms.autoRenews == true && renewalBoundary != null && deadlineDate != null) {
+        // Renewal notice warning card (only when auto-renews is confirmed; derive deadline & expiry from the SAME cycle)
+        val cancelCycle = commitment.effectiveCancelCycle()
+        if (commitment.terms.autoRenews == true && cancelCycle != null) {
+            val (deadlineDate, refDate) = cancelCycle
             val noticeDays = commitment.renewalNoticeDays
             WarningCard {
                 Text(
@@ -380,10 +380,11 @@ fun SubscriptionDetailScreen(
                 val feeClause = commitment.terms.cancellationFee?.takeIf { it > 0 }?.let {
                     " Stated early-cancellation fee ₹${Finance.plain(it)}. GST on the fee is not stated."
                 }.orEmpty()
-                val noticeLine = if (noticeDays != null && cycleExpiry != null) {
-                    "Notice $noticeDays days before expiry (${cycleExpiry.format(fullDateFmt)})."
+                val noticeLine = if (noticeDays != null) {
+                    val refWord = if (commitment.renewalNoticeFromRenewalDate) "renewal" else "expiry"
+                    "Notice $noticeDays days before $refWord (${refDate.format(fullDateFmt)})."
                 } else {
-                    "Offer states automatic renewal on ${renewalBoundary.format(fullDateFmt)} (advance notice period not stated)."
+                    "Offer states automatic renewal on ${refDate.format(fullDateFmt)} (advance notice period not stated)."
                 }
                 Text(
                     text = "$noticeLine$feeClause",
@@ -430,7 +431,11 @@ fun SubscriptionDetailScreen(
             if (granted) onToggleReminder(commitment.id)
         }
         PrimaryLimeButton(
-            text = if (commitment.remindersOn) "Reminder active ✓ (tap to turn off)" else "Remind me before renewal",
+            text = when {
+                commitment.remindersOn && !globalRemindersEnabled -> "Reminder paused in Settings (tap to turn off)"
+                commitment.remindersOn -> "Reminder active ✓ (tap to turn off)"
+                else -> "Remind me before renewal"
+            },
             onClick = {
                 if (!commitment.remindersOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)

@@ -31,11 +31,12 @@ class PersonalInfoRedactorTest {
     }
 
     @Test
-    fun `redacts uppercase labeled names from PDF or OCR text`() {
-        val raw = "MEMBER: PRIYA SHARMA agrees to ₹999/month."
+    fun `redacts uppercase and compound-labeled names from PDF or OCR text`() {
+        val raw = "MEMBER: PRIYA SHARMA and Member Name: Alice Smith agree to ₹999/month."
         val res = PersonalInfoRedactor.redact(raw)
 
         assertFalse(res.clean.contains("PRIYA SHARMA"))
+        assertFalse(res.clean.contains("Alice Smith"))
         assertTrue(res.clean.contains("₹999/month"))
     }
 }

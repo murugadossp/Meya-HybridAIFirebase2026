@@ -293,7 +293,7 @@ class MeyaLiveVoiceAgent(
 
             // Auto-stop after 3 minutes or immediately if the server closes the WebSocket / audio loop.
             timeoutJob?.cancel()
-            timeoutJob = scope.launch(Dispatchers.IO) {
+            val localTimeoutJob = scope.launch(Dispatchers.IO) {
                 val deadlineMs = System.currentTimeMillis() + MAX_SESSION_MS
                 // Give startAudioConversation a brief grace window to activate its internal audio loop.
                 delay(1_500L)
@@ -322,6 +322,7 @@ class MeyaLiveVoiceAgent(
                     delay(1_000L)
                 }
             }
+            timeoutJob = localTimeoutJob
 
             try {
                 // Note: In firebase-ai 18.2.0, startAudioConversation() launches internal audio/network
@@ -360,17 +361,19 @@ class MeyaLiveVoiceAgent(
                     }
                 }
                 if (cancelledDuringStart) {
-                    timeoutJob?.cancel()
-                    timeoutJob = null
+                    localTimeoutJob.cancel()
+                    synchronized(sessionLock) {
+                        if (timeoutJob === localTimeoutJob) timeoutJob = null
+                    }
                     cleanupScope.launch {
                         runCatching { session.stopAudioConversation() }
                         runCatching { session.close() }
                     }
                 }
             } catch (e: CancellationException) {
-                timeoutJob?.cancel()
-                timeoutJob = null
+                localTimeoutJob.cancel()
                 synchronized(sessionLock) {
+                    if (timeoutJob === localTimeoutJob) timeoutJob = null
                     if (activeSession === session) {
                         activeSession = null
                     }
@@ -382,9 +385,9 @@ class MeyaLiveVoiceAgent(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Gemini Live ($modelName) failed to start audio conversation: ${e.message}")
-                timeoutJob?.cancel()
-                timeoutJob = null
+                localTimeoutJob.cancel()
                 synchronized(sessionLock) {
+                    if (timeoutJob === localTimeoutJob) timeoutJob = null
                     if (activeSession === session) {
                         activeSession = null
                     }

@@ -26,6 +26,7 @@ data class TrackedCommitment(
     val startDateIso: String, // YYYY-MM-DD
     val remindersOn: Boolean = false,
     val renewalNoticeDays: Int? = null,
+    val renewalNoticeFromRenewalDate: Boolean = false,
     val hasRenewalNoticeConflict: Boolean = false,
     val renewalIntervalMonths: Int? = null,
     val contractFindings: List<ContractExtraFinding> = emptyList(),
@@ -37,22 +38,32 @@ data class TrackedCommitment(
     val schedule: CommitmentSchedule?
         get() = CommitmentSchedule.create(terms, startDate, renewalIntervalMonths)
 
-    /** Notice-adjusted cancellation deadline used consistently across Home bell, Subscriptions list, and Detail. */
-    val effectiveCancelBy: LocalDate?
-        get() = effectiveCancelBy(LocalDate.now())
-
-    fun effectiveCancelBy(asOf: LocalDate): LocalDate? {
+    /**
+     * Returns (deadline, referenceDate) from the SAME renewal cycle, preserving whether the
+     * notice period is measured from renewal boundary or from last-day expiry (boundary - 1).
+     */
+    fun effectiveCancelCycle(asOf: LocalDate = LocalDate.now()): Pair<LocalDate, LocalDate>? {
         if (hasRenewalNoticeConflict) return null
         val sched = schedule ?: return null
         val boundaries = sched.upcomingRenewalBoundaries(count = 6, asOf = asOf)
         if (boundaries.isEmpty()) return null
         val notice = renewalNoticeDays
-        if (notice == null) return boundaries.first()
-        // Pick the first actionable notice-adjusted deadline on or after asOf (consistent with reminder scheduling).
-        val actionable = boundaries.map { it.minusDays(1).minusDays(notice.toLong()) }
-            .firstOrNull { !it.isBefore(asOf) }
-        return actionable ?: boundaries.first().minusDays(1).minusDays(notice.toLong())
+        if (notice == null) {
+            val first = boundaries.first()
+            return first to first
+        }
+        val pairs = boundaries.map { b ->
+            val ref = if (renewalNoticeFromRenewalDate) b else b.minusDays(1)
+            ref.minusDays(notice.toLong()) to ref
+        }
+        return pairs.firstOrNull { !it.first.isBefore(asOf) } ?: pairs.first()
     }
+
+    /** Notice-adjusted cancellation deadline used consistently across Home bell, Subscriptions list, and Detail. */
+    val effectiveCancelBy: LocalDate?
+        get() = effectiveCancelBy(LocalDate.now())
+
+    fun effectiveCancelBy(asOf: LocalDate): LocalDate? = effectiveCancelCycle(asOf)?.first
 }
 
 /**

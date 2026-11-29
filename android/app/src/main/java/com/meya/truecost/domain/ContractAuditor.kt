@@ -83,6 +83,7 @@ data class AuditResult(
     val failedChunks: Int = 0,
     val unauditedPages: List<Int> = emptyList(),
     val renewalNoticeDays: Int? = null,
+    val renewalNoticeFromRenewalDate: Boolean = false,
     val hasRenewalNoticeConflict: Boolean = false,
     val renewalIntervalMonths: Int? = null
 ) {
