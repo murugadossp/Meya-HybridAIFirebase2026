@@ -141,19 +141,31 @@ object TermsSanitizer {
 
         if (hasSource) {
             if (out.taxExcludedPercent == null) {
-                val included = rxFirstMatch(
-                    "(prices?|fees?|amount)\\s+(are\\s+|is\\s+)?(include|inclusive of)\\s+(all\\s+)?tax(es)?",
-                    sourceText
+                val includedClauseRegex = Regex(
+                    "[^.\\n]*(prices?|fees?|amount)\\s+(are\\s+|is\\s+)?(include|inclusive of)\\s+(all\\s+)?tax(es)?[^.\\n]*",
+                    RegexOption.IGNORE_CASE
                 )
-                if (included != null) {
+                val feeOnlyClause = Regex(
+                    "\\b(?:cancel(?:lation)?|termination|exit|penalty|joining|registration|maintenance|facility|deposit)\\s+(?:fee|charge|penalty|cost)\\b",
+                    RegexOption.IGNORE_CASE
+                )
+                val subscriptionScope = Regex(
+                    "\\b(?:prices?|plans?|memberships?|subscriptions?|dues|tariffs?|monthly|yearly|all\\s+charges)\\b",
+                    RegexOption.IGNORE_CASE
+                )
+                val includedMatch = includedClauseRegex.findAll(sourceText).firstOrNull { m ->
+                    val clause = m.value
+                    !(feeOnlyClause.containsMatchIn(clause) && !subscriptionScope.containsMatchIn(clause))
+                }
+                if (includedMatch != null) {
                     out = out.copy(taxExcludedPercent = 0.0)
-                    out = replaceEvidence(out, TermField.TAX_EXCLUDED_PERCENT, included)
+                    out = replaceEvidence(out, TermField.TAX_EXCLUDED_PERCENT, includedMatch.value.trim())
                 }
             }
 
             // Commitment length: recover unambiguous minimum-term wording only when not negated in its clause.
             if (out.minimumCommitmentMonths == null) {
-                val clauseRegex = Regex("[^.\\n]*?(\\d+)[- ]months?\\s+(?:minimum|commitment|lock[- ]?in)[^.\\n]*", RegexOption.IGNORE_CASE)
+                val clauseRegex = Regex("[^.\\n]*?(?<!\\d)(\\d+)[- ]months?\\s+(?:minimum|commitment|lock[- ]?in)[^.\\n]*", RegexOption.IGNORE_CASE)
                 val negatedCommit = Regex("\\b(?:no|not|without|zero|none|waived|free\\s+of)\\b", RegexOption.IGNORE_CASE)
                 clauseRegex.findAll(sourceText).firstOrNull { !negatedCommit.containsMatchIn(it.value) }?.let { match ->
                     val months = match.groupValues[1].toIntOrNull()
@@ -169,8 +181,9 @@ object TermsSanitizer {
             }
 
             if (out.introPrice == null) {
+                // Require explicit per-month qualifier so flat multi-month totals ("₹99 for the first 3 months in total") are never multiplied by 3.
                 rxGroups(
-                    "₹\\s*([\\d,]+)\\s*(/\\s*month|per month|a month)?\\s*for the first\\s+(\\d+)\\s+months?",
+                    "₹\\s*([\\d,]+)\\s*(/\\s*month|/\\s*mo|per month|a month)\\s*for the first\\s+(\\d+)\\s+months?",
                     sourceText
                 )?.let { groups ->
                     val price = groups[1].replace(",", "").toDoubleOrNull()

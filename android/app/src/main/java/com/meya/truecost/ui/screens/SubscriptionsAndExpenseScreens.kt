@@ -319,8 +319,16 @@ fun SubscriptionDetailScreen(
         ) {
             IconCircleBadge(icon = icon, size = 64.dp, fill = MeyaColors.Lime, tint = MeyaColors.Black)
             Text(commitment.name, color = MeyaColors.White, fontFamily = SpaceGroteskFamily, fontWeight = FontWeight.SemiBold, fontSize = 24.sp)
+            val subtitleLine = when {
+                commitment.terms.billingPeriod == com.meya.truecost.domain.BillingPeriod.ONE_TIME ->
+                    "One-time payment · ${commitment.startDate.format(fullDateFmt)}"
+                commitment.terms.minimumCommitmentMonths != null ->
+                    "${commitment.terms.minimumCommitmentMonths}-month commitment · billed on day ${commitment.startDate.dayOfMonth} (you confirmed)"
+                else ->
+                    "Billed on day ${commitment.startDate.dayOfMonth} (you confirmed)"
+            }
             Text(
-                text = "${commitment.terms.minimumCommitmentMonths ?: 12}-month commitment · billed on day ${commitment.startDate.dayOfMonth} (you confirmed)",
+                text = subtitleLine,
                 color = MeyaColors.Grey,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center

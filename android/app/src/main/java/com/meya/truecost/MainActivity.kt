@@ -229,6 +229,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         isSpeaking = isSpeaking,
                         speechSourceLabel = speechSourceLabel,
                         liveVoiceState = liveVoiceState,
+                        allowCloudAi = persisted.allowCloudAi,
                         allowCloudVoice = persisted.allowCloudVoice,
                         onOpenTrueCost = { navController.navigate(Routes.TRUECOST_HOME) },
                         onOpenAddExpense = { navController.navigate(Routes.ADD_EXPENSE) },

@@ -297,5 +297,13 @@ class TermsSanitizerTest {
             evidence = listOf(TermEvidence("cancellation_fee", conditionalZeroSource))
         )
         assertNull(TermsSanitizer.sanitize(conditionalZeroTerms, conditionalZeroSource).cancellationFee)
+
+        // Flat multi-month intro total must not be recovered as a per-month intro price.
+        val flatIntroSource = "₹99 for the first 3 months in total, then ₹499/month."
+        assertNull(TermsSanitizer.sanitize(OfferTerms(), flatIntroSource).introPrice)
+
+        // Fee-only inclusive tax must not set subscription taxExcludedPercent to 0.
+        val feeInclusiveSource = "Membership is ₹999/month. The joining fee is inclusive of all taxes."
+        assertNull(TermsSanitizer.sanitize(OfferTerms(), feeInclusiveSource).taxExcludedPercent)
     }
 }

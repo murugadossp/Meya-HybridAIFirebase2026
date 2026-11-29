@@ -797,6 +797,7 @@ class MeyaViewModel(
             remindersOn = canRemind,
             renewalNoticeDays = matchingAudit?.renewalNoticeDays,
             hasRenewalNoticeConflict = matchingAudit?.hasRenewalNoticeConflict == true,
+            renewalIntervalMonths = matchingAudit?.renewalIntervalMonths,
             contractFindings = persistedFindings,
             isPrivate = scan.mode == ScanMode.PRIVATE
         )
@@ -912,6 +913,7 @@ class MeyaViewModel(
             remindersOn = canRemind,
             renewalNoticeDays = result.renewalNoticeDays,
             hasRenewalNoticeConflict = result.hasRenewalNoticeConflict,
+            renewalIntervalMonths = result.renewalIntervalMonths,
             contractFindings = persistedFindings,
             isPrivate = linked?.mode == ScanMode.PRIVATE
         )
@@ -1164,9 +1166,9 @@ class MeyaViewModel(
                 val linked = _ui.value.linkedAuditOffer
                 val findings = ContractAuditor.findings(merged, approvedDoc, linked?.terms).toMutableList()
 
-                // Extract mandatory renewal/cancellation notice days (require obligation wording; reject optional/negated clauses).
+                // Extract mandatory renewal/cancellation notice days (require obligation wording; accept straight/curly possessives like "30 days' written notice").
                 val noticeRegex = Regex(
-                    "[^.\\n]*(?:unless\\s+cancelled?\\s+(\\d+)\\s+days?\\s+before\\s+(?:expiry|renewal)|(?:must|shall|required|requires|needs?\\s+to|at\\s+least|minimum)\\b[^.\\n]{0,35}?(\\d+)\\s+days?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:to\\s+cancel|before\\s+(?:expiry|renewal)|of\\s+(?:cancellation|non[- ]?renewal))|(\\d+)\\s+days?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:to\\s+cancel|before\\s+(?:expiry|renewal)|of\\s+(?:cancellation|non[- ]?renewal))[^.\\n]{0,25}\\b(?:is\\s+required|must\\s+be\\s+given|required|mandatory))[^.\\n]*",
+                    "[^.\\n]*(?:unless\\s+cancelled?\\s+(?:in\\s+writing\\s+)?(\\d+)\\s+days?['’]?\\s+before\\s+(?:expiry|renewal)|(?:must|shall|required|requires|needs?\\s+to|at\\s+least|minimum)\\b[^.\\n]{0,35}?(\\d+)\\s+days?['’]?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:to\\s+cancel|before\\s+(?:expiry|renewal)|of\\s+(?:cancellation|non[- ]?renewal))|(\\d+)\\s+days?['’]?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\s+(?:to\\s+cancel|before\\s+(?:expiry|renewal)|of\\s+(?:cancellation|non[- ]?renewal))[^.\\n]{0,25}\\b(?:is\\s+required|must\\s+be\\s+given|required|mandatory))[^.\\n]*",
                     RegexOption.IGNORE_CASE
                 )
                 val negatedNoticeRegex = Regex(
@@ -1227,8 +1229,15 @@ class MeyaViewModel(
                         val dedupKey = "$feeLabel|$sym|${amt.replace(",", "")}"
                         if (!seenExtraFees.add(dedupKey)) return@forEachIndexed
                         val quote = extraFeeMatch.value.trim()
-                        val mentionedInAd = linked?.text?.contains(amt) == true &&
-                            feeLabel.split(Regex("\\s+")).any { token -> token.length > 3 && linked.text.contains(token, ignoreCase = true) }
+                        val normalizedAmt = amt.replace(",", "")
+                        val mentionedInAd = linked?.text?.let { adText ->
+                            extraFeeRegex.findAll(adText).any { adMatch ->
+                                !waivedFeeRegex.containsMatchIn(adMatch.value) &&
+                                    adMatch.groupValues[3].replace(",", "") == normalizedAmt &&
+                                    adMatch.groupValues[1].trim().lowercase().split(Regex("\\s+"))
+                                        .any { tok -> tok.length > 3 && feeLabel.contains(tok) }
+                            }
+                        } == true
                         findings.add(
                             AuditFinding(
                                 id = if (idx == 0) "extra-maintenance" else "extra-maintenance-$idx",
@@ -1246,6 +1255,22 @@ class MeyaViewModel(
                         )
                     }
 
+                // Extract explicit post-term auto-renewal interval in months (e.g. "renews automatically for a further 12 months" / "another 6-month billing cycle").
+                val renewalIntervalRegex = Regex(
+                    "renews?\\s+automatically\\s+(?:for\\s+(?:a\\s+further|another|an\\s+additional)\\s+|every\\s+)(\\d+)[- ]?(months?|years?)",
+                    RegexOption.IGNORE_CASE
+                )
+                val distinctRenewalIntervals = renewalIntervalRegex.findAll(approvedText)
+                    .mapNotNull { m ->
+                        val n = m.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+                        val unit = m.groupValues[2].lowercase()
+                        if (unit.startsWith("year")) n * 12 else n
+                    }
+                    .filter { it in 1..60 }
+                    .distinct()
+                    .toList()
+                val extractedRenewalInterval = if (distinctRenewalIntervals.size == 1) distinctRenewalIntervals.first() else null
+
                 val result = AuditResult(
                     fileName = doc.fileName,
                     terms = merged,
@@ -1260,7 +1285,8 @@ class MeyaViewModel(
                     failedChunks = failedChunks,
                     unauditedPages = unauditedPages.sorted(),
                     renewalNoticeDays = extractedNoticeDays,
-                    hasRenewalNoticeConflict = distinctNoticeDays.size > 1
+                    hasRenewalNoticeConflict = distinctNoticeDays.size > 1,
+                    renewalIntervalMonths = extractedRenewalInterval
                 )
                 _ui.update { it.copy(readingPreview = null, auditResult = result) }
                 emitNav(route = Routes.AUDIT_RESULTS, popReading = true)

@@ -291,12 +291,35 @@ class MeyaLiveVoiceAgent(
             }
             Log.i(TAG, "Connected Gemini Live session on $modelName (${voice.voiceName} · ${language.bcp47})")
 
-            // Auto-stop after 3 minutes so live audio context billing never runs unattended.
+            // Auto-stop after 3 minutes or immediately if the server closes the WebSocket / audio loop.
             timeoutJob?.cancel()
-            timeoutJob = scope.launch {
-                delay(MAX_SESSION_MS)
-                if (sessionToken.get() == token) {
-                    stop()
+            timeoutJob = scope.launch(Dispatchers.IO) {
+                val deadlineMs = System.currentTimeMillis() + MAX_SESSION_MS
+                // Give startAudioConversation a brief grace window to activate its internal audio loop.
+                delay(1_500L)
+                while (coroutineContext.isActive && sessionToken.get() == token) {
+                    if (System.currentTimeMillis() >= deadlineMs) {
+                        stop()
+                        return@launch
+                    }
+                    val closed = runCatching { session.isClosed() || !session.isAudioConversationActive() }.getOrDefault(false)
+                    if (closed) {
+                        synchronized(sessionLock) {
+                            if (activeSession === session) activeSession = null
+                        }
+                        runCatching { session.stopAudioConversation() }
+                        runCatching { session.close() }
+                        if (sessionToken.get() == token) {
+                            _state.update {
+                                it.copy(
+                                    status = LiveVoiceStatus.ERROR,
+                                    errorMessage = "Live voice connection ended. Tap Talk live to reconnect."
+                                )
+                            }
+                        }
+                        return@launch
+                    }
+                    delay(1_000L)
                 }
             }
 

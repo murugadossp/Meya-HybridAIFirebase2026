@@ -100,5 +100,11 @@ class CommitmentScheduleTest {
         val monthlyOne = terms.copy(minimumCommitmentMonths = 1)
         val jan31Schedule = CommitmentSchedule.create(monthlyOne, LocalDate.of(2026, 1, 31))!!
         assertEquals(LocalDate.of(2026, 3, 31), jan31Schedule.renewalBoundaryForCycle(2))
+
+        // Explicit renewalIntervalMonths (e.g. 6-month renewal on a 6-month plan) projects cycle 2 accurately.
+        val sixMonth = terms.copy(minimumCommitmentMonths = 6)
+        val fiberSchedule = CommitmentSchedule.create(sixMonth, LocalDate.of(2026, 1, 15), renewalIntervalMonths = 6)!!
+        assertEquals(LocalDate.of(2026, 7, 15), fiberSchedule.renewalBoundaryForCycle(1))
+        assertEquals(LocalDate.of(2027, 1, 15), fiberSchedule.renewalBoundaryForCycle(2))
     }
 }

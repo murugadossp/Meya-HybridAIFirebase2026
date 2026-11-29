@@ -27,6 +27,7 @@ data class TrackedCommitment(
     val remindersOn: Boolean = false,
     val renewalNoticeDays: Int? = null,
     val hasRenewalNoticeConflict: Boolean = false,
+    val renewalIntervalMonths: Int? = null,
     val contractFindings: List<ContractExtraFinding> = emptyList(),
     val isPrivate: Boolean = false
 ) {
@@ -34,7 +35,7 @@ data class TrackedCommitment(
         get() = runCatching { LocalDate.parse(startDateIso) }.getOrDefault(LocalDate.now())
 
     val schedule: CommitmentSchedule?
-        get() = CommitmentSchedule.create(terms, startDate)
+        get() = CommitmentSchedule.create(terms, startDate, renewalIntervalMonths)
 
     /** Notice-adjusted cancellation deadline used consistently across Home bell, Subscriptions list, and Detail. */
     val effectiveCancelBy: LocalDate?
@@ -55,7 +56,8 @@ data class TrackedCommitment(
  */
 class CommitmentSchedule private constructor(
     val terms: OfferTerms,
-    val start: LocalDate
+    val start: LocalDate,
+    val renewalIntervalMonths: Int? = null
 ) {
     val period: BillingPeriod get() = terms.billingPeriod ?: BillingPeriod.MONTHLY
 
@@ -123,13 +125,22 @@ class CommitmentSchedule private constructor(
 
     /**
      * Computes renewal boundary for 1-based [cycle] anchored to [start].
-     * Cycle 1 is always the end of the initial commitment. Subsequent cycles are only projected
-     * when the renewal interval is unambiguously identical to the billing cadence (YEARLY or 1-month MONTHLY),
-     * never guessing that a multi-month lock-in repeats the lock-in length.
+     * Cycle 1 is always the end of the initial commitment. Subsequent cycles use the verified
+     * [renewalIntervalMonths] if explicitly stated in the contract, or the billing cadence ONLY
+     * when the initial commitment is a single billing cycle (1-year YEARLY or 1-month MONTHLY).
      */
     fun renewalBoundaryForCycle(cycle: Long): LocalDate? {
         if (cycle <= 0L) return null
         if (cycle == 1L) return endDate
+        val initialMonths = when (period) {
+            BillingPeriod.YEARLY -> paymentCount.toLong() * 12L
+            BillingPeriod.MONTHLY -> paymentCount.toLong()
+            BillingPeriod.ONE_TIME -> return null
+        }
+        val explicitInterval = renewalIntervalMonths?.takeIf { it in 1..60 }?.toLong()
+        if (explicitInterval != null) {
+            return start.plusMonths(initialMonths + (cycle - 1L) * explicitInterval)
+        }
         return when (period) {
             BillingPeriod.YEARLY -> if (paymentCount == 1) start.plusYears(cycle) else null
             BillingPeriod.MONTHLY -> if (paymentCount == 1) start.plusMonths(cycle) else null
@@ -180,11 +191,11 @@ class CommitmentSchedule private constructor(
     }
 
     companion object {
-        fun create(terms: OfferTerms, start: LocalDate): CommitmentSchedule? {
+        fun create(terms: OfferTerms, start: LocalDate, renewalIntervalMonths: Int? = null): CommitmentSchedule? {
             if (start.year !in 1970..2100) return null
             if (Finance.commitmentCost(terms).total == null) return null
             if ((terms.minimumCommitmentMonths ?: 0) > Finance.MAX_COMMITMENT_MONTHS) return null
-            return CommitmentSchedule(terms, start)
+            return CommitmentSchedule(terms, start, renewalIntervalMonths)
         }
     }
 }
