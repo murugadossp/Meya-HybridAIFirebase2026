@@ -56,4 +56,23 @@ class CommitmentScheduleTest {
         val renewingSchedule = CommitmentSchedule.create(autoRenewing, start)!!
         assertEquals(true, renewingSchedule.isActive(LocalDate.of(2027, 1, 2)))
     }
+
+    @Test
+    fun `rejects extreme start years and advances expired auto-renewing cancelBy deadline`() {
+        val terms = OfferTerms(
+            currency = Currency.INR,
+            advertisedPrice = 999.0,
+            billingPeriod = BillingPeriod.MONTHLY,
+            minimumCommitmentMonths = 12,
+            autoRenews = true
+        )
+        assertEquals(null, CommitmentSchedule.create(terms, LocalDate.of(9999, 1, 1)))
+        assertEquals(null, CommitmentSchedule.create(terms, LocalDate.of(1900, 1, 1)))
+
+        val pastStart = LocalDate.now().minusMonths(18)
+        val pastSchedule = CommitmentSchedule.create(terms, pastStart)!!
+        val cancelBy = pastSchedule.cancelBy
+        assertNotNull(cancelBy)
+        assertEquals(false, cancelBy!!.isBefore(LocalDate.now()))
+    }
 }

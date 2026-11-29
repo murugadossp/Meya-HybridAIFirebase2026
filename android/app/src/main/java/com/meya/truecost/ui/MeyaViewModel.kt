@@ -231,14 +231,23 @@ class MeyaViewModel(
             language = currentData.selectedLanguage,
             allowCloudAi = currentData.allowCloudAi,
             allowCloudVoice = currentData.allowCloudVoice,
-            dataProvider = { currentData },
-            onSaveLiveCommitment = { name, startDate, category, pending ->
-                saveLiveOfferAsCommitment(name, startDate, category, pending)
-            },
-            onSaveLiveExpense = { amountPaise, category, note ->
-                confirmAndSaveExpense(amountPaise, category, note)
-            }
+            dataProvider = { currentData }
         )
+    }
+
+    fun enableCloudVoiceAndStartLive() {
+        viewModelScope.launch {
+            if (!currentData.allowCloudAi) store.setAllowCloudAi(true)
+            store.setAllowCloudVoice(true)
+            speechPlayer.stop()
+            liveVoiceAgent.start(
+                voice = currentData.selectedVoice,
+                language = currentData.selectedLanguage,
+                allowCloudAi = true,
+                allowCloudVoice = true,
+                dataProvider = { currentData }
+            )
+        }
     }
 
     fun stopLiveVoice() {
@@ -265,7 +274,8 @@ class MeyaViewModel(
             terms = pending.terms,
             source = InferenceSourceKind.ON_DEVICE,
             startDateIso = startDate.toString(),
-            remindersOn = canRemind
+            remindersOn = canRemind,
+            isPrivate = true
         )
         viewModelScope.launch {
             store.updateCommitments { listOf(commitment) + it }
@@ -287,6 +297,11 @@ class MeyaViewModel(
             category = claimed.category,
             pending = claimed
         )
+    }
+
+    fun confirmSavePendingLiveExpense() {
+        val claimed = liveVoiceAgent.claimPendingExpenseForSave() ?: return
+        confirmAndSaveExpense(claimed.amountPaise, claimed.category, claimed.note)
     }
 
     fun openPendingLiveOfferInReveal(): String? {
@@ -766,7 +781,8 @@ class MeyaViewModel(
             startDateIso = startDate.toString(),
             remindersOn = canRemind,
             renewalNoticeDays = matchingAudit?.renewalNoticeDays,
-            contractFindings = persistedFindings
+            contractFindings = persistedFindings,
+            isPrivate = scan.mode == ScanMode.PRIVATE
         )
         viewModelScope.launch {
             store.updateCommitments { listOf(commitment) + it }
@@ -777,8 +793,19 @@ class MeyaViewModel(
 
     fun effectiveAuditTerms(result: AuditResult?): OfferTerms? {
         result ?: return null
+        // Block saving when contract sections conflict on core pricing/tracking fields.
+        val blockingConflictFields = setOf(
+            TermField.ADVERTISED_PRICE,
+            TermField.BILLING_PERIOD,
+            TermField.MINIMUM_COMMITMENT_MONTHS,
+            TermField.TAX_EXCLUDED_PERCENT
+        )
+        if (result.conflicts.any { it in blockingConflictFields }) return null
         val linked = _ui.value.linkedAuditOffer?.takeIf { it.id == result.auditedOfferId }
-        val base = linked?.terms?.takeIf { Finance.commitmentCost(it).total != null } ?: result.terms
+        // Prefer verified contract terms when complete over ad terms so contract overrides conflicting ads.
+        val base = result.terms.takeIf { Finance.commitmentCost(it).total != null }
+            ?: linked?.terms?.takeIf { Finance.commitmentCost(it).total != null }
+            ?: return null
         return if (base.autoRenews == null && result.terms.autoRenews == true) {
             base.copy(autoRenews = true)
         } else {
@@ -1215,14 +1242,14 @@ class MeyaViewModel(
             }
         }
 
-        // 2. Upcoming payment reminders (up to 24 installments; clamp imminent payments due within 2 days to today)
+        // 2. Upcoming payment reminders (up to 60 installments / 5 years; clamp imminent payments due within 2 days to today)
         for (i in 0 until schedule.paymentCount) {
             val payDate = schedule.dateOf(i)
             if (!payDate.isBefore(today)) {
                 val remindDate = payDate.minusDays(2).let { if (it.isBefore(today)) today else it }
                 items.add(remindDate to "Payment ${i + 1} of ${schedule.paymentCount} (${Finance.formatINR(schedule.amounts[i])}) due on $payDate.")
             }
-            if (items.size >= 24) break
+            if (items.size >= 60) break
         }
 
         if (items.isNotEmpty()) {

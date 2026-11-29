@@ -228,4 +228,21 @@ class TermsSanitizerTest {
         )
         assertEquals(18.0, TermsSanitizer.sanitize(decimalTaxTerms, decimalTaxSource).taxExcludedPercent)
     }
+
+    @Test
+    fun `rejects truncated auto-renew quote when enclosing clause negates it and rejects waived cancellation fee`() {
+        val negatedSource = "₹999/month. Plan does not auto-renew after the 12-month term."
+        val truncatedAutoRenew = OfferTerms(
+            autoRenews = true,
+            evidence = listOf(TermEvidence("auto_renews", "auto-renew"))
+        )
+        assertNull(TermsSanitizer.sanitize(truncatedAutoRenew, negatedSource).autoRenews)
+
+        val waivedSource = "₹999/month. Early cancellation fee of ₹2,500 is waived for annual members."
+        val waivedFee = OfferTerms(
+            cancellationFee = 2500.0,
+            evidence = listOf(TermEvidence("cancellation_fee", "cancellation fee of ₹2,500"))
+        )
+        assertNull(TermsSanitizer.sanitize(waivedFee, waivedSource).cancellationFee)
+    }
 }

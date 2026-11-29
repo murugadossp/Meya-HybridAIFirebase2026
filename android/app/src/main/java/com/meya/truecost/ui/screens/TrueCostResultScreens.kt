@@ -473,7 +473,9 @@ fun TrueCostRevealScreen(
         var name by remember { mutableStateOf(session.offerName) }
         var category by remember { mutableStateOf("Fitness") }
         var startDateText by remember { mutableStateOf(LocalDate.now().toString()) }
+        val today = remember { LocalDate.now() }
         val parsedStart = runCatching { LocalDate.parse(startDateText.trim()) }.getOrNull()
+            ?.takeIf { !it.isBefore(today.minusYears(5)) && !it.isAfter(today.plusYears(5)) }
         ModalBottomSheet(
             onDismissRequest = { showSaveSheet = false },
             containerColor = MeyaColors.Char

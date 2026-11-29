@@ -265,7 +265,13 @@ class HybridOfferExtractor(private val context: Context) {
             },
             onDeviceConfig = OnDeviceConfig(mode = inferenceMode)
         )
-        val prompt = "$instructions\n\nOffer text:\n$text"
+        val schemaHint = if (inferenceMode == InferenceMode.ONLY_ON_DEVICE) {
+            "\nReturn ONLY valid JSON with exact keys: " +
+                """{"currency":"INR|USD|AUD|OTHER|null","advertised_price":number|null,"billing_period":"monthly|yearly|one_time|null","minimum_commitment_months":int|null,"intro_price":number|null,"intro_months":int|null,"tax_excluded_percent":number|null,"cancellation_fee":number|null,"auto_renews":boolean|null,"evidence":[{"field":"...","quote":"exact substring"}]}"""
+        } else {
+            ""
+        }
+        val prompt = "$instructions$schemaHint\n\nOffer text:\n$text"
         val response = if (bitmap != null) {
             model.generateContent(
                 content {
@@ -482,13 +488,17 @@ class HybridOfferExtractor(private val context: Context) {
             evidence.add(TermEvidence("tax_excluded_percent", taxMatch.value))
         }
 
-        val feeMatch = Regex(
+        val waivedFeeRegex = Regex(
+            "\\b(?:waived|not\\s+charged|no\\s+(?:early[- ]?)?cancel(?:lation)?\\s+fee|zero\\s+(?:cancel(?:lation)?\\s+)?fee|exempt)\\b",
+            RegexOption.IGNORE_CASE
+        )
+        val feeMatch = (Regex(
             "[^.\\n]*(?:cancel(?:lation)?|termination|exit)[^.\\n]*?(?:fee|charge|penalty)[^.\\n]*?(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*",
             RegexOption.IGNORE_CASE
-        ).find(cleanText) ?: Regex(
+        ).findAll(cleanText) + Regex(
             "[^.\\n]*(?:₹|rs\\.?\\s?)\\s*([\\d,]+)[^.\\n]*?(?:cancel(?:lation)?|termination|exit)[^.\\n]*?(?:fee|charge|penalty)[^.\\n]*",
             RegexOption.IGNORE_CASE
-        ).find(cleanText)
+        ).findAll(cleanText)).firstOrNull { !waivedFeeRegex.containsMatchIn(it.value) }
         val fee = feeMatch?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
         feeMatch?.let { match ->
             if (fee != null) {

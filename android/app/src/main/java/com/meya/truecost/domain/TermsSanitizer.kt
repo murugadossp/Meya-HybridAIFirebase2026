@@ -23,19 +23,26 @@ object TermsSanitizer {
         }
         out = out.copy(evidence = evidence)
 
-        // Deterministic guards (require affirmative wording; reject pre-, post-term, and modal/optional auto-renew)
+        // Deterministic guards (require affirmative wording; reject pre-, post-term, and modal/optional auto-renew — check enclosing source clause too)
         val autoQuote = out.quoteFor(TermField.AUTO_RENEWS)
+        val autoEnclosing = if (hasSource && autoQuote.isNotBlank()) {
+            sourceText.split(Regex("[.\\n]+")).firstOrNull { clause ->
+                Finance.normalise(clause).contains(Finance.normalise(autoQuote))
+            } ?: autoQuote
+        } else {
+            autoQuote
+        }
         val preNegatedRenew = rxTest(
             "\\b(?:does not|doesn't|do not|don't|will not|won't|never|no|not|non[- ]?|without|disable[ds]?|turn(?:ed)?\\s+off|opt(?:ed)?\\s+out\\s+of)\\s+(?:automatically\\s+|auto[- ]?)?renew(?:al|s|ing)?",
-            autoQuote
+            autoEnclosing
         )
         val postNegatedRenew = rxTest(
             "(?:auto[- ]?renew(?:al|s|ing)?|automatic(?:ally)?\\s+renew(?:al|s|ing)?)\\b[^.\\n]{0,35}\\b(?:disabled|off|inactive|not\\s+enabled|not\\s+active|not\\s+applicable|unavailable|excluded|opt[- ]?in\\s+only|cannot|won't|will\\s+not)",
-            autoQuote
+            autoEnclosing
         )
         val modalOrOptionalRenew = rxTest(
             "\\b(?:may|might|could|can|optional(?:ly)?|if\\s+you\\s+(?:choose|opt\\s+in|enable)|if\\s+enabled|upon\\s+request)\\b",
-            autoQuote
+            autoEnclosing
         )
         val affirmativeRenew = rxTest(
             "(?:renews?\\s+automatically|automatically\\s+renews?|auto[- ]?renews?(?!\\s+(?:is\\s+)?(?:off|disabled))|auto[- ]?renewal\\s+(?:is\\s+)?(?:enabled|on|active|applies))",
@@ -232,7 +239,16 @@ object TermsSanitizer {
             }
         }
         out.cancellationFee?.takeIf { it > 0.0 }?.let { v ->
-            if (!quoteContainsAmount(out.quoteFor(TermField.CANCELLATION_FEE), v)) {
+            val feeQuote = out.quoteFor(TermField.CANCELLATION_FEE)
+            val feeEnclosing = if (hasSource && feeQuote.isNotBlank()) {
+                sourceText.split(Regex("[.\\n]+")).firstOrNull { clause ->
+                    Finance.normalise(clause).contains(Finance.normalise(feeQuote))
+                } ?: feeQuote
+            } else {
+                feeQuote
+            }
+            val feeWaived = rxTest("\\b(?:waived|waiver|no\\s+(?:early\\s+)?(?:cancellation|termination|exit)\\s+fee|not\\s+charged|zero\\s+fee|exempt)\\b", feeEnclosing)
+            if (feeWaived || !quoteContainsAmount(feeQuote, v)) {
                 out = out.copy(cancellationFee = null)
             }
         }

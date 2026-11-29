@@ -21,7 +21,7 @@ private val Context.meyaDataStore by preferencesDataStore(name = "meya_truecost_
 data class PersistedAppData(
     val onboardingComplete: Boolean = false,
     val allowCloudAi: Boolean = true,
-    val allowCloudVoice: Boolean = true,
+    val allowCloudVoice: Boolean = false,
     val defaultScanMode: ScanMode = ScanMode.PRIVATE,
     val remindersEnabled: Boolean = true,
     val selectedVoice: MeyaVoice = MeyaVoice.AOEDE,
@@ -79,7 +79,7 @@ class LocalStore(private val context: Context) {
         PersistedAppData(
             onboardingComplete = prefs[Keys.ONBOARDING_COMPLETE] ?: false,
             allowCloudAi = prefs[Keys.ALLOW_CLOUD_AI] ?: true,
-            allowCloudVoice = prefs[Keys.ALLOW_CLOUD_VOICE] ?: true,
+            allowCloudVoice = prefs[Keys.ALLOW_CLOUD_VOICE] ?: false,
             defaultScanMode = scanMode,
             remindersEnabled = prefs[Keys.REMINDERS_ENABLED] ?: true,
             selectedVoice = voice,

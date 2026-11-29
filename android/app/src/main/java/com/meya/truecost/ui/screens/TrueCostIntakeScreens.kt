@@ -284,8 +284,20 @@ fun TrueCostHomeScreen(
                         IconCircleBadge(icon = icon)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(record.name, color = MeyaColors.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            val adv = record.terms.advertisedPrice?.let { "Advertised ₹${Finance.plain(it)}/month" }
-                                ?: record.terms.introPrice?.let { "Advertised ₹${Finance.plain(it)} first month" }
+                            val curSym = when (record.terms.currency) {
+                                com.meya.truecost.domain.Currency.INR -> "₹"
+                                com.meya.truecost.domain.Currency.USD -> "US$"
+                                com.meya.truecost.domain.Currency.AUD -> "A$"
+                                com.meya.truecost.domain.Currency.OTHER, null -> ""
+                            }
+                            val periodLabel = when (record.terms.billingPeriod) {
+                                com.meya.truecost.domain.BillingPeriod.MONTHLY -> "/month"
+                                com.meya.truecost.domain.BillingPeriod.YEARLY -> "/year"
+                                com.meya.truecost.domain.BillingPeriod.ONE_TIME -> " one-time"
+                                null -> ""
+                            }
+                            val adv = record.terms.advertisedPrice?.let { "Advertised $curSym${Finance.plain(it)}$periodLabel" }
+                                ?: record.terms.introPrice?.let { "Advertised $curSym${Finance.plain(it)} intro" }
                                 ?: "Tap to view details"
                             Text(adv, color = MeyaColors.Grey, fontSize = 12.sp)
                         }

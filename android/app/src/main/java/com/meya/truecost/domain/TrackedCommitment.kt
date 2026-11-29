@@ -26,7 +26,8 @@ data class TrackedCommitment(
     val startDateIso: String, // YYYY-MM-DD
     val remindersOn: Boolean = false,
     val renewalNoticeDays: Int? = null,
-    val contractFindings: List<ContractExtraFinding> = emptyList()
+    val contractFindings: List<ContractExtraFinding> = emptyList(),
+    val isPrivate: Boolean = false
 ) {
     val startDate: LocalDate
         get() = runCatching { LocalDate.parse(startDateIso) }.getOrDefault(LocalDate.now())
@@ -115,7 +116,24 @@ class CommitmentSchedule private constructor(
     }
 
     val cancelBy: LocalDate?
-        get() = if (terms.autoRenews == true) endDate else null
+        get() {
+            if (terms.autoRenews != true) return null
+            val baseEnd = endDate ?: return null
+            val today = LocalDate.now()
+            if (!baseEnd.isBefore(today)) return baseEnd
+            // Advance auto-renewing deadline by the commitment cadence so expired initial terms still show the current cycle deadline.
+            var next = baseEnd
+            var guard = 0
+            while (next.isBefore(today) && guard < 120) {
+                next = when (period) {
+                    BillingPeriod.YEARLY -> next.plusYears(1)
+                    BillingPeriod.MONTHLY -> next.plusMonths(paymentCount.toLong().coerceAtLeast(1L))
+                    BillingPeriod.ONE_TIME -> return null
+                }
+                guard++
+            }
+            return if (!next.isBefore(today)) next else null
+        }
 
     fun isActive(asOf: LocalDate = LocalDate.now()): Boolean =
         terms.autoRenews == true || (endDate != null && asOf.isBefore(endDate)) || !isFinished(asOf)
@@ -139,6 +157,7 @@ class CommitmentSchedule private constructor(
 
     companion object {
         fun create(terms: OfferTerms, start: LocalDate): CommitmentSchedule? {
+            if (start.year !in 1970..2100) return null
             if (Finance.commitmentCost(terms).total == null) return null
             if ((terms.minimumCommitmentMonths ?: 0) > Finance.MAX_COMMITMENT_MONTHS) return null
             return CommitmentSchedule(terms, start)

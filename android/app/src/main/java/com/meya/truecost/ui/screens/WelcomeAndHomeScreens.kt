@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
 import com.meya.truecost.data.LiveVoiceState
 import com.meya.truecost.data.LiveVoiceStatus
+import com.meya.truecost.data.PendingLiveExpense
 import com.meya.truecost.data.PendingLiveOffer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -148,6 +149,7 @@ fun HomeScreen(
     isSpeaking: Boolean,
     speechSourceLabel: String?,
     liveVoiceState: LiveVoiceState,
+    allowCloudVoice: Boolean,
     onOpenTrueCost: () -> Unit,
     onOpenAddExpense: () -> Unit,
     onOpenSubscriptions: () -> Unit,
@@ -156,9 +158,11 @@ fun HomeScreen(
     onToggleSpeakAskMeya: () -> Unit,
     onDismissAskMeya: () -> Unit,
     onStartLiveVoice: () -> Unit,
+    onEnableCloudVoiceAndStartLive: () -> Unit,
     onStopLiveVoice: () -> Unit,
     onDismissLiveVoiceError: () -> Unit,
     onConfirmSaveLiveOffer: () -> Unit,
+    onConfirmSaveLiveExpense: () -> Unit,
     onOpenLiveOfferReveal: () -> Unit,
     onMicPermissionDenied: () -> Unit
 ) {
@@ -553,6 +557,13 @@ fun HomeScreen(
                     )
                 }
 
+                liveVoiceState.pendingLiveExpense?.let { pendingExpense ->
+                    LivePendingExpenseCard(
+                        pending = pendingExpense,
+                        onConfirmLog = onConfirmSaveLiveExpense
+                    )
+                }
+
                 if (liveVoiceState.userTranscript.isNotBlank()) {
                     MeyaCard(radius = 16.dp, padding = 12.dp) {
                         Text("YOU", color = MeyaColors.Muted, fontSize = 10.sp, letterSpacing = 1.sp)
@@ -570,18 +581,29 @@ fun HomeScreen(
                 }
 
                 Text(
-                    text = "All rupee math runs locally in Kotlin via Function Calling. Private scans are excluded. Auto-stops after 3 min.",
+                    text = "All rupee math runs locally in Kotlin via Function Calling. Private scans & private subscriptions are excluded. Auto-stops after 3 min.",
                     color = MeyaColors.Grey,
                     fontSize = 11.sp
                 )
 
-                PrimaryLimeButton(
-                    text = if (liveVoiceState.status == LiveVoiceStatus.ERROR) "Close" else "End live talk",
-                    onClick = {
-                        if (liveVoiceState.status == LiveVoiceStatus.ERROR) onDismissLiveVoiceError()
-                        else onStopLiveVoice()
-                    }
-                )
+                if (liveVoiceState.status == LiveVoiceStatus.ERROR && !allowCloudVoice) {
+                    PrimaryLimeButton(
+                        text = "Enable Cloud Voice & Start",
+                        onClick = onEnableCloudVoiceAndStartLive
+                    )
+                    GhostOutlineButton(
+                        text = "Not now",
+                        onClick = onDismissLiveVoiceError
+                    )
+                } else {
+                    PrimaryLimeButton(
+                        text = if (liveVoiceState.status == LiveVoiceStatus.ERROR) "Close" else "End live talk",
+                        onClick = {
+                            if (liveVoiceState.status == LiveVoiceStatus.ERROR) onDismissLiveVoiceError()
+                            else onStopLiveVoice()
+                        }
+                    )
+                }
                 Spacer(Modifier.height(14.dp))
             }
         }
@@ -702,6 +724,66 @@ private fun LivePendingOfferCard(
             text = "Open full Reveal",
             onClick = onOpenFullReveal
         )
+    }
+}
+
+@Composable
+private fun LivePendingExpenseCard(
+    pending: PendingLiveExpense,
+    onConfirmLog: () -> Unit
+) {
+    MeyaCard(
+        fill = Color(0xFF141F16),
+        border = BorderStroke(1.dp, MeyaColors.Lime.copy(alpha = 0.45f)),
+        radius = 18.dp,
+        padding = 14.dp
+    ) {
+        Text(
+            text = "LIVE EXPENSE DRAFT",
+            color = MeyaColors.Lime,
+            fontFamily = InterFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            letterSpacing = 1.1.sp
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = Finance.formatINR(pending.amountPaise, alwaysShowPaise = false),
+            color = MeyaColors.Ink,
+            fontFamily = SpaceGroteskFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 26.sp
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = "${pending.category.label} · ${pending.note}",
+            color = MeyaColors.Muted,
+            fontFamily = InterFamily,
+            fontSize = 13.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        if (pending.saved) {
+            Surface(
+                color = MeyaColors.Lime.copy(alpha = 0.16f),
+                shape = CircleShape,
+                border = BorderStroke(1.dp, MeyaColors.Lime.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Logged to Activity ✓",
+                    color = MeyaColors.Lime,
+                    fontFamily = InterFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            }
+        } else {
+            PrimaryLimeButton(
+                text = "Confirm & Log Expense",
+                onClick = onConfirmLog
+            )
+        }
     }
 }
 

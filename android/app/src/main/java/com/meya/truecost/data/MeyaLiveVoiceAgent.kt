@@ -83,6 +83,13 @@ data class PendingLiveOffer(
     val saved: Boolean = false
 )
 
+data class PendingLiveExpense(
+    val amountPaise: Long,
+    val category: ExpenseCategory,
+    val note: String,
+    val saved: Boolean = false
+)
+
 data class LiveVoiceState(
     val status: LiveVoiceStatus = LiveVoiceStatus.IDLE,
     val activeModel: String? = null,
@@ -92,6 +99,7 @@ data class LiveVoiceState(
     val meyaTranscript: String = "",
     val lastToolUsed: String? = null,
     val pendingLiveOffer: PendingLiveOffer? = null,
+    val pendingLiveExpense: PendingLiveExpense? = null,
     val errorMessage: String? = null
 )
 
@@ -210,10 +218,9 @@ class MeyaLiveVoiceAgent(
                         "(get_spending_summary, get_active_subscriptions, get_recent_offer_scans, calculate_offer_cost, " +
                         "analyze_spoken_offer, confirm_save_subscription, log_spoken_expense) and read back the exact numbers they return. " +
                         "When a user describes an offer, call analyze_spoken_offer with the offer name and full spoken offer text, " +
-                        "read the exact Kotlin-calculated real cost, breakdown, tax/fee/auto-renew status aloud, and ask if they want to confirm and save it. " +
-                        "If the user says they bought it or are subscribing, confirm the subscription name, category, and start date " +
-                        "(call confirm_save_subscription with user_confirmed=false first if details need confirmation) and ONLY after explicit user confirmation call confirm_save_subscription with user_confirmed=true. " +
-                        "When the user wants to log an expense, call log_spoken_expense with user_confirmed=false first to read it back, and ONLY after explicit user confirmation call log_spoken_expense with user_confirmed=true."
+                        "read the exact Kotlin-calculated real cost, breakdown, tax/fee/auto-renew status aloud, and ask them to tap 'Confirm & Save to Subscriptions' on screen if they want to save it. " +
+                        "If the user wants to adjust name, category, or start date before saving, call confirm_save_subscription to update the on-screen confirmation card, then ask them to tap Confirm on screen. " +
+                        "When the user wants to log an expense, call log_spoken_expense to stage the confirmation card on screen and ask them to tap 'Confirm & Log Expense' on screen."
                 )
             }
 
@@ -278,16 +285,16 @@ class MeyaLiveVoiceAgent(
                 }
             }
 
-            var endedWithError: Throwable? = null
             try {
+                // Note: In firebase-ai 18.2.0, startAudioConversation() launches internal audio/network
+                // coroutines asynchronously and returns immediately. Keep activeSession open until
+                // stop(), timeoutJob, or an exception tears it down.
                 session.startAudioConversation(
                     functionCallHandler = { call ->
                         handleToolCall(
                             call = call,
                             token = token,
-                            data = dataProvider(),
-                            onSaveLiveCommitment = onSaveLiveCommitment,
-                            onSaveLiveExpense = onSaveLiveExpense
+                            data = dataProvider()
                         )
                     },
                     transcriptHandler = { userTx, modelTx ->
@@ -306,11 +313,18 @@ class MeyaLiveVoiceAgent(
                     }
                 )
             } catch (e: CancellationException) {
+                timeoutJob?.cancel()
+                timeoutJob = null
+                if (activeSession === session) {
+                    activeSession = null
+                }
+                cleanupScope.launch {
+                    runCatching { session.stopAudioConversation() }
+                    runCatching { session.close() }
+                }
                 throw e
             } catch (e: Exception) {
-                endedWithError = e
-                Log.w(TAG, "Gemini Live ($modelName) session ended with error: ${e.message}")
-            } finally {
+                Log.w(TAG, "Gemini Live ($modelName) failed to start audio conversation: ${e.message}")
                 timeoutJob?.cancel()
                 timeoutJob = null
                 if (activeSession === session) {
@@ -321,15 +335,11 @@ class MeyaLiveVoiceAgent(
                     runCatching { session.close() }
                 }
                 if (sessionToken.get() == token) {
-                    if (endedWithError != null) {
-                        _state.update {
-                            it.copy(
-                                status = LiveVoiceStatus.ERROR,
-                                errorMessage = endedWithError.message ?: "Live voice session ended unexpectedly."
-                            )
-                        }
-                    } else {
-                        _state.update { it.copy(status = LiveVoiceStatus.IDLE) }
+                    _state.update {
+                        it.copy(
+                            status = LiveVoiceStatus.ERROR,
+                            errorMessage = e.message ?: "Live voice session ended unexpectedly."
+                        )
                     }
                 }
             }
@@ -358,6 +368,7 @@ class MeyaLiveVoiceAgent(
                 meyaTranscript = "",
                 lastToolUsed = null,
                 pendingLiveOffer = null,
+                pendingLiveExpense = null,
                 errorMessage = null
             )
         }
@@ -365,6 +376,18 @@ class MeyaLiveVoiceAgent(
 
     fun dismissError() {
         _state.update { it.copy(status = LiveVoiceStatus.IDLE, errorMessage = null) }
+    }
+
+    fun claimPendingExpenseForSave(): PendingLiveExpense? {
+        while (true) {
+            val current = _state.value
+            val pending = current.pendingLiveExpense ?: return null
+            if (pending.saved) return null
+            val claimed = pending.copy(saved = true)
+            if (_state.compareAndSet(current, current.copy(pendingLiveExpense = claimed))) {
+                return claimed
+            }
+        }
     }
 
     fun claimPendingOfferForSave(
@@ -415,9 +438,10 @@ class MeyaLiveVoiceAgent(
                 "price_rupees" to Schema.double("Monthly price in rupees."),
                 "months" to Schema.integer("Minimum commitment length in months."),
                 "tax_percent" to Schema.double("Excluded GST/tax percentage, e.g. 18. Omit if unknown."),
-                "cancellation_fee" to Schema.double("Early cancellation fee in rupees, if stated.")
+                "cancellation_fee" to Schema.double("Early cancellation fee in rupees, if stated."),
+                "cancel_after_months" to Schema.integer("Optional early-cancel month strictly less than months.")
             ),
-            optionalParameters = listOf("tax_percent", "cancellation_fee")
+            optionalParameters = listOf("tax_percent", "cancellation_fee", "cancel_after_months")
         ),
         FunctionDeclaration(
             name = "analyze_spoken_offer",
@@ -429,23 +453,21 @@ class MeyaLiveVoiceAgent(
         ),
         FunctionDeclaration(
             name = "confirm_save_subscription",
-            description = "Save the pending analyzed offer to Subscriptions and schedule reminders. Always call with user_confirmed=false first to confirm details, then user_confirmed=true only after the user explicitly confirms.",
+            description = "Stage or update the pending subscription confirmation card on screen (name, category, start date). The user must tap 'Confirm & Save to Subscriptions' on screen to persist.",
             parameters = mapOf(
-                "name" to Schema.string("Subscription name to save."),
+                "name" to Schema.string("Subscription name to display on the confirmation card."),
                 "category" to Schema.string("Optional category such as Fitness, Streaming, Software, Telecom, or Subscriptions."),
-                "start_date_iso" to Schema.string("Optional start date in YYYY-MM-DD format; defaults to today."),
-                "user_confirmed" to Schema.boolean("Set to false until the user explicitly confirms saving; set to true only after confirmation.")
+                "start_date_iso" to Schema.string("Optional start date in YYYY-MM-DD format; defaults to today.")
             ),
             optionalParameters = listOf("category", "start_date_iso")
         ),
         FunctionDeclaration(
             name = "log_spoken_expense",
-            description = "Log a spoken expense in integer paise. Always call with user_confirmed=false first so the user can confirm, then user_confirmed=true only after explicit confirmation.",
+            description = "Stage a spoken expense confirmation card in integer paise on screen. The user must tap 'Confirm & Log Expense' on screen to persist.",
             parameters = mapOf(
                 "amount_rupees" to Schema.double("Expense amount in rupees, positive and at most 1,000,000,000."),
                 "category" to Schema.string("Expense category: Groceries, Transport, Eating out, or Other."),
-                "note" to Schema.string("Short note describing the expense."),
-                "user_confirmed" to Schema.boolean("Set to false until the user explicitly confirms; set to true only after confirmation.")
+                "note" to Schema.string("Short note describing the expense.")
             )
         )
     )
@@ -453,9 +475,7 @@ class MeyaLiveVoiceAgent(
     private fun handleToolCall(
         call: FunctionCallPart,
         token: Long,
-        data: PersistedAppData,
-        onSaveLiveCommitment: (name: String, startDate: LocalDate, category: String, pending: PendingLiveOffer) -> Unit,
-        onSaveLiveExpense: (amountPaise: Long, category: ExpenseCategory, note: String) -> Unit
+        data: PersistedAppData
     ): FunctionResponsePart {
         Log.i(TAG, "Executing Kotlin tool: ${call.name}(${call.args})")
         if (sessionToken.get() == token) {
@@ -469,8 +489,8 @@ class MeyaLiveVoiceAgent(
                 "get_recent_offer_scans" -> buildScansJson(data.scans)
                 "calculate_offer_cost" -> buildCalculatedOfferJson(call)
                 "analyze_spoken_offer" -> buildAnalyzeSpokenOfferJson(call, token)
-                "confirm_save_subscription" -> buildConfirmSaveSubscriptionJson(call, token, onSaveLiveCommitment)
-                "log_spoken_expense" -> buildLogSpokenExpenseJson(call, onSaveLiveExpense)
+                "confirm_save_subscription" -> buildConfirmSaveSubscriptionJson(call, token)
+                "log_spoken_expense" -> buildLogSpokenExpenseJson(call, token)
                 else -> buildJsonObject { put("error", "Unknown tool: ${call.name}") }
             }
         }.getOrElse { err ->
@@ -497,7 +517,8 @@ class MeyaLiveVoiceAgent(
     }
 
     private fun buildSubscriptionsJson(commitments: List<TrackedCommitment>): JsonObject {
-        val active = commitments.filter { it.schedule?.isActive() == true }
+        // Strictly exclude commitments saved from Private scans or Live voice privacy boundaries.
+        val active = commitments.filter { !it.isPrivate && it.schedule?.isActive() == true }
         val totalMonthly = active.mapNotNull { it.schedule?.monthlyPaise() }.sum()
         val items: JsonArray = buildJsonArray {
             active.take(6).forEach { c ->
@@ -553,6 +574,7 @@ class MeyaLiveVoiceAgent(
         val months = (call.args["months"] as? JsonPrimitive)?.intOrNull
         val tax = (call.args["tax_percent"] as? JsonPrimitive)?.doubleOrNull
         val fee = (call.args["cancellation_fee"] as? JsonPrimitive)?.doubleOrNull
+        val cancelAfterMonths = (call.args["cancel_after_months"] as? JsonPrimitive)?.intOrNull
         if (price == null || months == null || !price.isFinite() || price <= 0.0 || months <= 0) {
             return buildJsonObject { put("error", "Need positive price_rupees and months.") }
         }
@@ -570,7 +592,12 @@ class MeyaLiveVoiceAgent(
             put("tax_unknown", cost.taxUnknown || terms.taxExcludedPercent == null)
             put("breakdown", Finance.breakdownText(terms, cost))
             if (cost.tax > 0L) put("tax_inr", Finance.formatINR(cost.tax))
-            Finance.earlyCancelCost(terms, months)?.let { put("early_cancel_total_inr", Finance.formatINR(it)) }
+            if (cancelAfterMonths != null && cancelAfterMonths in 1 until months) {
+                Finance.earlyCancelCost(terms, cancelAfterMonths)?.let {
+                    put("early_cancel_after_months", cancelAfterMonths)
+                    put("early_cancel_total_inr", Finance.formatINR(it))
+                }
+            }
         }
     }
 
@@ -646,8 +673,7 @@ class MeyaLiveVoiceAgent(
 
     private fun buildConfirmSaveSubscriptionJson(
         call: FunctionCallPart,
-        token: Long,
-        onSaveLiveCommitment: (name: String, startDate: LocalDate, category: String, pending: PendingLiveOffer) -> Unit
+        token: Long
     ): JsonObject {
         val pending = _state.value.pendingLiveOffer
             ?: return buildJsonObject {
@@ -658,7 +684,6 @@ class MeyaLiveVoiceAgent(
         val nameArg = (call.args["name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         val categoryArg = (call.args["category"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         val startDateRaw = (call.args["start_date_iso"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-        val userConfirmed = (call.args["user_confirmed"] as? JsonPrimitive)?.booleanOrNull ?: false
 
         val effectiveName = nameArg.ifBlank { pending.offerName }
         val effectiveCategory = categoryArg.ifBlank { pending.category }
@@ -667,28 +692,6 @@ class MeyaLiveVoiceAgent(
             ?: LocalDate.now()
 
         val cost = Finance.commitmentCost(pending.terms)
-        if (!userConfirmed) {
-            if (sessionToken.get() == token) {
-                _state.update { cur ->
-                    cur.copy(
-                        pendingLiveOffer = cur.pendingLiveOffer?.copy(
-                            offerName = effectiveName,
-                            category = effectiveCategory,
-                            startDateIso = startDate.toString()
-                        )
-                    )
-                }
-            }
-            return buildJsonObject {
-                put("status", "awaiting_confirmation")
-                put("name", effectiveName)
-                put("category", effectiveCategory)
-                put("start_date", startDate.toString())
-                put("real_cost_inr", cost.total?.let { Finance.formatINR(it) } ?: "Needs user input")
-                put("message", "Ask the user to confirm saving this subscription before setting user_confirmed=true.")
-            }
-        }
-
         if (cost.total == null) {
             return buildJsonObject {
                 put("status", "incomplete")
@@ -709,47 +712,37 @@ class MeyaLiveVoiceAgent(
             }
         }
 
-        val claimed = claimPendingOfferForSave(
-            nameOverride = effectiveName,
-            categoryOverride = effectiveCategory,
-            startDateOverride = startDate.toString()
-        )
-        if (claimed == null) {
-            return if (_state.value.pendingLiveOffer?.saved == true) {
-                buildJsonObject {
-                    put("status", "saved")
-                    put("name", effectiveName)
-                    put("start_date", startDate.toString())
-                    put("note", "Already saved to Subscriptions.")
-                }
-            } else {
-                buildJsonObject {
-                    put("status", "error")
-                    put("message", "No savable pending offer found.")
-                }
+        // Security invariant: never persist subscriptions autonomously from voice tool calls;
+        // always stage the on-screen card and require the user's explicit tap on Confirm.
+        if (sessionToken.get() == token) {
+            _state.update { cur ->
+                cur.copy(
+                    pendingLiveOffer = cur.pendingLiveOffer?.copy(
+                        offerName = effectiveName,
+                        category = effectiveCategory,
+                        startDateIso = startDate.toString()
+                    )
+                )
             }
         }
 
-        val claimedTotal = Finance.commitmentCost(claimed.terms).total ?: cost.total
-        onSaveLiveCommitment(claimed.offerName, startDate, claimed.category, claimed)
-
         return buildJsonObject {
-            put("status", "saved")
-            put("name", claimed.offerName)
-            put("category", claimed.category)
+            put("status", "awaiting_user_tap")
+            put("name", effectiveName)
+            put("category", effectiveCategory)
             put("start_date", startDate.toString())
-            put("real_cost_inr", Finance.formatINR(claimedTotal))
+            put("real_cost_inr", Finance.formatINR(cost.total))
+            put("message", "Card updated on screen. Ask the user to tap 'Confirm & Save to Subscriptions' to save it.")
         }
     }
 
     private fun buildLogSpokenExpenseJson(
         call: FunctionCallPart,
-        onSaveLiveExpense: (amountPaise: Long, category: ExpenseCategory, note: String) -> Unit
+        token: Long
     ): JsonObject {
         val amountRupees = (call.args["amount_rupees"] as? JsonPrimitive)?.doubleOrNull
         val categoryRaw = (call.args["category"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         val noteRaw = (call.args["note"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-        val userConfirmed = (call.args["user_confirmed"] as? JsonPrimitive)?.booleanOrNull ?: false
 
         if (amountRupees == null || !amountRupees.isFinite() || amountRupees <= 0.0 || amountRupees > 1_000_000_000.0) {
             return buildJsonObject {
@@ -769,22 +762,27 @@ class MeyaLiveVoiceAgent(
         val effectiveNote = noteRaw.ifBlank { expenseCategory.label }
         val formattedAmount = Finance.formatINR(amountPaise, alwaysShowPaise = false)
 
-        if (!userConfirmed) {
-            return buildJsonObject {
-                put("status", "awaiting_confirmation")
-                put("amount_inr", formattedAmount)
-                put("category", expenseCategory.label)
-                put("note", effectiveNote)
-                put("message", "Read this expense back and ask the user to confirm before setting user_confirmed=true.")
+        // Security invariant: never persist expenses autonomously from voice tool calls;
+        // always stage the confirmation card and require an explicit tap on Confirm.
+        if (sessionToken.get() == token) {
+            _state.update {
+                it.copy(
+                    pendingLiveExpense = PendingLiveExpense(
+                        amountPaise = amountPaise,
+                        category = expenseCategory,
+                        note = effectiveNote,
+                        saved = false
+                    )
+                )
             }
         }
 
-        onSaveLiveExpense(amountPaise, expenseCategory, effectiveNote)
         return buildJsonObject {
-            put("status", "saved")
+            put("status", "awaiting_user_tap")
             put("amount_inr", formattedAmount)
             put("category", expenseCategory.label)
             put("note", effectiveNote)
+            put("message", "Expense card staged on screen. Ask the user to tap 'Confirm & Log Expense' to save it.")
         }
     }
 
