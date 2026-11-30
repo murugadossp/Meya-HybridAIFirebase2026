@@ -28,7 +28,7 @@ struct RemindersView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Payment and cancellation dates from your saved commitments.")
+                Text("Payment and cancellation dates from your saved subscriptions.")
                     .font(.subheadline).foregroundStyle(MeyaDesign.muted)
                 if denied {
                     VStack(alignment: .leading, spacing: 8) {
@@ -44,7 +44,7 @@ struct RemindersView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("Nothing coming up", systemImage: "bell")
                             .font(.headline)
-                        Text("Save a commitment from a TrueCost reveal to see its dates here.")
+                        Text("Save a subscription from a TrueCost reveal to see its dates here.")
                             .font(.subheadline).foregroundStyle(MeyaDesign.muted)
                     }
                     .meyaPanel()

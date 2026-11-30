@@ -2,24 +2,14 @@ import FirebaseAILogic
 import Foundation
 import Observation
 
-/// The seven Swift functions Live talk can call. Every amount comes from `Finance` or the saved data, never from the model.
-/// Saving needs a clear "yes" from the user after Meya has read the details back.
+/// The seven Swift functions Live talk can call, matching the Android app. Every amount comes from `Finance` or the saved
+/// data, never from the model. Voice only stages cards on screen: saving always needs the user's tap.
 @MainActor
 @Observable
 final class MeyaLiveTools {
     private weak var model: AppModel?
     private(set) var pendingOffer: PendingLiveOffer?
-    private var awaitingConfirmation = false
-    private var userWordsSinceAsk = ""
-    /// The expense Meya read back. A save writes exactly this, never the model's later arguments.
-    private var stagedExpense: StagedExpense?
-
-    struct StagedExpense: Equatable {
-        var paise: Int
-        var category: ExpenseCategory
-        var note: String
-        var summary: String
-    }
+    private(set) var pendingExpense: PendingLiveExpense?
 
     init(model: AppModel) {
         self.model = model
@@ -44,53 +34,76 @@ final class MeyaLiveTools {
         ),
         FunctionDeclaration(
             name: "calculate_offer_cost",
-            description: "Total cost of a monthly plan from a rupee price and a commitment length. Use only numbers the user said.",
+            description: "Calculates the total cost of a monthly plan and updates the offer card on screen. Use only numbers the user said.",
             parameters: [
+                "offer_name": .string(description: "Optional short name of the offer"),
                 "price_rupees": .double(description: "Price per month in rupees"),
-                "months": .integer(description: "Commitment length in whole months"),
-                "tax_percent": .double(description: "Tax not included in the price, as a percent"),
-                "cancellation_fee": .double(description: "Fee for cancelling early, in rupees"),
+                "months": .integer(description: "Plan length in whole months"),
+                "tax_percent": .double(description: "Tax not included in the price, as a percent. Omit if unknown"),
+                "cancellation_fee": .double(description: "Fee for cancelling early, in rupees, if stated"),
+                "cancel_after_months": .integer(description: "Optional early-cancel month, less than months"),
             ],
-            optionalParameters: ["tax_percent", "cancellation_fee"]
+            optionalParameters: ["offer_name", "tax_percent", "cancellation_fee", "cancel_after_months"]
         ),
         FunctionDeclaration(
             name: "analyze_spoken_offer",
-            description: "Checks an offer the user described and stages it on screen for confirmation. Returns the exact breakdown to read back.",
+            description: "Reads an offer the user described, calculates its real cost on this phone, and updates the offer card on screen.",
             parameters: [
                 "offer_name": .string(description: "Short name for the offer"),
-                "offer_text": .string(description: "The offer's terms as the user described them"),
-            ]
+                "offer_text": .string(description: "Price, billing period, minimum term, tax, cancellation fee and renewal, as the user described them"),
+                "price_rupees": .double(description: "Advertised price in rupees, if the user said it"),
+                "months": .integer(description: "Plan length in months, if the user said it"),
+                "tax_percent": .double(description: "Tax not included in the price, if the user said it"),
+                "cancellation_fee": .double(description: "Early-cancellation fee in rupees, if the user said it"),
+            ],
+            optionalParameters: ["price_rupees", "months", "tax_percent", "cancellation_fee"]
         ),
         FunctionDeclaration(
             name: "confirm_save_subscription",
-            description: "Saves the staged offer exactly as read back. Set user_confirmed to true only after the user clearly says yes.",
+            description: "Updates the name or start date on the offer card. It does not save: the user must tap Save as Subscription on screen.",
             parameters: [
-                "user_confirmed": .boolean(description: "True only after the user confirmed"),
-            ]
+                "name": .string(description: "Subscription name to show on the card"),
+                "start_date_iso": .string(description: "Optional start date as YYYY-MM-DD. Defaults to today"),
+            ],
+            optionalParameters: ["start_date_iso"]
         ),
         FunctionDeclaration(
             name: "log_spoken_expense",
-            description: "Saves an expense the user dictated. The first call asks for confirmation. Call again with user_confirmed true after a clear yes.",
+            description: "Shows a spoken expense on screen. It does not save: the user must tap Confirm & Log Expense.",
             parameters: [
                 "amount_rupees": .double(description: "Amount in rupees"),
-                "category": .string(description: "One of the app's expense categories, such as Groceries"),
-                "note": .string(description: "Optional note"),
-                "user_confirmed": .boolean(description: "True only after the user confirmed"),
-            ],
-            optionalParameters: ["note"]
+                "category": .string(description: "One of: \(ExpenseCategory.allCases.map(\.rawValue).joined(separator: ", "))"),
+                "note": .string(description: "Short note about the expense"),
+            ]
         ),
     ]
 
-    /// What the user said since Meya last asked for confirmation. A save needs a yes from this text.
-    func noteUserSpeech(_ text: String) {
-        guard awaitingConfirmation else { return }
-        userWordsSinceAsk += " " + text
+    /// The user tapped "Save as Subscription". This is the only way a spoken offer is saved.
+    func savePendingOfferFromTap() async {
+        guard let model, let offer = pendingOffer, !offer.isSaved, offer.cost.total != nil else { return }
+        if !model.isTracking(offer.record) {
+            model.track(offer.record, name: offer.name, startDate: offer.startDate ?? .now)
+            guard let index = model.commitments.lastIndex(where: { $0.text == offer.record.text && $0.terms == offer.record.terms }) else { return }
+            model.commitments[index].remindersOn = true
+            // Mark the offer saved before waiting, so a newer offer staged meanwhile isn't marked by mistake.
+            pendingOffer?.isSaved = true
+            await ReminderScheduler.schedule(model.commitments[index])
+        } else {
+            // Already saved: leave the existing record and its reminder setting untouched.
+            pendingOffer?.isSaved = true
+        }
     }
 
-    /// The user tapped "Confirm & Save". A tap is a clear yes, so no spoken word is needed.
-    func savePendingOfferFromTap() async {
-        guard let offer = pendingOffer, !offer.isSaved else { return }
-        _ = await save(offer, start: Calendar.current.startOfDay(for: .now))
+    /// The user tapped "Confirm & Log Expense". This is the only way a spoken expense is saved.
+    func savePendingExpenseFromTap() {
+        guard let model, let expense = pendingExpense, !expense.isSaved else { return }
+        do {
+            try model.saveExpense(Expense(amountPaise: expense.amountPaise, category: expense.category, date: .now, note: expense.note))
+            pendingExpense?.isSaved = true
+            pendingExpense?.saveFailed = false
+        } catch {
+            pendingExpense?.saveFailed = true
+        }
     }
 
     func run(name: String, args: JSONObject) async -> JSONObject {
@@ -100,7 +113,7 @@ final class MeyaLiveTools {
         case "get_recent_offer_scans": return recentScans()
         case "calculate_offer_cost": return calculate(args)
         case "analyze_spoken_offer": return await analyze(args)
-        case "confirm_save_subscription": return await confirmSubscription(args)
+        case "confirm_save_subscription": return confirmSubscription(args)
         case "log_spoken_expense": return logExpense(args)
         default: return ["status": .string("unknown_tool")]
         }
@@ -109,16 +122,15 @@ final class MeyaLiveTools {
     private func spendingSummary(query: String?) -> JSONObject {
         guard let model else { return [:] }
         let entries = model.expenses
-        if let query {
+        if let query, query.lowercased() != "total" {
             // A specific question gets only its own answer, never the whole breakdown.
             guard let answer = SpendingQuestion.answer(query, from: entries) else {
                 return ["query_status": .string("not_understood")]
             }
             return [
-                "currency": .string("INR"),
-                "query_label": .string(answer.detail),
-                "query_paise": .number(Double(answer.total)),
-                "query_expenses": .number(Double(answer.entries.count)),
+                "headline": .string(answer.detail),
+                "total_inr": .string(Money.format(answer.total, trimmed: true)),
+                "matching_entries": .number(Double(answer.entries.count)),
             ]
         }
         let week = SpendingQuestion.answer("How much did I spend this week?", from: entries)
@@ -132,17 +144,14 @@ final class MeyaLiveTools {
             let percent = total > 0 ? (Double(pair.value) * 100 / Double(total)).rounded() : 0
             return .object([
                 "category": .string(pair.key.rawValue),
-                "paise": .number(Double(pair.value)),
-                "percent": .number(percent),
+                "total_inr": .string(Money.format(pair.value, trimmed: true)),
+                "share_percent": .number(percent),
             ])
         }
-
         return [
-            "currency": .string("INR"),
-            "this_week_paise": .number(Double(week?.total ?? 0)),
-            "this_week_expenses": .number(Double(week?.entries.count ?? 0)),
-            "last_four_weeks_paise": .number(Double(total)),
-            "last_four_weeks_expenses": .number(Double(spent.count)),
+            "this_week_total_inr": .string(Money.format(week?.total ?? 0, trimmed: true)),
+            "four_week_total_inr": .string(Money.format(total, trimmed: true)),
+            "matching_entries": .number(Double(spent.count)),
             "category_share": .array(shares),
         ]
     }
@@ -150,35 +159,50 @@ final class MeyaLiveTools {
     /// Only cloud-read offers go to the Live session, the same rule as recent scans.
     private func subscriptions() -> JSONObject {
         guard let model else { return [:] }
-        let items: [JSONValue] = model.commitments.filter { $0.source == .cloud }.map { item in
+        let active: [(TrackedCommitment, CommitmentSchedule)] = model.commitments.compactMap { item in
+            guard item.source == .cloud, let schedule = item.schedule, !schedule.isFinished else { return nil }
+            return (item, schedule)
+        }
+        let monthly = active.compactMap { $0.1.monthlyPaise }.reduce(0, +)
+        let items: [JSONValue] = active.prefix(6).map { item, schedule in
             var entry: JSONObject = ["name": .string(item.name), "category": .string(item.category.rawValue)]
-            if let schedule = item.schedule {
-                entry["finished"] = .bool(schedule.isFinished)
-                if let monthly = schedule.monthlyPaise { entry["monthly_paise"] = .number(Double(monthly)) }
-                if let next = schedule.nextPayment() {
-                    entry["next_payment_date"] = .string(LiveDayFormat.string(next.date))
-                    entry["next_payment_paise"] = .number(Double(next.paise))
-                }
-                if let cancelBy = schedule.cancelBy { entry["cancel_by_date"] = .string(LiveDayFormat.string(cancelBy)) }
+            if let paise = schedule.monthlyPaise { entry["monthly_inr"] = .string(Money.format(paise, trimmed: true)) }
+            if let next = schedule.nextPayment() {
+                entry["next_payment_date"] = .string(LiveDayFormat.string(next.date))
+                entry["next_payment_inr"] = .string(Money.format(next.paise))
             }
+            if let cancelBy = schedule.cancelBy { entry["cancel_by_date"] = .string(LiveDayFormat.string(cancelBy)) }
             return .object(entry)
         }
-        return ["subscriptions": .array(items)]
+        return [
+            "active_count": .number(Double(active.count)),
+            "total_monthly_inr": .string(Money.format(monthly, trimmed: true)),
+            "subscriptions": .array(items),
+        ]
     }
 
     /// Only cloud scans go to the Live session, and without their titles: a title can echo the user's own text.
     private func recentScans() -> JSONObject {
         guard let model else { return [:] }
-        let items: [JSONValue] = model.history
-            .filter { $0.source == .cloud }
-            .prefix(5)
-            .map { record in
-                var entry: JSONObject = ["source": .string("cloud")]
-                if let total = record.cost.total { entry["total_paise"] = .number(Double(total)) }
-                if let period = record.terms.billingPeriod { entry["billing"] = .string(period.rawValue) }
-                return .object(entry)
+        let shareable = model.history.filter { $0.source == .cloud }
+        let items: [JSONValue] = shareable.prefix(5).map { record in
+            let cost = record.cost
+            var entry: JSONObject = [
+                "real_cost_inr": .string(cost.total.map { Money.format($0) } ?? "Needs user input"),
+                "tax_unknown": .bool(cost.taxUnknown || record.terms.taxExcludedPercent == nil),
+                "auto_renews": .string(record.terms.autoRenews.map { String($0) } ?? "not stated"),
+            ]
+            if let period = record.terms.billingPeriod { entry["billing"] = .string(period.rawValue) }
+            if record.terms.currency == .inr, let fee = record.terms.cancellationFee {
+                entry["cancellation_fee"] = .string("₹\(Finance.plain(fee))")
             }
-        return ["scans": .array(items)]
+            return .object(entry)
+        }
+        return [
+            "count": .number(Double(shareable.count)),
+            "note": .string("Private scans are excluded for privacy."),
+            "scans": .array(items),
+        ]
     }
 
     private func calculate(_ args: JSONObject) -> JSONObject {
@@ -186,8 +210,10 @@ final class MeyaLiveTools {
               let months = Self.number(args, "months"), months >= 1, months <= 120, months == months.rounded() else {
             return ["status": .string("invalid_input")]
         }
-        let tax = Self.number(args, "tax_percent")
-        let fee = Self.number(args, "cancellation_fee")
+        let spokenName = Self.text(args, "offer_name")
+        let earlier = earlierOffer(named: spokenName)
+        let tax = Self.number(args, "tax_percent") ?? earlier?.record.terms.taxExcludedPercent
+        let fee = Self.number(args, "cancellation_fee") ?? earlier?.record.terms.cancellationFee
         guard tax.map({ $0.isFinite && $0 >= 0 && $0 <= 100 }) ?? true,
               fee.map({ $0.isFinite && $0 >= 0 && $0 <= 10_000_000 }) ?? true else {
             return ["status": .string("invalid_input")]
@@ -196,151 +222,167 @@ final class MeyaLiveTools {
             currency: .inr, advertisedPrice: price, billingPeriod: .monthly,
             minimumCommitmentMonths: Int(months), taxExcludedPercent: tax, cancellationFee: fee, evidence: []
         )
-        let cost = Finance.commitmentCost(terms)
-        var result: JSONObject = ["status": .string(cost.total == nil ? "incomplete" : "ok")]
-        if let total = cost.total {
-            result["total_paise"] = .number(Double(total))
-            result["base_paise"] = .number(Double(cost.base))
-            result["tax_paise"] = .number(Double(cost.tax))
-            result["breakdown"] = .string(Finance.breakdownText(terms, cost))
-        }
-        if !cost.missing.isEmpty {
-            result["missing"] = .array(cost.missing.map { .string($0) })
-        }
-        if let early = Finance.earlyCancelCost(terms, afterMonths: 1) {
-            result["early_cancel_after_1_month_paise"] = .number(Double(early))
+        var text = "₹\(Finance.plain(price))/month for \(Int(months)) months"
+        if let tax { text += " plus \(Finance.plain(tax))% GST" }
+        if let fee { text += ". Cancellation fee ₹\(Finance.plain(fee))" }
+        let name = spokenName ?? earlier?.name ?? "Spoken offer"
+        let offer = stage(name: name, text: text, terms: terms, startDate: earlier?.startDate)
+
+        var result: JSONObject = [
+            "offer_name": .string(name),
+            "real_cost_inr": .string(offer.cost.total.map { Money.format($0) } ?? "unknown"),
+            "tax_unknown": .bool(offer.cost.taxUnknown || tax == nil),
+            "breakdown": .string(offer.breakdown),
+            "card_updated": .bool(true),
+        ]
+        if offer.cost.tax > 0 { result["tax_inr"] = .string(Money.format(offer.cost.tax)) }
+        if let after = Self.number(args, "cancel_after_months"), after >= 1, after < months, after == after.rounded(),
+           let early = Finance.earlyCancelCost(terms, afterMonths: Int(after)) {
+            result["early_cancel_after_months"] = .number(after)
+            result["early_cancel_total_inr"] = .string(Money.format(early))
         }
         return result
     }
 
     private func analyze(_ args: JSONObject) async -> JSONObject {
-        guard let name = Self.text(args, "offer_name"), let text = Self.text(args, "offer_text"), text.count <= 4_000 else {
+        guard let text = Self.text(args, "offer_text"), text.count <= 4_000 else {
             return ["status": .string("invalid_input")]
         }
-        let needsReview: JSONObject = [
-            "status": .string("needs_review"),
-            "instruction": .string("Tell the user to type or scan this offer in TrueCost so the terms can be checked on screen."),
+        let spokenName = Self.text(args, "offer_name")
+        let earlier = earlierOffer(named: spokenName)
+        let name = spokenName ?? earlier?.name ?? "Spoken offer"
+        let filtered = PromptInjectionFilter.clean(text).cleaned
+        let source = filtered.isEmpty ? text : filtered
+        var terms = TermsSanitizer.sanitize(await Self.onDeviceTerms(source) ?? OfferTerms(), sourceText: source)
+
+        // The numbers Meya passed along fill only what the on-device reading left out.
+        let price = Self.number(args, "price_rupees").flatMap { $0.isFinite && $0 > 0 && $0 <= 10_000_000 ? $0 : nil }
+        if let price {
+            terms.currency = terms.currency ?? .inr
+            terms.advertisedPrice = terms.advertisedPrice ?? price
+        }
+        if let months = Self.number(args, "months"), months >= 1, months <= 120, months == months.rounded() {
+            terms.minimumCommitmentMonths = terms.minimumCommitmentMonths ?? Int(months)
+        }
+        if let tax = Self.number(args, "tax_percent"), tax.isFinite, tax >= 0, tax <= 100 {
+            terms.taxExcludedPercent = terms.taxExcludedPercent ?? tax
+        }
+        if let fee = Self.number(args, "cancellation_fee"), fee.isFinite, fee >= 0, fee <= 10_000_000 {
+            terms.cancellationFee = terms.cancellationFee ?? fee
+        }
+
+        if let earlier { terms = Self.filling(terms, from: earlier.record.terms) }
+        // A price said with no period is taken as monthly, unless an earlier detail already named one.
+        if price != nil { terms.billingPeriod = terms.billingPeriod ?? .monthly }
+
+        let history = earlier.map { String("\($0.record.text). \(text)".suffix(4_000)) } ?? text
+        let offer = stage(name: name, text: history, terms: terms, startDate: earlier?.startDate)
+        return [
+            "offer_name": .string(name),
+            "real_cost_inr": .string(offer.cost.total.map { Money.format($0) } ?? "Needs user input"),
+            "breakdown": .string(offer.breakdown),
+            "tax_unknown": .bool(offer.cost.taxUnknown || terms.taxExcludedPercent == nil),
+            "cancellation_fee": .string(terms.currency == .inr ? terms.cancellationFee.map { "₹\(Finance.plain($0))" } ?? "not stated" : "not stated"),
+            "auto_renews": .string(terms.autoRenews.map { String($0) } ?? "not stated"),
+            "missing_fields": .array(offer.cost.missing.map { .string($0) }),
+            "prompt_for_user": .string("Read this back. To save it, the user taps Save as Subscription on screen."),
         ]
-        guard #available(iOS 26.0, *), case .available = AppleOnDeviceExtractor.status else { return needsReview }
-        let terms: OfferTerms
-        do {
-            terms = try await AppleOnDeviceExtractor().extract(text: text).terms
-        } catch {
-            return needsReview
-        }
-        let sanitized = TermsSanitizer.sanitize(terms, sourceText: text)
-        let cost = Finance.commitmentCost(sanitized)
-        let record = ScanRecord(name: name, text: text, terms: sanitized, source: .onDevice, seconds: 0)
-        let breakdown = Finance.breakdownText(sanitized, cost)
-        pendingOffer = PendingLiveOffer(name: name, record: record, cost: cost, breakdown: breakdown)
-        // The first yes after the read-back counts, so start listening for it now.
-        askForConfirmation()
-
-        var result: JSONObject = ["status": .string("staged"), "name": .string(name)]
-        if let total = cost.total { result["total_paise"] = .number(Double(total)) }
-        if !breakdown.isEmpty { result["breakdown"] = .string(breakdown) }
-        if !cost.missing.isEmpty { result["missing"] = .array(cost.missing.map { .string($0) }) }
-        result["instruction"] = .string("Read the breakdown aloud, then ask whether to save it as a subscription.")
-        return result
     }
 
-    /// The subscription saves exactly the offer that was read back. The model can't change its name or date.
-    private func confirmSubscription(_ args: JSONObject) async -> JSONObject {
-        guard let offer = pendingOffer, !offer.isSaved else { return ["status": .string("no_pending_offer")] }
-        guard offer.cost.total != nil else {
-            return ["status": .string("incomplete"), "missing": .array(offer.cost.missing.map { .string($0) })]
+    /// Spoken offers are read only on this phone, never by a second cloud call. Gives up after four seconds.
+    private static func onDeviceTerms(_ text: String) async -> OfferTerms? {
+        guard #available(iOS 26.0, *), case .available = AppleOnDeviceExtractor.status else { return nil }
+        let (stream, continuation) = AsyncStream<OfferTerms?>.makeStream()
+        let work = Task { continuation.yield(try? await AppleOnDeviceExtractor().extract(text: text).terms) }
+        let timeout = Task {
+            try? await Task.sleep(for: .seconds(4))
+            continuation.yield(nil)
         }
-        guard Self.flag(args, "user_confirmed"), userAffirmed() else {
-            askForConfirmation()
-            return [
-                "status": .string("awaiting_confirmation"),
-                "instruction": .string("Ask the user to confirm saving this subscription out loud."),
-            ]
+        defer {
+            work.cancel()
+            timeout.cancel()
         }
-        return await save(offer, start: Calendar.current.startOfDay(for: .now))
+        for await terms in stream { return terms }
+        return nil
     }
 
-    private func save(_ offer: PendingLiveOffer, start: Date) async -> JSONObject {
-        guard let model else { return [:] }
-        guard offer.cost.total != nil else {
-            return ["status": .string("incomplete"), "missing": .array(offer.cost.missing.map { .string($0) })]
+    /// The unsaved offer on screen, if this call is more detail about it. A different name means a different offer,
+    /// which must not borrow the last one's price or terms.
+    private func earlierOffer(named name: String?) -> PendingLiveOffer? {
+        guard let offer = pendingOffer, !offer.isSaved else { return nil }
+        guard let name, name != "Spoken offer", offer.name != "Spoken offer" else { return offer }
+        func words(_ text: String) -> Set<String> {
+            Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
         }
-        guard !model.isTracking(offer.record) else {
-            // Already saved: leave the existing record and its reminder setting untouched.
-            pendingOffer?.isSaved = true
-            awaitingConfirmation = false
-            return ["status": .string("already_saved"), "name": .string(offer.name)]
-        }
-        model.track(offer.record, name: offer.name, startDate: start)
-        guard let index = model.commitments.lastIndex(where: { $0.text == offer.record.text && $0.terms == offer.record.terms }) else {
-            return ["status": .string("save_failed")]
-        }
-        model.commitments[index].remindersOn = true
-        let saved = model.commitments[index]
-        // Mark the offer saved before waiting, so a newer offer staged meanwhile isn't marked by mistake.
-        if pendingOffer?.record.text == offer.record.text && pendingOffer?.record.terms == offer.record.terms {
-            pendingOffer?.isSaved = true
-        }
-        awaitingConfirmation = false
-        await ReminderScheduler.schedule(saved)
-        return ["status": .string("saved"), "name": .string(offer.name)]
+        return words(name).isDisjoint(with: words(offer.name)) ? nil : offer
     }
 
-    /// Stages the expense on the first call. A confirmed call saves only the staged amount, category and note.
-    /// If the model changed any of them, the change is read back again instead of saved.
+    /// What was just said wins. Anything left out keeps its earlier value.
+    private static func filling(_ terms: OfferTerms, from earlier: OfferTerms) -> OfferTerms {
+        var merged = terms
+        merged.currency = terms.currency ?? earlier.currency
+        merged.advertisedPrice = terms.advertisedPrice ?? earlier.advertisedPrice
+        merged.billingPeriod = terms.billingPeriod ?? earlier.billingPeriod
+        merged.minimumCommitmentMonths = terms.minimumCommitmentMonths ?? earlier.minimumCommitmentMonths
+        merged.introPrice = terms.introPrice ?? earlier.introPrice
+        merged.introMonths = terms.introMonths ?? earlier.introMonths
+        merged.taxExcludedPercent = terms.taxExcludedPercent ?? earlier.taxExcludedPercent
+        merged.cancellationFee = terms.cancellationFee ?? earlier.cancellationFee
+        merged.autoRenews = terms.autoRenews ?? earlier.autoRenews
+        return merged
+    }
+
+    private func stage(name: String, text: String, terms: OfferTerms, startDate: Date?) -> PendingLiveOffer {
+        let cost = Finance.commitmentCost(terms)
+        let record = ScanRecord(name: name, text: text, terms: terms, source: .onDevice, seconds: 0)
+        let offer = PendingLiveOffer(name: name, record: record, cost: cost, breakdown: Finance.breakdownText(terms, cost),
+                                     startDate: startDate)
+        pendingOffer = offer
+        return offer
+    }
+
+    /// Updates the card only. Saving waits for the tap.
+    private func confirmSubscription(_ args: JSONObject) -> JSONObject {
+        guard var offer = pendingOffer else { return ["status": .string("no_pending_offer")] }
+        guard let total = offer.cost.total else {
+            return ["status": .string("incomplete"), "missing_fields": .array(offer.cost.missing.map { .string($0) })]
+        }
+        if offer.isSaved { return ["status": .string("saved"), "name": .string(offer.name)] }
+        offer.name = Self.text(args, "name") ?? offer.name
+        offer.startDate = Self.startDate(Self.text(args, "start_date_iso")) ?? offer.startDate
+        pendingOffer = offer
+        return [
+            "status": .string("awaiting_user_tap"),
+            "name": .string(offer.name),
+            "start_date": .string(LiveDayFormat.string(offer.startDate ?? .now)),
+            "real_cost_inr": .string(Money.format(total)),
+            "message": .string("Ask the user to tap Save as Subscription to save it."),
+        ]
+    }
+
+    private static func startDate(_ raw: String?) -> Date? {
+        guard let raw, let date = LiveDayFormat.date(raw),
+              let years = Calendar.current.dateComponents([.year], from: .now, to: date).year, abs(years) <= 5 else { return nil }
+        return date
+    }
+
+    /// Shows the expense on screen. Saving waits for the tap.
     private func logExpense(_ args: JSONObject) -> JSONObject {
-        guard let model else { return [:] }
-        guard let amount = Self.number(args, "amount_rupees"), amount.isFinite, amount > 0, amount <= 1_000_000_000 else {
+        guard let amount = Self.number(args, "amount_rupees"), amount.isFinite, amount >= 0.01, amount <= 1_000_000_000 else {
             return ["status": .string("invalid_input")]
         }
-        let paise = Int((amount * 100).rounded())
-        let category = Self.category(Self.text(args, "category")) ?? .other
         let note = Self.text(args, "note") ?? ""
-        let requested = StagedExpense(paise: paise, category: category, note: note,
-                                      summary: "\(Money.format(paise)) for \(category.rawValue)")
-        let confirmed = Self.flag(args, "user_confirmed")
-        guard confirmed, stagedExpense == requested, userAffirmed(), let staged = stagedExpense else {
-            if stagedExpense != requested { stagedExpense = requested }
-            askForConfirmation()
-            return [
-                "status": .string("awaiting_confirmation"),
-                "summary": .string(requested.summary),
-                "instruction": .string("Read this back and ask the user to confirm."),
-            ]
-        }
-        do {
-            try model.saveExpense(Expense(amountPaise: staged.paise, category: staged.category, date: .now, note: staged.note))
-        } catch {
-            return ["status": .string("save_failed")]
-        }
-        stagedExpense = nil
-        awaitingConfirmation = false
-        return ["status": .string("saved"), "summary": .string(staged.summary)]
+        let category = Self.category(Self.text(args, "category")) ?? Self.category(note) ?? .other
+        let expense = PendingLiveExpense(amountPaise: Int((amount * 100).rounded()), category: category, note: note)
+        pendingExpense = expense
+        return [
+            "status": .string("awaiting_user_tap"),
+            "amount_inr": .string(Money.format(expense.amountPaise, trimmed: true)),
+            "category": .string(category.rawValue),
+            "note": .string(note),
+            "message": .string("Ask the user to tap Confirm & Log Expense to save it."),
+        ]
     }
-
-    private func askForConfirmation() {
-        awaitingConfirmation = true
-        userWordsSinceAsk = ""
-    }
-
-    /// A yes counts only when the user said one and nothing negating it, such as "don't save it".
-    private func userAffirmed() -> Bool {
-        guard awaitingConfirmation else { return false }
-        let words = userWordsSinceAsk.lowercased()
-            .components(separatedBy: CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters))
-        if words.contains(where: { Self.negations.contains($0) }) { return false }
-        return words.contains { Self.affirmations.contains($0) }
-    }
-
-    private static let affirmations: Set<String> = [
-        "yes", "yeah", "yep", "yup", "confirm", "confirmed", "sure", "ok", "okay", "correct", "save",
-        "haan", "ha", "avunu", "sare", "hauda", "ஆம்", "ஆமா", "సరే", "అవును", "हाँ", "हां", "ठीक", "ಹೌದು", "ಸರಿ",
-    ]
-
-    private static let negations: Set<String> = [
-        "no", "not", "dont", "don't", "never", "cancel", "stop", "wait", "nahi", "vendam", "illa", "kadu", "లేదు", "వద్దు",
-        "नहीं", "ना", "இல்லை", "வேண்டாம்", "ಇಲ್ಲ", "ಬೇಡ",
-    ]
 
     private static func category(_ raw: String?) -> ExpenseCategory? {
         guard let raw else { return nil }

@@ -39,7 +39,7 @@ enum Finance {
 
         // Never assume a commitment length.
         let months = t.minimumCommitmentMonths ?? 0
-        if period != .oneTime && months < 1 { return CommitmentCost(total: nil, missing: ["commitment length"]) }
+        if period != .oneTime && months < 1 { return CommitmentCost(total: nil, missing: ["plan length"]) }
         // Whole months only, and an intro price needs a stated intro period.
         if t.introPrice != nil && (t.introMonths == nil || t.introMonths! < 0) {
             return CommitmentCost(total: nil, missing: ["intro period"])

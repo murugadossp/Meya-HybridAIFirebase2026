@@ -17,25 +17,14 @@ final class MeyaLiveVoiceAgent {
     static let liveRegion = "us-central1"
     /// Tried in order, the same list as the Android app. A model is skipped only if the connection fails.
     static let liveModels = ["gemini-live-2.5-flash-native-audio", "gemini-live-2.5-flash-preview-native-audio-09-2025", "gemini-live-2.5-flash-preview-native-audio"]
-    /// Cost safety: every session stops after three minutes.
-    static let sessionLimit: Duration = .seconds(180)
+    /// Cost safety: every session stops after two minutes.
+    static let sessionLimit: Duration = .seconds(120)
 
     private(set) var phase = Phase.connecting
-    private(set) var userLine = ""
-    private(set) var meyaLine = ""
+    private var transcript = LiveTranscript()
+    var userLine: String { transcript.user }
+    var meyaLine: String { transcript.meya }
     private(set) var toolName: String?
-    #if DEBUG
-    /// Shown on screen in debug builds, to tell a silent microphone from a silent server or speaker.
-    private(set) var micTapCalls = 0
-    /// Loudest microphone sample in the latest chunk: near 0 means silence reaches Gemini.
-    private(set) var micPeak: Float = 0
-    private(set) var micFormatLabel = ""
-    private(set) var micConvertFailures = 0
-    private(set) var sentMicChunks = 0
-    private(set) var receivedMessages = 0
-    private(set) var playedChunks = 0
-    private(set) var lastEvent = "none"
-    #endif
     let tools: MeyaLiveTools
     let voice: MeyaVoice
     let language: MeyaLanguage
@@ -43,12 +32,12 @@ final class MeyaLiveVoiceAgent {
     private var live: LiveSession?
     private var engine: AVAudioEngine?
     private var configObserver: NSObjectProtocol?
-    #if DEBUG
-    private(set) var engineRestarts = 0
-    /// Whether the audio engine is running, shown on screen in debug builds.
-    var engineRunning: Bool { engine?.isRunning ?? false }
-    #endif
+    private var routeObserver: NSObjectProtocol?
     private var player: AVAudioPlayerNode?
+    private var micContinuation: AsyncStream<Data>.Continuation?
+    private var sender: Task<Void, Never>?
+    private var toolTask: Task<Void, Never>?
+    private var cancelledCalls: Set<String> = []
     private var receiver: Task<Void, Never>?
     private var timer: Task<Void, Never>?
 
@@ -96,17 +85,11 @@ final class MeyaLiveVoiceAgent {
             timer = Task { [weak self] in
                 try? await Task.sleep(for: Self.sessionLimit)
                 guard !Task.isCancelled else { return }
-                self?.end(reason: "Talk ended after 3 minutes to keep costs down.")
+                self?.end(reason: "Talk ended after 2 minutes to keep costs down.")
             }
         } catch {
-            var message = "Live talk couldn’t connect. Check your connection and try again."
-            #if DEBUG
-            print("Talk to Meya: start failed: \(error)")
-            // Debug builds show the real error on screen, so a failure can be read without the console.
-            message += "\n\nDebug: \(error)"
-            #endif
             teardown()
-            phase = .failed(message)
+            phase = .failed("Live talk couldn’t connect. Check your connection and try again.")
         }
     }
 
@@ -122,7 +105,8 @@ final class MeyaLiveVoiceAgent {
 
     private func connect() async throws -> LiveSession {
         let firebase = FirebaseAI.firebaseAI(backend: .agentPlatform(location: Self.liveRegion), useLimitedUseAppCheckTokens: true)
-        let speech = SpeechConfig(voiceName: voice.rawValue, languageCode: language.bcp47)
+        // Same as the Android app: no languageCode here. The system instruction sets the reply language.
+        let speech = SpeechConfig(voiceName: voice.rawValue)
         var lastError: Error = GeminiSpeech.SpeechError.unavailable
         for name in Self.liveModels {
             let config = LiveGenerationConfig(
@@ -140,9 +124,6 @@ final class MeyaLiveVoiceAgent {
             do {
                 return try await liveModel.connect()
             } catch {
-                #if DEBUG
-                print("Talk to Meya: model \(name) failed to connect: \(error)")
-                #endif
                 lastError = error
             }
         }
@@ -155,49 +136,84 @@ final class MeyaLiveVoiceAgent {
         try audio.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
         try audio.setActive(true)
 
+        // One sender keeps the chunks in order. On a slow network, old audio is dropped instead of piling up.
+        let (stream, continuation) = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(50))
+        micContinuation = continuation
+        sender = Task {
+            for await data in stream {
+                await session.sendAudioRealtime(data)
+            }
+        }
+
+        try startEngine()
+        // Plugging in or removing headphones changes whether echo cancellation is needed, so build a new engine.
+        routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            let reason = raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+            guard reason == .newDeviceAvailable || reason == .oldDeviceUnavailable else { return }
+            Task { @MainActor [weak self] in self?.rebuildEngine() }
+        }
+    }
+
+    /// The order matters: connect playback, turn on voice processing, start the engine, then tap the microphone.
+    private func startEngine() throws {
         let engine = AVAudioEngine()
-        // Echo cancellation keeps Meya's own voice out of the microphone, so barge-in works on the speaker.
-        try? engine.inputNode.setVoiceProcessingEnabled(true)
         let player = AVAudioPlayerNode()
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: PCM16.playbackFormat())
-
-        let input = engine.inputNode
-        let inputFormat = input.outputFormat(forBus: 0)
-        #if DEBUG
-        micFormatLabel = "\(Int(inputFormat.sampleRate)) Hz · \(inputFormat.channelCount) ch · voice processing \(input.isVoiceProcessingEnabled ? "on" : "off") · input available \(audio.isInputAvailable ? "yes" : "no")"
-        #endif
-        guard let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true),
-              let converter = AVAudioConverter(from: inputFormat, to: target) else {
-            throw GeminiSpeech.SpeechError.unavailable
-        }
-        input.installTap(onBus: 0, bufferSize: 1_024, format: inputFormat) { buffer, _ in
-            #if DEBUG
-            let level = PCM16.peak(buffer)
-            Task { @MainActor [weak self] in
-                self?.micTapCalls += 1
-                self?.micPeak = level
-            }
-            #endif
-            guard let data = PCM16.inputData(from: buffer, converter: converter, target: target) else {
-                #if DEBUG
-                Task { @MainActor [weak self] in self?.micConvertFailures += 1 }
-                #endif
-                return
-            }
-            Task { await session.sendAudioRealtime(data) }
-            #if DEBUG
-            Task { @MainActor [weak self] in self?.sentMicChunks += 1 }
-            #endif
-        }
-        try engine.start()
-        player.play()
         self.engine = engine
         self.player = player
-        // iOS stops the engine when the audio route or voice processing changes. Start it again when that happens.
+
+        // Voice processing is what cancels echo: it keeps Meya's own voice out of the microphone. The
+        // `.voiceChat` mode alone doesn't do that. Headphones don't need it.
+        if !Self.headphonesConnected() {
+            try engine.inputNode.setVoiceProcessingEnabled(true)
+        }
+        engine.prepare()
+        try engine.start()
+        try installInputTap(on: engine)
+        player.play()
+
+        // iOS stops the engine when its audio configuration changes. Start the same engine again.
         configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in self?.restartEngineIfStopped() }
         }
+    }
+
+    private func stopEngine() {
+        if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
+        configObserver = nil
+        player?.stop()
+        if let engine {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            if engine.inputNode.isVoiceProcessingEnabled {
+                try? engine.inputNode.setVoiceProcessingEnabled(false)
+            }
+        }
+        player = nil
+        engine = nil
+    }
+
+    private func installInputTap(on engine: AVAudioEngine) throws {
+        guard let micContinuation else { return }
+        let input = engine.inputNode
+        input.removeTap(onBus: 0)
+        let inputFormat = input.outputFormat(forBus: 0)
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
+            throw GeminiSpeech.SpeechError.unavailable
+        }
+        let encoder = MicEncoder()
+        // A nil format takes whatever the input delivers, so a format change can't mismatch the tap.
+        input.installTap(onBus: 0, bufferSize: 1_024, format: nil) { buffer, _ in
+            guard let data = encoder.encode(buffer) else { return }
+            micContinuation.yield(data)
+        }
+    }
+
+    private static func headphonesConnected() -> Bool {
+        let headphones: [AVAudioSession.Port] = [.headphones, .bluetoothA2DP, .bluetoothLE, .bluetoothHFP]
+        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { headphones.contains($0.portType) }
     }
 
     private func startReceiving(_ session: LiveSession) {
@@ -218,95 +234,122 @@ final class MeyaLiveVoiceAgent {
 
     private func handle(_ message: LiveServerMessage, session: LiveSession) async {
         guard isActive else { return }
-        #if DEBUG
-        receivedMessages += 1
-        #endif
         switch message.payload {
         case .content(let content):
             if content.wasInterrupted {
                 // The user spoke over Meya: drop the queued speech at once.
                 player?.stop()
-                player?.play()
+                // Playing a node on a stopped engine crashes, and the engine can be stopped during a route change.
+                if engine?.isRunning == true { player?.play() }
             }
             if let heard = content.inputAudioTranscription?.text, !heard.isEmpty {
-                userLine = Self.recent(userLine + " " + heard)
-                tools.noteUserSpeech(heard)
+                transcript.heard(heard)
             }
             if let said = content.outputAudioTranscription?.text, !said.isEmpty {
-                meyaLine = Self.recent(meyaLine + said)
+                transcript.said(said)
             }
             for part in content.modelTurn?.parts ?? [] {
                 guard let audio = part as? InlineDataPart, let player,
                       let buffer = PCM16.buffer(from: audio.data, format: PCM16.playbackFormat()) else { continue }
                 player.scheduleBuffer(buffer, completionCallbackType: .dataConsumed) { _ in }
-                #if DEBUG
-                playedChunks += 1
-                #endif
                 if phase != .speaking { phase = .speaking }
             }
             if content.isTurnComplete {
+                transcript.endTurn()
                 phase = .listening
                 toolName = nil
             }
         case .toolCall(let toolCall):
-            var responses: [FunctionResponsePart] = []
-            for functionCall in toolCall.functionCalls ?? [] {
-                toolName = functionCall.name
-                let result = await tools.run(name: functionCall.name, args: functionCall.args)
-                responses.append(FunctionResponsePart(name: functionCall.name, response: result, functionId: functionCall.functionId))
-            }
-            if !responses.isEmpty {
-                await session.sendFunctionResponses(responses)
-            }
+            runTools(toolCall.functionCalls ?? [], session: session)
+        case .toolCallCancellation(let cancellation):
+            cancelledCalls.formUnion(cancellation.ids ?? [])
         default:
             break
         }
     }
 
+    /// Tools run beside the receive loop, so Meya's audio and interruptions keep flowing. Calls still run one at a time.
+    private func runTools(_ calls: [FunctionCallPart], session: LiveSession) {
+        guard !calls.isEmpty else { return }
+        let previous = toolTask
+        toolTask = Task { [weak self] in
+            await previous?.value
+            var responses: [FunctionResponsePart] = []
+            for call in calls {
+                guard let self, self.isActive, !Task.isCancelled else { return }
+                if let id = call.functionId, self.cancelledCalls.contains(id) { continue }
+                self.toolName = call.name
+                let result = await self.tools.run(name: call.name, args: call.args)
+                if let id = call.functionId, self.cancelledCalls.contains(id) { continue }
+                responses.append(FunctionResponsePart(name: call.name, response: result, functionId: call.functionId))
+            }
+            if !responses.isEmpty, !Task.isCancelled {
+                await session.sendFunctionResponses(responses)
+            }
+        }
+    }
+
     private func restartEngineIfStopped() {
         guard isActive, let engine, !engine.isRunning else { return }
-        do {
+        recoverAudio {
+            engine.prepare()
             try engine.start()
+            try installInputTap(on: engine)
             player?.play()
-            #if DEBUG
-            engineRestarts += 1
-            #endif
+        }
+    }
+
+    private func rebuildEngine() {
+        guard isActive, engine != nil else { return }
+        recoverAudio {
+            stopEngine()
+            try startEngine()
+        }
+    }
+
+    /// A dead microphone must not look like listening, so a failed recovery ends the talk with an error.
+    private func recoverAudio(_ restart: () throws -> Void) {
+        do {
+            try restart()
         } catch {
-            #if DEBUG
-            print("Talk to Meya: engine restart failed: \(error)")
-            #endif
+            let session = live
+            teardown()
+            phase = .failed("The microphone stopped working. Start again to keep talking.")
+            if let session {
+                Task { await session.close() }
+            }
         }
     }
 
     private func teardown() {
-        if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
-        configObserver = nil
+        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
+        routeObserver = nil
+        micContinuation?.finish()
+        micContinuation = nil
+        sender?.cancel()
+        sender = nil
         receiver?.cancel()
         receiver = nil
+        toolTask?.cancel()
+        toolTask = nil
         timer?.cancel()
         timer = nil
-        engine?.inputNode.removeTap(onBus: 0)
-        player?.stop()
-        engine?.stop()
-        player = nil
-        engine = nil
+        stopEngine()
         live = nil
         toolName = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    /// Keeps the on-screen transcript to the last few hundred characters.
-    private static func recent(_ text: String) -> String {
-        String(text.suffix(300))
-    }
-
     private static func instructions(for language: MeyaLanguage) -> String {
-        """
-        You are Meya, a calm money assistant inside the TrueCost app. Reply in the language with BCP-47 code \(language.bcp47), and keep replies short.
-        Never calculate amounts yourself. For every total, price, balance or date, call the matching tool and read its exact result.
-        Before any save, read the details back and ask the user to confirm. Only after a clear yes, call the save tool with user_confirmed set to true.
-        Never ask for bank, card or account numbers, and never repeat personal details.
-        When the user describes an offer, call analyze_spoken_offer, read its breakdown, and ask whether to save it as a subscription.
+        let name = Locale(identifier: "en").localizedString(forLanguageCode: language.bcp47) ?? "English"
+        return """
+        You are Meya, a calm, trustworthy personal money companion in India. Speak naturally in \(name) (\(language.bcp47)) unless the user switches languages. Keep replies concise (2-3 sentences).
+        NEVER invent or estimate rupee totals, taxes, or renewal dates: ALWAYS call the provided tools (get_spending_summary, get_active_subscriptions, get_recent_offer_scans, calculate_offer_cost, analyze_spoken_offer, confirm_save_subscription, log_spoken_expense) and read back the exact numbers they return.
+        When a user describes an offer, call analyze_spoken_offer with the offer name and the full spoken offer text, read the real cost, breakdown, tax, fee and auto-renew status aloud, and ask them to tap 'Save as Subscription' on screen if they want to save it.
+        Remember what was said earlier in this conversation. When the user answers your question or corrects a detail, call the tool again with the same offer name and every detail known so far. If you did not hear something clearly, ask them to repeat only that part instead of guessing.
+        If the user wants to change the name or start date before saving, call confirm_save_subscription to update the card, then ask them to tap Confirm on screen.
+        When the user wants to log an expense, call log_spoken_expense and ask them to tap 'Confirm & Log Expense' on screen.
+        Say 'subscription' or 'plan', never 'commitment'. You cannot save anything yourself, so never say something is saved unless a tool says so. Never ask for bank, card or account numbers, and never repeat personal details.
         """
     }
 }

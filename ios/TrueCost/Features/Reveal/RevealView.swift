@@ -118,7 +118,7 @@ struct RevealView: View {
             }
 
             if needsMonths {
-                Text("Minimum commitment").font(.subheadline.weight(.medium))
+                Text("Minimum term").font(.subheadline.weight(.medium))
                 OfferTermMonthsField(suffix: "months", value: $newMonths)
             }
 
@@ -144,7 +144,7 @@ struct RevealView: View {
         Button {
             if tracked { model.selectedTab = .commitments } else { showTrack = true }
         } label: {
-            Label(tracked ? "Saved · see Subscriptions" : "Save as commitment", systemImage: tracked ? "checkmark.circle.fill" : "calendar.badge.plus")
+            Label(tracked ? "Saved · see Subscriptions" : "Save as Subscription", systemImage: tracked ? "checkmark.circle.fill" : "calendar.badge.plus")
         }
         .buttonStyle(.tcGhost)
         .foregroundStyle(tracked ? Color.tcLime : Color.tcWhite)
@@ -195,7 +195,7 @@ struct RevealView: View {
 
     private func label(cost: CommitmentCost) -> String {
         if cost.total == nil { return "Real cost" }
-        let base = session.terms.billingPeriod == .oneTime ? "One-time payment" : "\(cost.months)-month commitment"
+        let base = session.terms.billingPeriod == .oneTime ? "One-time payment" : "\(cost.months)-month plan"
         return cost.taxUnknown ? "\(base), before tax" : base
     }
 

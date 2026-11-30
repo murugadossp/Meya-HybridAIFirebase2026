@@ -35,7 +35,7 @@ struct VoiceSettingsView: View {
             }
 
             Section {
-                option("Automatic", detail: "Uses an available English voice for your iPhone", id: "")
+                option("Automatic", detail: "Uses the best Indian English voice on your iPhone", id: "")
             } header: {
                 Text("iPhone voice")
             } footer: {

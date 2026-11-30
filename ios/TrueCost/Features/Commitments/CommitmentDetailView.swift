@@ -147,8 +147,8 @@ struct CommitmentDetailView: View {
     private func billingNote(_ item: TrackedCommitment, _ schedule: CommitmentSchedule) -> String {
         let day = item.startDate.formatted(.dateTime.day())
         switch schedule.period {
-        case .monthly: return "\(schedule.paymentCount)-month commitment · billed monthly from the \(ordinal(Int(day) ?? 1))"
-        case .yearly: return "\(schedule.paymentCount)-year commitment · billed yearly"
+        case .monthly: return "\(schedule.paymentCount)-month plan · billed monthly from the \(ordinal(Int(day) ?? 1))"
+        case .yearly: return "\(schedule.paymentCount)-year plan · billed yearly"
         case .oneTime: return "One-time payment"
         }
     }

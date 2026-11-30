@@ -35,7 +35,7 @@ struct AuditResultsView: View {
                 if !result.conflicts.isEmpty { conflictCard }
 
                 if result.findings.isEmpty {
-                    Text("No prices, fees, renewal or commitment terms were found in this document.")
+                    Text("No prices, fees, renewal or contract terms were found in this document.")
                         .font(.inter(14, relativeTo: .subheadline)).foregroundStyle(.tcGrey).tcCard()
                 }
 
@@ -130,7 +130,7 @@ struct AuditResultsView: View {
         case .currency: "currency"
         case .advertisedPrice: "price"
         case .billingPeriod: "billing period"
-        case .minimumCommitmentMonths: "commitment length"
+        case .minimumCommitmentMonths: "plan length"
         case .introPrice: "intro price"
         case .introMonths: "intro period"
         case .taxExcludedPercent: "tax"

@@ -19,12 +19,6 @@ struct MeyaLiveTalkSheet: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .accessibilityAddTraits(.updatesFrequently)
-                        #if DEBUG
-                        Text("Debug: mic taps \(agent.micTapCalls) · convert failed \(agent.micConvertFailures) · mic chunks sent \(agent.sentMicChunks)\nserver messages \(agent.receivedMessages) · audio chunks played \(agent.playedChunks)\nengine running \(agent.engineRunning ? "yes" : "no") · restarts \(agent.engineRestarts)\nmic level \(String(format: "%.4f", agent.micPeak))\n\(agent.micFormatLabel)")
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(MeyaDesign.muted)
-                            .frame(maxWidth: .infinity)
-                        #endif
                         if let toolName = agent.toolName {
                             Label("Swift tool: \(toolName)", systemImage: "bolt.fill")
                                 .font(.footnote.weight(.semibold))
@@ -40,6 +34,9 @@ struct MeyaLiveTalkSheet: View {
                                 onConfirm: { Task { await agent.tools.savePendingOfferFromTap() } },
                                 onOpenReveal: revealAction(offer)
                             )
+                        }
+                        if let expense = agent.tools.pendingExpense {
+                            PendingExpenseCard(expense: expense) { agent.tools.savePendingExpenseFromTap() }
                         }
                         Button(agent.isActive ? "End live talk" : "Close", systemImage: agent.isActive ? "stop.fill" : "xmark") {
                             dismiss()
@@ -98,7 +95,7 @@ struct MeyaLiveTalkSheet: View {
                 .font(.headline)
             Text("Talk to Meya streams your voice to Google’s Gemini service through Firebase AI Logic while you talk. Meya can also read your spending totals, saved subscriptions and cloud-scanned offers to answer. Private scans never leave this phone.")
                 .font(.subheadline).foregroundStyle(MeyaDesign.muted)
-            Text("This approval also covers Gemini voice for summaries. Each session ends after 3 minutes. You won’t be asked again. Withdraw it any time in Settings.")
+            Text("This approval also covers Gemini voice for summaries. Each session ends after 2 minutes. You won’t be asked again. Withdraw it any time in Settings.")
                 .font(.footnote).foregroundStyle(MeyaDesign.muted)
             Button("Allow and start talking", systemImage: "waveform") {
                 // One approval covers Live Talk and summaries, so record both.

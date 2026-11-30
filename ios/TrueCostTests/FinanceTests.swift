@@ -51,7 +51,7 @@ struct FinanceTests {
     @Test func yearlyNeedsStatedCommitment() {
         let yearly = OfferTerms(currency: .inr, advertisedPrice: 9999, billingPeriod: .yearly, taxExcludedPercent: 0)
         #expect(Finance.commitmentCost(yearly).total == nil)
-        #expect(Finance.commitmentCost(yearly).missing == ["commitment length"])
+        #expect(Finance.commitmentCost(yearly).missing == ["plan length"])
         var twelve = yearly; twelve.minimumCommitmentMonths = 12
         #expect(Finance.commitmentCost(twelve).total == 9999 * 100)
         var thirteen = yearly; thirteen.minimumCommitmentMonths = 13

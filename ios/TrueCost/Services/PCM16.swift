@@ -36,16 +36,6 @@ enum PCM16 {
         return buffer
     }
 
-    /// The loudest sample in a float buffer, from 0 (silence) to 1. Used to tell a silent microphone from a quiet one.
-    static func peak(_ buffer: AVAudioPCMBuffer) -> Float {
-        guard let channel = buffer.floatChannelData?[0] else { return 0 }
-        var peak: Float = 0
-        for index in 0..<Int(buffer.frameLength) {
-            peak = max(peak, abs(channel[index]))
-        }
-        return peak
-    }
-
     /// Converts microphone audio to 16 kHz mono 16-bit PCM for Live.
     static func inputData(from buffer: AVAudioPCMBuffer, converter: AVAudioConverter, target: AVAudioFormat) -> Data? {
         let ratio = target.sampleRate / buffer.format.sampleRate
@@ -64,5 +54,31 @@ enum PCM16 {
         }
         guard status != .error, output.frameLength > 0, let samples = output.int16ChannelData?[0] else { return nil }
         return Data(bytes: samples, count: Int(output.frameLength) * 2)
+    }
+}
+
+/// Turns microphone buffers of any format into Live's 16 kHz mono PCM. It follows format changes mid-session.
+/// Only the audio tap calls it, one buffer at a time.
+final class MicEncoder: @unchecked Sendable {
+    private let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
+    private var converter: AVAudioConverter?
+
+    func encode(_ buffer: AVAudioPCMBuffer) -> Data? {
+        // Voice processing can report several channels with the voice on the first one. Converting all of them
+        // down to mono can give silence, so only the first channel is kept.
+        guard buffer.frameLength > 0, let source = buffer.floatChannelData?[0],
+              let format = AVAudioFormat(standardFormatWithSampleRate: buffer.format.sampleRate, channels: 1),
+              let mono = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameLength),
+              let output = mono.floatChannelData?[0] else { return nil }
+        let stride = buffer.stride
+        for index in 0..<Int(buffer.frameLength) {
+            output[index] = source[index * stride]
+        }
+        mono.frameLength = buffer.frameLength
+        if converter?.inputFormat != format {
+            converter = AVAudioConverter(from: format, to: target)
+        }
+        guard let converter else { return nil }
+        return PCM16.inputData(from: mono, converter: converter, target: target)
     }
 }

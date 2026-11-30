@@ -30,7 +30,7 @@ struct PendingOfferCard: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.tcLime)
             } else {
-                Button("Confirm & Save to Subscriptions", systemImage: "checkmark", action: onConfirm)
+                Button("Save as Subscription", systemImage: "checkmark", action: onConfirm)
                     .buttonStyle(.tcPrimary)
                     .disabled(offer.cost.total == nil)
             }
