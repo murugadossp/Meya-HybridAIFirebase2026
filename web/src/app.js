@@ -274,7 +274,7 @@ $("saveCommitment").addEventListener("click", () => {
   const t = state.terms;
   const c = commitmentCost(t);
   if (c.total == null || c.taxUnknown) {
-    $("saveStatus").textContent = "Add the missing details before saving this commitment.";
+    $("saveStatus").textContent = "Add the missing details before saving this subscription.";
     return;
   }
   const rows = getCommitments();
