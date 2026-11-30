@@ -150,10 +150,20 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
         if (currentRoute == Routes.TRUECOST_READING) vm.cancelActiveWork()
         vm.stopSpeaking()
         vm.stopLiveVoice()
+        if (target == Routes.HOME) {
+            val popped = navController.popBackStack(Routes.HOME, inclusive = false)
+            if (!popped) {
+                navController.navigate(Routes.HOME) {
+                    popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+            return
+        }
         navController.navigate(target) {
-            popUpTo(Routes.HOME) { saveState = true }
+            popUpTo(Routes.HOME) { saveState = false }
             launchSingleTop = true
-            restoreState = true
+            restoreState = false
         }
     }
 
