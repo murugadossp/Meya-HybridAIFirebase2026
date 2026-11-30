@@ -15,6 +15,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -109,12 +111,16 @@ fun TrueCostHomeScreen(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 RoundBackButton(onClick = onBack)
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "TrueCost",
                         color = MeyaColors.White,
@@ -376,6 +382,7 @@ private fun ScanArtworkBanner() {
 /**
  * Screen 04 · TrueCost Scan (camera OCR, photo/PDF/text import, paste text, mode selector).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TrueCostScanScreen(
     defaultMode: ScanMode,
@@ -493,15 +500,18 @@ fun TrueCostScanScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     TextButton(onClick = { pastedText = SampleData.FITZONE_OFFER_TEXT }) {
-                        Text("Sample gym offer", color = MeyaColors.Lime, fontSize = 12.sp)
+                        Text("Sample gym offer", color = MeyaColors.Lime, fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
                     TextButton(onClick = { pastedText = SampleData.STREAMPLUS_OFFER_TEXT }) {
-                        Text("Sample ₹1 trial", color = MeyaColors.Amber, fontSize = 12.sp)
+                        Text("Sample ₹1 trial", color = MeyaColors.Amber, fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
                     TextButton(onClick = { textLauncher.launch(arrayOf("text/plain")) }) {
-                        Text("Load .txt", color = MeyaColors.White, fontSize = 12.sp)
+                        Text("Load .txt", color = MeyaColors.White, fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
                 }
                 Spacer(Modifier.height(6.dp))
