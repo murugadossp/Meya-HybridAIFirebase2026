@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.google.firebase.Firebase
@@ -68,6 +69,7 @@ import kotlin.math.roundToLong
 
 enum class LiveVoiceStatus {
     IDLE,
+    CONSENT_REQUIRED,
     CONNECTING,
     ACTIVE,
     ERROR
@@ -97,6 +99,7 @@ data class LiveVoiceState(
     val activeModel: String? = null,
     val voiceName: String = MeyaVoice.AOEDE.voiceName,
     val languageLabel: String = MeyaLanguage.ENGLISH.displayName,
+    val remainingSeconds: Int = 180,
     val userTranscript: String = "",
     val meyaTranscript: String = "",
     val lastToolUsed: String? = null,
@@ -126,13 +129,35 @@ class MeyaLiveVoiceAgent(
     private val scope: CoroutineScope,
     private val extractor: HybridOfferExtractor = HybridOfferExtractor(context)
 ) {
+    private data class LiveModelCandidate(
+        val label: String,
+        val backend: GenerativeBackend,
+        val modelName: String
+    )
+
     companion object {
         private const val TAG = "MeyaLiveVoiceAgent"
         private const val MAX_SESSION_MS = 180_000L
-        val liveModels: List<String> = listOf(
-            "gemini-live-2.5-flash-native-audio",
-            "gemini-live-2.5-flash-preview-native-audio",
-            "gemini-2.0-flash-live-preview-04-09"
+        private const val AGENT_PLATFORM_LIVE_REGION = "us-central1"
+
+        private val liveCandidates: List<LiveModelCandidate> = listOf(
+            // Keep Live Talk strictly on Vertex AI / Agent Platform (paid Blaze data-handling terms,
+            // never falling back to unpaid Gemini Developer API) using a supported regional endpoint.
+            LiveModelCandidate(
+                label = "agentPlatform($AGENT_PLATFORM_LIVE_REGION)/gemini-live-2.5-flash-native-audio",
+                backend = GenerativeBackend.agentPlatform(location = AGENT_PLATFORM_LIVE_REGION),
+                modelName = "gemini-live-2.5-flash-native-audio"
+            ),
+            LiveModelCandidate(
+                label = "agentPlatform($AGENT_PLATFORM_LIVE_REGION)/gemini-live-2.5-flash-preview-native-audio-09-2025",
+                backend = GenerativeBackend.agentPlatform(location = AGENT_PLATFORM_LIVE_REGION),
+                modelName = "gemini-live-2.5-flash-preview-native-audio-09-2025"
+            ),
+            LiveModelCandidate(
+                label = "agentPlatform($AGENT_PLATFORM_LIVE_REGION)/gemini-live-2.5-flash-preview-native-audio",
+                backend = GenerativeBackend.agentPlatform(location = AGENT_PLATFORM_LIVE_REGION),
+                modelName = "gemini-live-2.5-flash-preview-native-audio"
+            )
         )
     }
 
@@ -165,7 +190,7 @@ class MeyaLiveVoiceAgent(
         stop()
         if (!allowCloudAi || !allowCloudVoice) {
             _state.value = LiveVoiceState(
-                status = LiveVoiceStatus.ERROR,
+                status = LiveVoiceStatus.CONSENT_REQUIRED,
                 voiceName = voice.voiceName,
                 languageLabel = language.displayName,
                 errorMessage = "Talk to Meya (Live) streams your microphone audio to Gemini Live and shares non-private spending totals & non-private subscriptions via Kotlin tools (private scans & private subscriptions are always excluded). Approve below to start."
@@ -199,16 +224,11 @@ class MeyaLiveVoiceAgent(
         )
 
         sessionJob = scope.launch(Dispatchers.IO) {
-            val ai = Firebase.ai(
-                backend = GenerativeBackend.agentPlatform(),
-                useLimitedUseAppCheckTokens = true
-            )
             val config = liveGenerationConfig {
                 responseModality = ResponseModality.AUDIO
-                speechConfig = SpeechConfig(
-                    voice = Voice(voice.voiceName),
-                    languageCode = language.bcp47
-                )
+                // Live API models automatically follow the language requested in systemInstruction
+                // and do not support an explicit languageCode in SpeechConfig.
+                speechConfig = SpeechConfig(voice = Voice(voice.voiceName))
                 inputAudioTranscription = AudioTranscriptionConfig()
                 outputAudioTranscription = AudioTranscriptionConfig()
             }
@@ -230,12 +250,17 @@ class MeyaLiveVoiceAgent(
 
             var connectedSession: LiveSession? = null
             var connectedModel: String? = null
+            var firstError: Throwable? = null
             var lastError: Throwable? = null
-            for (modelName in liveModels) {
+            for (candidate in liveCandidates) {
                 if (!coroutineContext.isActive || sessionToken.get() != token) return@launch
                 try {
+                    val ai = Firebase.ai(
+                        backend = candidate.backend,
+                        useLimitedUseAppCheckTokens = true
+                    )
                     val liveModel = ai.liveModel(
-                        modelName = modelName,
+                        modelName = candidate.modelName,
                         generationConfig = config,
                         tools = tools,
                         systemInstruction = systemPrompt
@@ -246,13 +271,14 @@ class MeyaLiveVoiceAgent(
                         return@launch
                     }
                     connectedSession = session
-                    connectedModel = modelName
+                    connectedModel = candidate.modelName
                     break
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    if (firstError == null) firstError = e
                     lastError = e
-                    Log.w(TAG, "Gemini Live connect ($modelName) failed: ${e.message}")
+                    Log.w(TAG, "Gemini Live connect (${candidate.label}) failed: ${e.message}")
                 }
             }
 
@@ -263,7 +289,9 @@ class MeyaLiveVoiceAgent(
                     _state.update {
                         it.copy(
                             status = LiveVoiceStatus.ERROR,
-                            errorMessage = lastError?.message ?: "Could not connect to Gemini Live right now."
+                            errorMessage = firstError?.message
+                                ?: lastError?.message
+                                ?: "Could not connect to Gemini Live right now."
                         )
                     }
                 }
@@ -282,42 +310,54 @@ class MeyaLiveVoiceAgent(
                 cleanupScope.launch { runCatching { session.close() } }
                 return@launch
             }
+            val totalSecs = (MAX_SESSION_MS / 1_000L).toInt()
             _state.update {
                 it.copy(
                     status = LiveVoiceStatus.ACTIVE,
                     activeModel = modelName,
+                    remainingSeconds = totalSecs,
                     errorMessage = null
                 )
             }
             Log.i(TAG, "Connected Gemini Live session on $modelName (${voice.voiceName} · ${language.bcp47})")
 
-            // Auto-stop after 3 minutes or immediately if the server closes the WebSocket / audio loop.
+            // Auto-stop after 3 minutes using monotonic elapsedRealtime(), update countdown every second, or stop on server close.
             timeoutJob?.cancel()
             val localTimeoutJob = scope.launch(Dispatchers.IO) {
-                val deadlineMs = System.currentTimeMillis() + MAX_SESSION_MS
-                // Give startAudioConversation a brief grace window to activate its internal audio loop.
-                delay(1_500L)
+                val startMs = SystemClock.elapsedRealtime()
+                val deadlineMs = startMs + MAX_SESSION_MS
                 while (coroutineContext.isActive && sessionToken.get() == token) {
-                    if (System.currentTimeMillis() >= deadlineMs) {
+                    val nowMs = SystemClock.elapsedRealtime()
+                    val remainingMs = (deadlineMs - nowMs).coerceAtLeast(0L)
+                    val remainingSec = ((remainingMs + 999L) / 1_000L).toInt().coerceIn(0, totalSecs)
+                    if (remainingMs <= 0L) {
                         stop()
                         return@launch
                     }
-                    val closed = runCatching { session.isClosed() || !session.isAudioConversationActive() }.getOrDefault(false)
-                    if (closed) {
-                        synchronized(sessionLock) {
-                            if (activeSession === session) activeSession = null
-                        }
-                        runCatching { session.stopAudioConversation() }
-                        runCatching { session.close() }
-                        if (sessionToken.get() == token) {
-                            _state.update {
-                                it.copy(
-                                    status = LiveVoiceStatus.ERROR,
-                                    errorMessage = "Live voice connection ended. Tap Talk live to reconnect."
-                                )
+                    _state.update { cur ->
+                        if (sessionToken.get() == token && cur.status == LiveVoiceStatus.ACTIVE && cur.remainingSeconds != remainingSec) {
+                            cur.copy(remainingSeconds = remainingSec)
+                        } else cur
+                    }
+                    // Give startAudioConversation a brief 1.5s grace window before checking audio loop liveness.
+                    if (nowMs - startMs >= 1_500L) {
+                        val closed = runCatching { session.isClosed() || !session.isAudioConversationActive() }.getOrDefault(false)
+                        if (closed) {
+                            synchronized(sessionLock) {
+                                if (activeSession === session) activeSession = null
                             }
+                            runCatching { session.stopAudioConversation() }
+                            runCatching { session.close() }
+                            if (sessionToken.get() == token) {
+                                _state.update {
+                                    it.copy(
+                                        status = LiveVoiceStatus.ERROR,
+                                        errorMessage = "Live voice connection ended. Tap Talk live to reconnect."
+                                    )
+                                }
+                            }
+                            return@launch
                         }
-                        return@launch
                     }
                     delay(1_000L)
                 }

@@ -1,8 +1,10 @@
 package com.meya.truecost.ui.screens
 
 import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -167,12 +169,46 @@ fun HomeScreen(
     onOpenLiveOfferReveal: () -> Unit,
     onMicPermissionDenied: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val latestLiveStatus by androidx.compose.runtime.rememberUpdatedState(liveVoiceState.status)
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) onStartLiveVoice() else onMicPermissionDenied()
     }
-    val launchLiveTalk = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+    val consentMicPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        // Ignore stale permission callback if the user canceled/backgrounded Live Talk while the dialog was open.
+        if (latestLiveStatus != LiveVoiceStatus.CONSENT_REQUIRED) return@rememberLauncherForActivityResult
+        if (granted) {
+            onEnableCloudVoiceAndStartLive()
+        } else {
+            onDismissLiveVoiceError()
+            onMicPermissionDenied()
+        }
+    }
+    val launchLiveTalk = {
+        if (!allowCloudAi || !allowLiveTalk) {
+            // Show the in-app Live Talk consent disclosure first before asking Android for mic permission.
+            onStartLiveVoice()
+        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            onStartLiveVoice()
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    val approveAndLaunchLiveTalk = {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            onEnableCloudVoiceAndStartLive()
+        } else {
+            consentMicPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
     val insights = remember(expenses) { ExpenseAnalytics.buildInsights(expenses) }
     var query by remember { mutableStateOf("") }
 
@@ -455,7 +491,9 @@ fun HomeScreen(
     if (liveVoiceState.status != LiveVoiceStatus.IDLE) {
         ModalBottomSheet(
             onDismissRequest = {
-                if (liveVoiceState.status == LiveVoiceStatus.ERROR) onDismissLiveVoiceError()
+                if (liveVoiceState.status == LiveVoiceStatus.ERROR ||
+                    liveVoiceState.status == LiveVoiceStatus.CONSENT_REQUIRED
+                ) onDismissLiveVoiceError()
                 else onStopLiveVoice()
             },
             containerColor = MeyaColors.Char
@@ -514,6 +552,8 @@ fun HomeScreen(
 
                 Text(
                     text = when (liveVoiceState.status) {
+                        LiveVoiceStatus.CONSENT_REQUIRED ->
+                            if (!allowCloudAi) "Enable Cloud AI & Live Talk" else "Allow Live Talk"
                         LiveVoiceStatus.CONNECTING -> "Connecting to Gemini Live…"
                         LiveVoiceStatus.ACTIVE -> "Listening — speak naturally"
                         LiveVoiceStatus.ERROR -> "Couldn't start Live Talk"
@@ -525,10 +565,33 @@ fun HomeScreen(
                     fontSize = 20.sp
                 )
 
+                if (liveVoiceState.status == LiveVoiceStatus.ACTIVE) {
+                    val mins = liveVoiceState.remainingSeconds / 60
+                    val secs = liveVoiceState.remainingSeconds % 60
+                    val isLowTime = liveVoiceState.remainingSeconds <= 30
+                    Surface(
+                        color = if (isLowTime) MeyaColors.Amber.copy(alpha = 0.16f) else Color(0xFF1F3822),
+                        shape = CircleShape,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isLowTime) MeyaColors.Amber.copy(alpha = 0.6f) else MeyaColors.Lime.copy(alpha = 0.4f)
+                        )
+                    ) {
+                        Text(
+                            text = "⏱ %d:%02d left".format(mins, secs),
+                            color = if (isLowTime) MeyaColors.Amber else MeyaColors.Lime,
+                            fontFamily = SpaceGroteskFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
                 liveVoiceState.errorMessage?.let { err ->
                     Text(
                         text = err,
-                        color = MeyaColors.Amber,
+                        color = if (liveVoiceState.status == LiveVoiceStatus.ERROR) MeyaColors.Amber else MeyaColors.Grey,
                         fontSize = 13.sp,
                         lineHeight = 19.sp
                     )
@@ -587,10 +650,12 @@ fun HomeScreen(
                     fontSize = 11.sp
                 )
 
-                if (liveVoiceState.status == LiveVoiceStatus.ERROR && (!allowCloudAi || !allowLiveTalk)) {
+                if (liveVoiceState.status == LiveVoiceStatus.CONSENT_REQUIRED ||
+                    (liveVoiceState.status == LiveVoiceStatus.ERROR && (!allowCloudAi || !allowLiveTalk))
+                ) {
                     PrimaryLimeButton(
                         text = if (!allowCloudAi) "Enable Cloud AI & Live Talk" else "Allow Live Mic & Financial Tools",
-                        onClick = onEnableCloudVoiceAndStartLive
+                        onClick = approveAndLaunchLiveTalk
                     )
                     GhostOutlineButton(
                         text = "Not now",
