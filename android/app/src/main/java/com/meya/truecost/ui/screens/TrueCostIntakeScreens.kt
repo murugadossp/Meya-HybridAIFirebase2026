@@ -135,7 +135,7 @@ fun TrueCostHomeScreen(
                     )
                 }
             }
-            SourceBadge(BadgeKind.ON_DEVICE)
+            SourceBadge(latest?.let { BadgeKind.fromSource(it.source) } ?: BadgeKind.ON_DEVICE)
         }
 
         // Animated scanner document preview
@@ -519,9 +519,19 @@ fun TrueCostScanScreen(
                     text = "Read the fine print",
                     enabled = pastedText.isNotBlank(),
                     onClick = {
-                        val name = if (pastedText.contains("StreamPlus", ignoreCase = true)) "StreamPlus trial"
-                        else if (pastedText.contains("fitness", ignoreCase = true)) "FitZone Gym"
-                        else "Scanned offer"
+                        val name = when {
+                            pastedText.contains("StreamPlus", ignoreCase = true) -> "StreamPlus trial"
+                            pastedText.contains("StreamMax", ignoreCase = true) -> "StreamMax"
+                            pastedText.contains("PulseFit", ignoreCase = true) -> "PulseFit Gym"
+                            pastedText.contains("Creative Studio", ignoreCase = true) -> "Creative Studio Pro"
+                            pastedText.contains("CloudVault", ignoreCase = true) -> "CloudVault Pro"
+                            pastedText.contains("FitZone", ignoreCase = true) -> "FitZone Gym"
+                            else -> pastedText.lineSequence()
+                                .map { it.trim() }
+                                .firstOrNull { it.isNotEmpty() && !it.startsWith("http", ignoreCase = true) }
+                                ?.take(32)
+                                ?: "Scanned offer"
+                        }
                         onSubmitText(pastedText, mode, name)
                     }
                 )
@@ -559,7 +569,13 @@ fun TrueCostScanScreen(
         }
 
         Spacer(Modifier.weight(1f, fill = false))
-        MetaFootnote("Read on-device by Gemini Nano via Firebase AI Logic")
+        MetaFootnote(
+            when (mode) {
+                ScanMode.PRIVATE -> "Private · On-device Gemini Nano via Firebase AI Logic"
+                ScanMode.SMART -> "Smart · Gemini Nano on-device, Cloud fallback with consent"
+                ScanMode.CLOUD -> "Cloud · Gemini via Firebase AI Logic (only after consent)"
+            }
+        )
     }
 }
 

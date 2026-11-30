@@ -94,17 +94,22 @@ fun AuditChoosePdfScreen(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 RoundBackButton(onClick = onBack)
                 Text(
                     text = "Deep audit",
                     color = MeyaColors.White,
                     fontFamily = SpaceGroteskFamily,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 22.sp
+                    fontSize = 22.sp,
+                    modifier = Modifier.weight(1f)
                 )
             }
             SourceBadge(BadgeKind.CLOUD)
@@ -381,17 +386,22 @@ fun AuditResultsScreen(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 RoundBackButton(onClick = onBack)
                 Text(
                     text = "Audit results",
                     color = MeyaColors.White,
                     fontFamily = SpaceGroteskFamily,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 22.sp
+                    fontSize = 22.sp,
+                    modifier = Modifier.weight(1f)
                 )
             }
             if (result != null) {
