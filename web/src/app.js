@@ -444,6 +444,25 @@ function renderCommitmentDetail(id) {
   show("commitmentDetail");
 }
 
+// Remove one subscription. Two taps, so a stray click can't delete it.
+let removeArmed = false;
+$("commitmentRemove").addEventListener("click", () => {
+  if (!removeArmed) {
+    removeArmed = true;
+    $("commitmentRemove").textContent = "Tap again to remove";
+    setTimeout(() => {
+      removeArmed = false;
+      $("commitmentRemove").textContent = "Remove subscription";
+    }, 6000);
+    return;
+  }
+  removeArmed = false;
+  saveCommitments(getCommitments().filter((c) => c.id !== state.commitmentId));
+  state.commitmentId = null;
+  $("commitmentRemove").textContent = "Remove subscription";
+  show("commitments");
+});
+
 $("commitmentList").addEventListener("click", (event) => {
   const button = event.target.closest("[data-commit-id]");
   if (button) renderCommitmentDetail(button.dataset.commitId);
