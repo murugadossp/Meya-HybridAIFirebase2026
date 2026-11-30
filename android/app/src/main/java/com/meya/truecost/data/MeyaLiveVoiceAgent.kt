@@ -68,6 +68,7 @@ import kotlin.math.roundToLong
 
 enum class LiveVoiceStatus {
     IDLE,
+    CONSENT_REQUIRED,
     CONNECTING,
     ACTIVE,
     ERROR
@@ -126,13 +127,43 @@ class MeyaLiveVoiceAgent(
     private val scope: CoroutineScope,
     private val extractor: HybridOfferExtractor = HybridOfferExtractor(context)
 ) {
+    private data class LiveModelCandidate(
+        val label: String,
+        val backend: GenerativeBackend,
+        val modelName: String
+    )
+
     companion object {
         private const val TAG = "MeyaLiveVoiceAgent"
         private const val MAX_SESSION_MS = 180_000L
-        val liveModels: List<String> = listOf(
-            "gemini-live-2.5-flash-native-audio",
-            "gemini-live-2.5-flash-preview-native-audio",
-            "gemini-2.0-flash-live-preview-04-09"
+        private const val AGENT_PLATFORM_LIVE_REGION = "us-central1"
+
+        private val liveCandidates: List<LiveModelCandidate> = listOf(
+            LiveModelCandidate(
+                label = "agentPlatform($AGENT_PLATFORM_LIVE_REGION)/gemini-live-2.5-flash-native-audio",
+                backend = GenerativeBackend.agentPlatform(location = AGENT_PLATFORM_LIVE_REGION),
+                modelName = "gemini-live-2.5-flash-native-audio"
+            ),
+            LiveModelCandidate(
+                label = "agentPlatform($AGENT_PLATFORM_LIVE_REGION)/gemini-live-2.5-flash-preview-native-audio-09-2025",
+                backend = GenerativeBackend.agentPlatform(location = AGENT_PLATFORM_LIVE_REGION),
+                modelName = "gemini-live-2.5-flash-preview-native-audio-09-2025"
+            ),
+            LiveModelCandidate(
+                label = "agentPlatform($AGENT_PLATFORM_LIVE_REGION)/gemini-live-2.5-flash-preview-native-audio",
+                backend = GenerativeBackend.agentPlatform(location = AGENT_PLATFORM_LIVE_REGION),
+                modelName = "gemini-live-2.5-flash-preview-native-audio"
+            ),
+            LiveModelCandidate(
+                label = "googleAI/gemini-2.5-flash-native-audio-preview-12-2025",
+                backend = GenerativeBackend.googleAI(),
+                modelName = "gemini-2.5-flash-native-audio-preview-12-2025"
+            ),
+            LiveModelCandidate(
+                label = "googleAI/gemini-2.5-flash-native-audio-preview-09-2025",
+                backend = GenerativeBackend.googleAI(),
+                modelName = "gemini-2.5-flash-native-audio-preview-09-2025"
+            )
         )
     }
 
@@ -165,7 +196,7 @@ class MeyaLiveVoiceAgent(
         stop()
         if (!allowCloudAi || !allowCloudVoice) {
             _state.value = LiveVoiceState(
-                status = LiveVoiceStatus.ERROR,
+                status = LiveVoiceStatus.CONSENT_REQUIRED,
                 voiceName = voice.voiceName,
                 languageLabel = language.displayName,
                 errorMessage = "Talk to Meya (Live) streams your microphone audio to Gemini Live and shares non-private spending totals & non-private subscriptions via Kotlin tools (private scans & private subscriptions are always excluded). Approve below to start."
@@ -199,10 +230,6 @@ class MeyaLiveVoiceAgent(
         )
 
         sessionJob = scope.launch(Dispatchers.IO) {
-            val ai = Firebase.ai(
-                backend = GenerativeBackend.agentPlatform(),
-                useLimitedUseAppCheckTokens = true
-            )
             val config = liveGenerationConfig {
                 responseModality = ResponseModality.AUDIO
                 speechConfig = SpeechConfig(
@@ -230,12 +257,17 @@ class MeyaLiveVoiceAgent(
 
             var connectedSession: LiveSession? = null
             var connectedModel: String? = null
+            var firstError: Throwable? = null
             var lastError: Throwable? = null
-            for (modelName in liveModels) {
+            for (candidate in liveCandidates) {
                 if (!coroutineContext.isActive || sessionToken.get() != token) return@launch
                 try {
+                    val ai = Firebase.ai(
+                        backend = candidate.backend,
+                        useLimitedUseAppCheckTokens = true
+                    )
                     val liveModel = ai.liveModel(
-                        modelName = modelName,
+                        modelName = candidate.modelName,
                         generationConfig = config,
                         tools = tools,
                         systemInstruction = systemPrompt
@@ -246,13 +278,14 @@ class MeyaLiveVoiceAgent(
                         return@launch
                     }
                     connectedSession = session
-                    connectedModel = modelName
+                    connectedModel = candidate.modelName
                     break
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    if (firstError == null) firstError = e
                     lastError = e
-                    Log.w(TAG, "Gemini Live connect ($modelName) failed: ${e.message}")
+                    Log.w(TAG, "Gemini Live connect (${candidate.label}) failed: ${e.message}")
                 }
             }
 
@@ -263,7 +296,9 @@ class MeyaLiveVoiceAgent(
                     _state.update {
                         it.copy(
                             status = LiveVoiceStatus.ERROR,
-                            errorMessage = lastError?.message ?: "Could not connect to Gemini Live right now."
+                            errorMessage = firstError?.message
+                                ?: lastError?.message
+                                ?: "Could not connect to Gemini Live right now."
                         )
                     }
                 }
