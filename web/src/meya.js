@@ -1,9 +1,9 @@
 // Meya screens that sit beside TrueCost: Home, Activity, Add expense, Insights, Ask Meya, Settings.
 // Reuses the core: consent.js for cloud state, ai.js for on-device parsing, expenses.js for the numbers.
-import { CATEGORIES, addExpense, askMeya, formatINR, getExpenses, parseExpenseText, periodSummary, thisWeek, isoDaysAgo } from "./expenses.js";
+import { CATEGORIES, addExpense, askMeya, clearExpenses, formatINR, getExpenses, isoDaysAgo, parseExpenseText, periodSummary, restoreSampleExpenses, thisWeek } from "./expenses.js";
 import { TERMS_VERSION, cloudAllowed, revokeCloud } from "./consent.js";
 import { extractExpense, playWav, speakText } from "./ai.js";
-import { getCommitments } from "./commitments.js";
+import { clearCommitments, getCommitments, restoreSampleCommitments } from "./commitments.js";
 import { dayKey, dueReminders, unnotifiedToday } from "./reminders.js";
 import { initLive, renderLive } from "./live-view.js";
 
@@ -244,6 +244,34 @@ export function initMeya({ onConsentChange: changed }) {
     revokeCloud();
     onConsentChange();
     renderSettings();
+  });
+
+  // Demo data. Clearing takes two taps so a stray click can't wipe the data.
+  const CLEAR_LABEL = "Clear all subscriptions and expenses";
+  let clearArmed = false;
+  $("clearData").addEventListener("click", () => {
+    if (!clearArmed) {
+      clearArmed = true;
+      $("clearData").textContent = "Tap again to delete everything";
+      $("clearStatus").textContent = "This removes all subscriptions and expenses saved in this browser.";
+      setTimeout(() => {
+        clearArmed = false;
+        $("clearData").textContent = CLEAR_LABEL;
+      }, 6000);
+      return;
+    }
+    clearArmed = false;
+    clearCommitments();
+    clearExpenses();
+    localStorage.removeItem("meya.notified");
+    $("clearData").textContent = CLEAR_LABEL;
+    $("clearStatus").textContent = "Cleared. Subscriptions and expenses are empty. Restore sample data to bring them back.";
+  });
+  $("restoreData").addEventListener("click", () => {
+    restoreSampleCommitments();
+    restoreSampleExpenses();
+    localStorage.removeItem("meya.notified");
+    $("clearStatus").textContent = "Sample subscriptions and expenses are back.";
   });
 }
 

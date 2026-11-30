@@ -187,7 +187,12 @@
       <label for="offer" class="muted" style="display:block;margin-top:14px">Offer text</label>
       <textarea id="offer" placeholder="Paste the offer text here…"></textarea>
       <input id="img" type="file" accept="image/png,image/jpeg" aria-label="Screenshot (optional)">
-      <p class="hint" style="margin-top:10px"><button class="linkbtn" id="sample" type="button">Try a sample gym offer</button></p>
+      <div class="lbl" style="margin-top:12px">Try a sample offer</div>
+      <div class="chips" id="sampleChips">
+        <button class="chip" type="button" data-sample="gym">Gym</button>
+        <button class="chip" type="button" data-sample="streaming">Streaming</button>
+        <button class="chip" type="button" data-sample="phone-emi">Phone EMI</button>
+      </div>
       <div class="status">
         <span class="muted">Cloud: <span id="cloudHint">off</span></span>
         <a href="/terms.html">Review terms</a>
@@ -457,6 +462,12 @@
       <div class="field" style="grid-template-columns:1fr auto;margin-top:16px">
         <div><b>On-device model</b><p class="muted" id="modelText" style="margin-top:4px">Checking whether this browser can run the model privately.</p></div>
         <span id="modelPill" class="pill">Checking</span>
+      </div>
+      <div class="field" style="grid-template-columns:1fr;margin-top:16px">
+        <b>Demo data</b>
+        <p class="muted" style="margin-top:4px">Clear all subscriptions and expenses for a fresh demo, or put the sample ones back.</p>
+        <div class="nav-row"><button class="btn ghost" id="clearData" type="button" style="width:auto">Clear all subscriptions and expenses</button><button class="btn ghost" id="restoreData" type="button" style="width:auto">Restore sample data</button></div>
+        <p class="muted" id="clearStatus" role="status" style="margin-top:8px"></p>
       </div>
       <div class="field" style="grid-template-columns:1fr;margin-top:16px"><b>What stays on this device</b><p class="muted" style="margin-top:4px">Offer text, expenses and screenshots stay in this browser in Private mode. Nothing is saved to an account.</p></div>
     </div>

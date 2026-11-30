@@ -4,6 +4,7 @@ import { breakdownText, commitmentCost, formatINR, matchEvidence } from "./finan
 import { cloudAllowed, revokeCloud } from "./consent.js";
 import { dateBefore, displayDate, getCommitments, saveCommitments } from "./commitments.js";
 import { initMeya, renderMeya } from "./meya.js";
+import { sampleOffers } from "./samples.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -69,7 +70,11 @@ $("revoke").addEventListener("click", () => {
   refreshConsent();
   renderMeya("settings");
 });
-$("sample").addEventListener("click", () => { $("offer").value = sample.text; });
+const SAMPLES = sampleOffers(sample.text);
+document.querySelectorAll("[data-sample]").forEach((chip) => chip.addEventListener("click", () => {
+  const offer = SAMPLES.find((s) => s.id === chip.dataset.sample);
+  if (offer) $("offer").value = offer.text;
+}));
 $("commitmentBack").addEventListener("click", () => show("commitments"));
 
 initMeya({ onConsentChange: refreshConsent });

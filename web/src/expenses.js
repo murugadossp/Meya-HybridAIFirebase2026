@@ -60,6 +60,14 @@ export function saveExpenses(rows) {
   localStorage.setItem(KEY, JSON.stringify(rows));
 }
 
+// Demo helpers: clear leaves an empty list (no re-seeding); restore puts the sample entries back.
+export function clearExpenses() {
+  saveExpenses([]);
+}
+export function restoreSampleExpenses(now = new Date()) {
+  saveExpenses(seedExpenses(now));
+}
+
 export function addExpense({ amountPaise, category, note, source }, now = new Date()) {
   const rows = getExpenses(now);
   const row = {
