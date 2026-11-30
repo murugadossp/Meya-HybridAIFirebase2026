@@ -1,4 +1,6 @@
-# TrueCost
+# Meya · TrueCost
+
+**Live web app:** https://truecost-dd4a8.web.app · **Apps:** iOS, Android, Web
 
 Before you tap Subscribe, know what you're agreeing to. TrueCost reads the fine print of an offer, privately on your device where possible, and shows the real commitment with evidence from the source text.
 
@@ -9,11 +11,15 @@ Built for #BuildHybridAI 2026 with Firebase AI Logic hybrid inference.
 ```
 truecost/
 ├── web/        Chrome web app (Vite + Firebase AI Logic)
-├── ios/        iPhone app (SwiftUI + Firebase AI Logic + Apple Foundation Models), coming next
-└── shared/     Offer schema and labelled test fixtures used by both apps
+├── ios/        iPhone app (SwiftUI + Firebase AI Logic + Apple Foundation Models), see ios/README.md
+├── android/    Android app (Kotlin + Jetpack Compose + Firebase AI Logic), see android/README.md
+├── docs/       Design notes and sample offers and contracts
+└── shared/     Offer schema and labelled test fixtures
 ```
 
 ## How AI Logic is used
+
+The table below describes the web app. Android uses `ONLY_ON_DEVICE`, then `ONLY_IN_CLOUD` after consent. iOS calls Apple Foundation Models on device and Firebase AI Logic for cloud.
 
 | Mode | Inference mode | Used for |
 |---|---|---|
@@ -25,6 +31,14 @@ truecost/
 - `inferenceSource` from each response drives the On-device / Cloud badge.
 - Money is calculated in code (integer paise), never by the model. Unknown terms stay null.
 - Every extracted value carries a quote; quotes are checked against the source text.
+
+## Try the web app
+
+1. Open https://truecost-dd4a8.web.app and choose **Get started**.
+2. **TrueCost → Scan offer → Review terms → I agree, turn cloud on**, pick the **Gym** sample, then **Read the fine print**.
+3. For a contract check, choose **Audit a contract PDF**, pick a made-up sample, then **Send PDF for audit**.
+
+Live voice does not work in the web app yet: the Firebase web SDK does not send the App Check token on the live connection ([firebase-js-sdk#10018](https://github.com/firebase/firebase-js-sdk/issues/10018)).
 
 ## Run the web app
 
@@ -58,4 +72,4 @@ Screenshot values are always labelled "Read from screenshot, please confirm", an
 
 ## License
 
-Apache 2.0
+[Apache 2.0](LICENSE)
