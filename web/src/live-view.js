@@ -61,7 +61,11 @@ export function initLive() {
       });
     } catch (e) {
       setStatus("idle");
-      $("liveMessage").innerHTML = `<span class="err">${esc(e.message)}</span>`;
+      // The Firebase web SDK doesn't send the App Check token on the Live socket (firebase-js-sdk#10018).
+      const message = e.message.includes("setupComplete")
+        ? "Live voice isn't available on the web yet: the Firebase web SDK can't pass App Check on the live connection. Try Talk live in the Android app."
+        : e.message;
+      $("liveMessage").innerHTML = `<span class="err">${esc(message)}</span>`;
     }
   });
   $("liveStop").addEventListener("click", async () => {

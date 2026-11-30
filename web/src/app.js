@@ -377,6 +377,20 @@ function prepareDeepAudit() {
   $("deepAuditResults").innerHTML = "";
 }
 $("toDeepAudit").addEventListener("click", () => show("deepAudit"));
+// Made-up sample contracts: put the chosen one in the file input, so Send still starts the upload.
+document.querySelectorAll("[data-sample]").forEach((button) => button.addEventListener("click", async () => {
+  const name = button.dataset.sample;
+  try {
+    const response = await fetch(`/samples/${name}`);
+    if (!response.ok) throw new Error(String(response.status));
+    const files = new DataTransfer();
+    files.items.add(new File([await response.blob()], name, { type: "application/pdf" }));
+    $("deepAuditFile").files = files.files;
+    $("deepAuditStatus").textContent = `${name} is ready. Press Send PDF for audit.`;
+  } catch {
+    $("deepAuditStatus").textContent = "Couldn't load that sample. Try the Download link instead.";
+  }
+}));
 $("deepAuditSample").addEventListener("click", () => {
   renderDeepAudit(FITZONE_FINDINGS, "FitZone_Terms.pdf", true);
 });
