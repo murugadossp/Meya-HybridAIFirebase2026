@@ -41,6 +41,23 @@ function renderHome(now = new Date()) {
   $("homeCount").textContent = `${p.count} expenses recorded`;
   $("homeSpark").innerHTML = trendSvg(p.weeks, 300, 70);
   renderReminders(now);
+  renderScanSummaries();
+}
+
+// Scan summaries come from saved subscriptions (the newest is last). Nothing is hard-coded, so a clear shows empty states.
+function renderScanSummaries() {
+  const list = getCommitments();
+  const last = list.filter((c) => c.totalPaise).at(-1);
+  const amount = last ? INR(last.totalPaise) : "—";
+  const meta = last ? `${last.name} · ${last.paymentTerms}` : "No offer scanned yet.";
+  $("tcLastAmount").textContent = amount;
+  $("tcLastMeta").textContent = meta;
+  $("homeLastLabel").textContent = last ? `Last check · ${last.name}` : "Last check";
+  $("homeLastAmount").textContent = amount;
+  $("homeLastMeta").textContent = last ? last.paymentTerms : "No offer scanned yet.";
+  $("tcRecent").innerHTML = list.length
+    ? list.slice().reverse().slice(0, 5).map((c) => `<div class="minirow"><span><b>${esc(c.name)}</b><br><small class="muted">${esc(c.paymentTerms ?? "")}</small></span><b>${c.totalPaise ? INR(c.totalPaise) : "—"}</b></div>`).join("")
+    : '<p class="muted">Nothing saved yet. Scan an offer and save it as a subscription.</p>';
 }
 
 // Due reminders on Home. Browser notifications only fire while this page is open (no push server here).
@@ -283,4 +300,5 @@ export function renderMeya(name) {
   if (name === "addExpense") renderAddExpense();
   if (name === "settings") renderSettings();
   if (name === "live") renderLive();
+  if (name === "truecostHome") renderScanSummaries();
 }

@@ -131,10 +131,9 @@
         <p class="muted" id="homeCount" style="margin-top:6px"></p>
       </div>
       <div class="card">
-        <div class="lbl">Last check · FitZone Gym</div>
-        <div class="big" style="font-size:30px">₹14,145.84</div>
-        <p class="muted"><s>₹999/month</s> · 12 months + 18% GST</p>
-        <p class="warn">⚠ Plus ₹2,000 if you cancel early</p>
+        <div class="lbl" id="homeLastLabel">Last check</div>
+        <div class="big" style="font-size:30px" id="homeLastAmount">—</div>
+        <p class="muted" id="homeLastMeta">No offer scanned yet.</p>
       </div>
     </div>
     <div class="tile-grid">
@@ -165,16 +164,15 @@
     <h1 style="margin:12px 0 10px;font-size:clamp(30px,4vw,42px)">Know the real price before you pay.</h1>
     <div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
       <div class="card">
-        <div class="lbl">Last reveal · FitZone Gym · sample</div>
-        <div class="big">₹14,145.84</div>
-        <p class="muted">₹999/month · 12-month commitment · 3 conditions</p>
+        <div class="lbl">Last reveal</div>
+        <div class="big" id="tcLastAmount">—</div>
+        <p class="muted" id="tcLastMeta">No offer scanned yet.</p>
         <div class="nav-row"><button class="btn" data-go="scan" type="button" style="width:auto">+ Scan offer</button></div>
         <div class="nav-row"><button class="btn ghost" data-go="deepAudit" type="button" style="width:auto">Audit a contract PDF</button></div>
       </div>
       <div class="card">
-        <div class="lbl">Recently scanned · sample</div>
-        <div class="minirow"><span><b>FitZone Gym</b><br><small class="muted">Advertised ₹999/month</small></span><b>₹14,145.84</b></div>
-        <div class="minirow"><span><b>StreamPlus</b><br><small class="muted">Advertised ₹1,499/year</small></span><b>₹1,798.80</b></div>
+        <div class="lbl">Saved from scans</div>
+        <div id="tcRecent"></div>
       </div>
     </div>
   </section>
