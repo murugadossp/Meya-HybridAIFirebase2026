@@ -413,7 +413,7 @@ function renderCommitments() {
     const days = (new Date(`${row.cancelBy}T23:59:59`) - Date.now()) / 86400000;
     return days >= 0 && days <= 14;
   }).length;
-  $("commitmentTotals").innerHTML = `<p class="muted">Estimated monthly cost</p><div class="big">${formatINR(monthly)}</div><p class="muted">${formatINR(monthly * 12)} / year · ${commitments.length} active commitments</p><p class="warn">${cancelSoon ? `${cancelSoon} cancel-by date${cancelSoon === 1 ? "" : "s"} within 14 days` : "No cancel-by dates within 14 days"}</p>`;
+  $("commitmentTotals").innerHTML = `<p class="muted">Estimated monthly cost</p><div class="big">${formatINR(monthly)}</div><p class="muted">${formatINR(monthly * 12)} / year · ${commitments.length} active subscriptions</p><p class="warn">${cancelSoon ? `${cancelSoon} cancel-by date${cancelSoon === 1 ? "" : "s"} within 14 days` : "No cancel-by dates within 14 days"}</p>`;
   $("commitmentList").innerHTML = ordered.map((row) => `<button class="commitment-card" data-commit-id="${esc(row.id)}"><span><b>${esc(row.name)}</b><small>${esc(row.category)} · ${esc(row.paymentLabel)} · ${displayDate(row.nextPayment)}</small><small class="${row.cancelBy ? "warn" : "muted"}">${row.cancelBy ? `Cancel by ${displayDate(row.cancelBy)}` : "No cancel-by date"}</small></span><strong>${formatINR(row.monthlyPaise)}<small>/ month</small></strong></button>`).join("");
 }
 
