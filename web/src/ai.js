@@ -1,10 +1,11 @@
 import { initializeApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
-import { getAI, getGenerativeModel, AgentPlatformBackend, InferenceMode } from "firebase/ai";
+import { getAI, getGenerativeModel, AgentPlatformBackend, InferenceMode, ResponseModality } from "firebase/ai";
 import offerSchema from "../../shared/offer.schema.json";
 import PROMPT from "../../shared/extraction-prompt.txt?raw";
 import { firebaseConfig, recaptchaSiteKey, CLOUD_MODELS } from "../conf/firebase-config.js";
 import { cloudAllowed } from "./consent.js";
+import { getVoicePrefs, speechStyle } from "./voices.js";
 
 const app = initializeApp(firebaseConfig);
 
@@ -19,6 +20,13 @@ initializeAppCheck(app, {
 
 // Agent Platform (Vertex AI) backend: billed through the Blaze plan, not prepaid Gemini API credits.
 const ai = getAI(app, { backend: new AgentPlatformBackend() });
+
+// Live API is served from a regional endpoint (Android uses us-central1 too).
+let liveAi = null;
+export function getLiveAI() {
+  liveAi ??= getAI(app, { backend: new AgentPlatformBackend("us-central1") });
+  return liveAi;
+}
 
 export const MODES = {
   private: InferenceMode.ONLY_ON_DEVICE, // Private Scan: never uses the cloud
@@ -284,6 +292,71 @@ export async function auditPdf(file) {
     .filter((f) => f && typeof f.title === "string" && typeof f.quote === "string" && Number.isInteger(f.page) && f.page > 0)
     .map((f) => ({ title: f.title.slice(0, 180), quote: f.quote.slice(0, 1200), page: f.page })) : [];
   return { findings, ms: Math.round(performance.now() - started) };
+}
+
+const expenseSchema = {
+  type: "object",
+  properties: {
+    amount: { type: "number", minimum: 0 },
+    category: { type: "string", enum: ["Groceries", "Dining", "Transport", "Utilities", "Shopping", "Health", "Other"] },
+    note: { type: "string" },
+  },
+  required: ["amount", "category", "note"],
+};
+
+// Add expense: the model reads the amount and note on this device. Category is only a suggestion.
+// The date is set by the app, not the model. Callers fall back to rule-based parsing when this throws.
+export async function extractExpense(text) {
+  const prompt = `Read this one spending sentence. Return the amount in rupees as a number (no currency symbol), a category from the allowed list, and a short note. If no amount is stated, return 0. Sentence: """${text}"""`;
+  const result = await generateWithFallback("private", [prompt], () => {}, expenseSchema);
+  const raw = result.response.text().replace(/^```json\s*|\s*```$/g, "");
+  const parsed = JSON.parse(raw);
+  const rupees = Number(parsed.amount);
+  if (!Number.isFinite(rupees) || rupees <= 0) throw new Error("No amount found");
+  return {
+    amountPaise: Math.round(rupees * 100),
+    category: expenseSchema.properties.category.enum.includes(parsed.category) ? parsed.category : "Other",
+    note: String(parsed.note ?? "").slice(0, 120),
+    source: result.response.inferenceSource ?? "unknown",
+  };
+}
+
+// Text to speech (Firebase AI Logic, preview). Cloud only: the text is sent to the cloud model,
+// so it needs the same cloud consent as the other cloud features. Returns a WAV blob.
+export const TTS_MODEL = "gemini-3.8-flash-tts";
+const TTS_MAX_CHARS = 1500; // our own cap; the docs don't state a text length limit
+
+export async function speakText(text, opts = {}) {
+  if (!cloudAllowed()) throw new Error("Cloud is off. Turn on cloud in Settings to listen.");
+  const clean = String(text ?? "").trim().slice(0, TTS_MAX_CHARS);
+  if (!clean) throw new Error("Nothing to read.");
+  // Voice and language come from Settings unless the caller passes its own.
+  const prefs = getVoicePrefs();
+  const voiceName = opts.voiceName ?? prefs.voiceName;
+  const language = opts.language ?? prefs.language;
+  const style = opts.style ?? speechStyle(voiceName, language);
+  const model = getGenerativeModel(ai, {
+    model: TTS_MODEL,
+    generationConfig: {
+      responseModalities: [ResponseModality.AUDIO],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } }, languageCode: language.bcp47 },
+    },
+  });
+  const part = { type: "text", text: clean };
+  if (style) part.speechMetadata = { style };
+  const result = await model.generateContent([part]);
+  const inline = result.response.inlineDataParts?.() ?? [];
+  if (!inline[0]) throw new Error("No audio came back. Try again.");
+  const bytes = Uint8Array.from(atob(inline[0].inlineData.data), (c) => c.charCodeAt(0));
+  return new Blob([bytes], { type: "audio/wav" });
+}
+
+// Plays a WAV blob. Returns the audio element so the caller can stop it.
+export function playWav(blob) {
+  const audio = new Audio(URL.createObjectURL(blob));
+  audio.addEventListener("ended", () => URL.revokeObjectURL(audio.src), { once: true });
+  audio.play();
+  return audio;
 }
 
 async function fileToPart(file) {
