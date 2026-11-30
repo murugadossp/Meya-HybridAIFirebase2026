@@ -129,7 +129,7 @@ fun AuditChoosePdfScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
-                .clickable { pdfLauncher.launch(arrayOf("application/pdf")) }
+                .clickable { pdfLauncher.launch(arrayOf("application/pdf", "application/octet-stream", "*/*")) }
         ) {
             Column(
                 modifier = Modifier.padding(26.dp),

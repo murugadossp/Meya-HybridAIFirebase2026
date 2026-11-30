@@ -510,7 +510,7 @@ fun TrueCostScanScreen(
                     TextButton(onClick = { pastedText = SampleData.STREAMPLUS_OFFER_TEXT }) {
                         Text("Sample ₹1 trial", color = MeyaColors.Amber, fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
-                    TextButton(onClick = { textLauncher.launch(arrayOf("text/plain")) }) {
+                    TextButton(onClick = { textLauncher.launch(arrayOf("text/plain", "text/*", "application/octet-stream", "*/*")) }) {
                         Text("Load .txt", color = MeyaColors.White, fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
                 }
