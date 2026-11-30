@@ -46,6 +46,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -150,7 +151,7 @@ fun AuditChoosePdfScreen(
                 Text(
                     text = when {
                         isPdfLoading -> "Reading PDF pages…"
-                        selectedPdf != null -> "${selectedPdf.fileName} · ${selectedPdf.pageCount} pages"
+                        selectedPdf != null -> "${selectedPdf.fileName} · ${selectedPdf.pageCount} ${if (selectedPdf.pageCount == 1) "page" else "pages"}"
                         else -> "Tap to select a PDF file"
                     },
                     color = MeyaColors.Grey,
@@ -197,10 +198,11 @@ fun AuditChoosePdfScreen(
                                 color = MeyaColors.White,
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 14.sp,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${pdf.pageCount} pages · ${kb} KB" + if (isSelected) " · Selected" else "",
+                                text = "${pdf.pageCount} ${if (pdf.pageCount == 1) "page" else "pages"} · ${kb} KB" + if (isSelected) " · Selected" else "",
                                 color = if (isSelected) MeyaColors.Lime else MeyaColors.Grey,
                                 fontSize = 12.sp
                             )
