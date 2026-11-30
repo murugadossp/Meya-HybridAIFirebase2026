@@ -36,6 +36,16 @@ enum PCM16 {
         return buffer
     }
 
+    /// The loudest sample in a float buffer, from 0 (silence) to 1. Used to tell a silent microphone from a quiet one.
+    static func peak(_ buffer: AVAudioPCMBuffer) -> Float {
+        guard let channel = buffer.floatChannelData?[0] else { return 0 }
+        var peak: Float = 0
+        for index in 0..<Int(buffer.frameLength) {
+            peak = max(peak, abs(channel[index]))
+        }
+        return peak
+    }
+
     /// Converts microphone audio to 16 kHz mono 16-bit PCM for Live.
     static func inputData(from buffer: AVAudioPCMBuffer, converter: AVAudioConverter, target: AVAudioFormat) -> Data? {
         let ratio = target.sampleRate / buffer.format.sampleRate

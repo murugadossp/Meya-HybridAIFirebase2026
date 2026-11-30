@@ -24,12 +24,30 @@ final class MeyaLiveVoiceAgent {
     private(set) var userLine = ""
     private(set) var meyaLine = ""
     private(set) var toolName: String?
+    #if DEBUG
+    /// Shown on screen in debug builds, to tell a silent microphone from a silent server or speaker.
+    private(set) var micTapCalls = 0
+    /// Loudest microphone sample in the latest chunk: near 0 means silence reaches Gemini.
+    private(set) var micPeak: Float = 0
+    private(set) var micFormatLabel = ""
+    private(set) var micConvertFailures = 0
+    private(set) var sentMicChunks = 0
+    private(set) var receivedMessages = 0
+    private(set) var playedChunks = 0
+    private(set) var lastEvent = "none"
+    #endif
     let tools: MeyaLiveTools
     let voice: MeyaVoice
     let language: MeyaLanguage
 
     private var live: LiveSession?
     private var engine: AVAudioEngine?
+    private var configObserver: NSObjectProtocol?
+    #if DEBUG
+    private(set) var engineRestarts = 0
+    /// Whether the audio engine is running, shown on screen in debug builds.
+    var engineRunning: Bool { engine?.isRunning ?? false }
+    #endif
     private var player: AVAudioPlayerNode?
     private var receiver: Task<Void, Never>?
     private var timer: Task<Void, Never>?
@@ -146,18 +164,40 @@ final class MeyaLiveVoiceAgent {
 
         let input = engine.inputNode
         let inputFormat = input.outputFormat(forBus: 0)
+        #if DEBUG
+        micFormatLabel = "\(Int(inputFormat.sampleRate)) Hz · \(inputFormat.channelCount) ch · voice processing \(input.isVoiceProcessingEnabled ? "on" : "off") · input available \(audio.isInputAvailable ? "yes" : "no")"
+        #endif
         guard let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true),
               let converter = AVAudioConverter(from: inputFormat, to: target) else {
             throw GeminiSpeech.SpeechError.unavailable
         }
         input.installTap(onBus: 0, bufferSize: 1_024, format: inputFormat) { buffer, _ in
-            guard let data = PCM16.inputData(from: buffer, converter: converter, target: target) else { return }
+            #if DEBUG
+            let level = PCM16.peak(buffer)
+            Task { @MainActor [weak self] in
+                self?.micTapCalls += 1
+                self?.micPeak = level
+            }
+            #endif
+            guard let data = PCM16.inputData(from: buffer, converter: converter, target: target) else {
+                #if DEBUG
+                Task { @MainActor [weak self] in self?.micConvertFailures += 1 }
+                #endif
+                return
+            }
             Task { await session.sendAudioRealtime(data) }
+            #if DEBUG
+            Task { @MainActor [weak self] in self?.sentMicChunks += 1 }
+            #endif
         }
         try engine.start()
         player.play()
         self.engine = engine
         self.player = player
+        // iOS stops the engine when the audio route or voice processing changes. Start it again when that happens.
+        configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.restartEngineIfStopped() }
+        }
     }
 
     private func startReceiving(_ session: LiveSession) {
@@ -178,6 +218,9 @@ final class MeyaLiveVoiceAgent {
 
     private func handle(_ message: LiveServerMessage, session: LiveSession) async {
         guard isActive else { return }
+        #if DEBUG
+        receivedMessages += 1
+        #endif
         switch message.payload {
         case .content(let content):
             if content.wasInterrupted {
@@ -196,6 +239,9 @@ final class MeyaLiveVoiceAgent {
                 guard let audio = part as? InlineDataPart, let player,
                       let buffer = PCM16.buffer(from: audio.data, format: PCM16.playbackFormat()) else { continue }
                 player.scheduleBuffer(buffer, completionCallbackType: .dataConsumed) { _ in }
+                #if DEBUG
+                playedChunks += 1
+                #endif
                 if phase != .speaking { phase = .speaking }
             }
             if content.isTurnComplete {
@@ -217,7 +263,24 @@ final class MeyaLiveVoiceAgent {
         }
     }
 
+    private func restartEngineIfStopped() {
+        guard isActive, let engine, !engine.isRunning else { return }
+        do {
+            try engine.start()
+            player?.play()
+            #if DEBUG
+            engineRestarts += 1
+            #endif
+        } catch {
+            #if DEBUG
+            print("Talk to Meya: engine restart failed: \(error)")
+            #endif
+        }
+    }
+
     private func teardown() {
+        if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
+        configObserver = nil
         receiver?.cancel()
         receiver = nil
         timer?.cancel()

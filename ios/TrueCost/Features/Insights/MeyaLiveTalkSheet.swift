@@ -19,6 +19,12 @@ struct MeyaLiveTalkSheet: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .accessibilityAddTraits(.updatesFrequently)
+                        #if DEBUG
+                        Text("Debug: mic taps \(agent.micTapCalls) · convert failed \(agent.micConvertFailures) · mic chunks sent \(agent.sentMicChunks)\nserver messages \(agent.receivedMessages) · audio chunks played \(agent.playedChunks)\nengine running \(agent.engineRunning ? "yes" : "no") · restarts \(agent.engineRestarts)\nmic level \(String(format: "%.4f", agent.micPeak))\n\(agent.micFormatLabel)")
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(MeyaDesign.muted)
+                            .frame(maxWidth: .infinity)
+                        #endif
                         if let toolName = agent.toolName {
                             Label("Swift tool: \(toolName)", systemImage: "bolt.fill")
                                 .font(.footnote.weight(.semibold))
