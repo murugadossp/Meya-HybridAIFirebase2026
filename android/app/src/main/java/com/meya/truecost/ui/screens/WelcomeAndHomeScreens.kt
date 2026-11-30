@@ -557,6 +557,29 @@ fun HomeScreen(
                     fontSize = 20.sp
                 )
 
+                if (liveVoiceState.status == LiveVoiceStatus.ACTIVE) {
+                    val mins = liveVoiceState.remainingSeconds / 60
+                    val secs = liveVoiceState.remainingSeconds % 60
+                    val isLowTime = liveVoiceState.remainingSeconds <= 30
+                    Surface(
+                        color = if (isLowTime) MeyaColors.Amber.copy(alpha = 0.16f) else Color(0xFF1F3822),
+                        shape = CircleShape,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isLowTime) MeyaColors.Amber.copy(alpha = 0.6f) else MeyaColors.Lime.copy(alpha = 0.4f)
+                        )
+                    ) {
+                        Text(
+                            text = "⏱ %d:%02d left".format(mins, secs),
+                            color = if (isLowTime) MeyaColors.Amber else MeyaColors.Lime,
+                            fontFamily = SpaceGroteskFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
                 liveVoiceState.errorMessage?.let { err ->
                     Text(
                         text = err,

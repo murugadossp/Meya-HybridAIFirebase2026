@@ -98,6 +98,7 @@ data class LiveVoiceState(
     val activeModel: String? = null,
     val voiceName: String = MeyaVoice.AOEDE.voiceName,
     val languageLabel: String = MeyaLanguage.ENGLISH.displayName,
+    val remainingSeconds: Int = 180,
     val userTranscript: String = "",
     val meyaTranscript: String = "",
     val lastToolUsed: String? = null,
@@ -317,42 +318,54 @@ class MeyaLiveVoiceAgent(
                 cleanupScope.launch { runCatching { session.close() } }
                 return@launch
             }
+            val totalSecs = (MAX_SESSION_MS / 1_000L).toInt()
             _state.update {
                 it.copy(
                     status = LiveVoiceStatus.ACTIVE,
                     activeModel = modelName,
+                    remainingSeconds = totalSecs,
                     errorMessage = null
                 )
             }
             Log.i(TAG, "Connected Gemini Live session on $modelName (${voice.voiceName} · ${language.bcp47})")
 
-            // Auto-stop after 3 minutes or immediately if the server closes the WebSocket / audio loop.
+            // Auto-stop after 3 minutes, update visible countdown every second, or stop if server closes WebSocket.
             timeoutJob?.cancel()
             val localTimeoutJob = scope.launch(Dispatchers.IO) {
-                val deadlineMs = System.currentTimeMillis() + MAX_SESSION_MS
-                // Give startAudioConversation a brief grace window to activate its internal audio loop.
-                delay(1_500L)
+                val startMs = System.currentTimeMillis()
+                val deadlineMs = startMs + MAX_SESSION_MS
                 while (coroutineContext.isActive && sessionToken.get() == token) {
-                    if (System.currentTimeMillis() >= deadlineMs) {
+                    val nowMs = System.currentTimeMillis()
+                    val remainingMs = (deadlineMs - nowMs).coerceAtLeast(0L)
+                    val remainingSec = ((remainingMs + 999L) / 1_000L).toInt().coerceIn(0, totalSecs)
+                    if (remainingMs <= 0L) {
                         stop()
                         return@launch
                     }
-                    val closed = runCatching { session.isClosed() || !session.isAudioConversationActive() }.getOrDefault(false)
-                    if (closed) {
-                        synchronized(sessionLock) {
-                            if (activeSession === session) activeSession = null
-                        }
-                        runCatching { session.stopAudioConversation() }
-                        runCatching { session.close() }
-                        if (sessionToken.get() == token) {
-                            _state.update {
-                                it.copy(
-                                    status = LiveVoiceStatus.ERROR,
-                                    errorMessage = "Live voice connection ended. Tap Talk live to reconnect."
-                                )
+                    _state.update { cur ->
+                        if (cur.status == LiveVoiceStatus.ACTIVE && cur.remainingSeconds != remainingSec) {
+                            cur.copy(remainingSeconds = remainingSec)
+                        } else cur
+                    }
+                    // Give startAudioConversation a brief 1.5s grace window before checking audio loop liveness.
+                    if (nowMs - startMs >= 1_500L) {
+                        val closed = runCatching { session.isClosed() || !session.isAudioConversationActive() }.getOrDefault(false)
+                        if (closed) {
+                            synchronized(sessionLock) {
+                                if (activeSession === session) activeSession = null
                             }
+                            runCatching { session.stopAudioConversation() }
+                            runCatching { session.close() }
+                            if (sessionToken.get() == token) {
+                                _state.update {
+                                    it.copy(
+                                        status = LiveVoiceStatus.ERROR,
+                                        errorMessage = "Live voice connection ended. Tap Talk live to reconnect."
+                                    )
+                                }
+                            }
+                            return@launch
                         }
-                        return@launch
                     }
                     delay(1_000L)
                 }
