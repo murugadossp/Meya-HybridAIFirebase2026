@@ -149,4 +149,18 @@ class SavedPdfStorageTest {
             storage.readBoundedUtf8Text(ByteArrayInputStream(ByteArray(2048) { 'x'.code.toByte() }), maxBytes = 1024)
         }.exceptionOrNull())
     }
+
+    @Test
+    fun boundedCharWriter_enforcesTotalCapAcrossPagesBeforeOom() {
+        val writer = BoundedCharWriter(maxTotalChars = 10)
+        writer.write("hello")
+        assertEquals("hello", writer.currentPageText())
+        writer.resetPage()
+        writer.write("world")
+        assertEquals("world", writer.currentPageText())
+        assertEquals(10, writer.totalWritten)
+        val err = runCatching { writer.write("!") }.exceptionOrNull()
+        assertNotNull(err)
+        assertTrue(err!!.message!!.contains("too large", ignoreCase = true))
+    }
 }

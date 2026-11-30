@@ -2,6 +2,7 @@ package com.meya.truecost.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -10,10 +11,12 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.meya.truecost.domain.LoadedDocument
+import com.meya.truecost.domain.SavedPdfRecord
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.TextPosition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -22,7 +25,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.StringWriter
+import java.util.UUID
 
 /**
  * On-device OCR (ML Kit Text Recognition) and bounded PDF/Text document reading & persistence.
@@ -52,41 +55,63 @@ class DocumentScanner(private val context: Context) {
 
     /**
      * Stages the user-selected PDF under `files/saved_pdfs/`, validates magic header, size cap,
-     * and page text in a single PDFBox pass, then promotes it to a collision-free relative filename.
-     * Any failure or coroutine cancellation deletes staged/promoted files cleanly.
+     * and bounded single-pass page text, then atomically promotes and commits [SavedPdfRecord]
+     * inside a [NonCancellable] block so cancellation can never split file promotion from metadata
+     * persistence or leave unlisted orphans.
      */
-    suspend fun readPdf(uri: Uri): LoadedDocument = withContext(Dispatchers.IO) {
+    suspend fun readAndPersistPdf(
+        uri: Uri,
+        persistRecord: suspend (SavedPdfRecord) -> Unit
+    ): LoadedDocument = withContext(Dispatchers.IO) {
         val ctx = currentCoroutineContext()
         val displayName = storage.sanitizeDisplayName(resolveFileName(uri))
         var stagedFile: File? = null
         var promotedKey: String? = null
+        var recordCommitted = false
         try {
-            stagedFile = context.contentResolver.openInputStream(uri)?.use { input ->
+            val opened = context.contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("Could not open the selected PDF.")
+            opened.use { input ->
                 storage.stagePdfStream(
                     input = input,
                     maxBytes = SavedPdfStorage.MAX_PDF_BYTES,
+                    onStagingCreated = { stagedFile = it },
                     checkActive = { ctx.ensureActive() }
                 )
-            } ?: throw IllegalStateException("Could not open the selected PDF.")
+            }
 
+            val fileToRead = stagedFile ?: throw IllegalStateException("Could not stage the selected PDF.")
             ctx.ensureActive()
-            val pages = extractPdfPagesSinglePass(stagedFile) { ctx.ensureActive() }
+            val pages = extractPdfPagesSinglePass(fileToRead) { ctx.ensureActive() }
             ctx.ensureActive()
 
-            val (storedKey, destFile) = storage.promoteStagedFile(stagedFile, displayName)
-            stagedFile = null
-            promotedKey = storedKey
-
-            LoadedDocument(
-                fileName = displayName,
-                pages = pages,
-                localFilePath = storedKey,
-                fileSizeBytes = destFile.length()
-            )
+            // Atomic NonCancellable commit window: promote file + persist DataStore record together.
+            withContext(NonCancellable) {
+                val (storedKey, destFile) = storage.promoteStagedFile(fileToRead, displayName)
+                stagedFile = null
+                promotedKey = storedKey
+                val record = SavedPdfRecord(
+                    id = "pdf-${UUID.randomUUID().toString().take(8)}",
+                    fileName = displayName,
+                    localFilePath = storedKey,
+                    pageCount = pages.size,
+                    fileSizeBytes = destFile.length()
+                )
+                persistRecord(record)
+                recordCommitted = true
+                LoadedDocument(
+                    fileName = displayName,
+                    pages = pages,
+                    localFilePath = storedKey,
+                    fileSizeBytes = destFile.length()
+                )
+            }
         } catch (t: Throwable) {
             withContext(NonCancellable + Dispatchers.IO) {
                 stagedFile?.let { runCatching { it.delete() } }
-                promotedKey?.let { storage.deleteFile(it) }
+                if (!recordCommitted) {
+                    promotedKey?.let { storage.deleteFile(it) }
+                }
             }
             if (t is CancellationException) throw t
             throw IllegalStateException(
@@ -136,7 +161,10 @@ class DocumentScanner(private val context: Context) {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val handlers = context.packageManager.queryIntentActivities(viewIntent, 0)
+        val handlers = context.packageManager.queryIntentActivities(
+            viewIntent,
+            PackageManager.MATCH_DEFAULT_ONLY
+        )
         if (handlers.isEmpty()) {
             throw IllegalStateException("No PDF viewer app is installed on this device.")
         }
@@ -159,50 +187,66 @@ class DocumentScanner(private val context: Context) {
     }
 
     /**
-     * Extracts all pages in a single PDFBox pass with temp-file-backed scratch memory
-     * and explicit page/character bounds to prevent OOM on oversized contracts.
+     * Extracts all pages in a single PDFBox pass with temp-file-backed scratch memory,
+     * pre-allocated physical page indexing (so blank pages never shift page citations),
+     * and live character/glyph budget checks during extraction and output.
      */
     private fun extractPdfPagesSinglePass(file: File, checkActive: () -> Unit): List<String> {
-        val pages = mutableListOf<String>()
-        var totalChars = 0
+        if (file.length() > SavedPdfStorage.MAX_PDF_BYTES) {
+            throw IllegalStateException(
+                "PDF exceeds the ${SavedPdfStorage.MAX_PDF_BYTES / (1024 * 1024)} MB limit."
+            )
+        }
         val memSetting = MemoryUsageSetting.setupTempFileOnly(SavedPdfStorage.MAX_PDF_BYTES)
         PDDocument.load(file, memSetting).use { doc ->
-            if (doc.numberOfPages <= 0) {
+            val pageCount = doc.numberOfPages
+            if (pageCount <= 0) {
                 throw IllegalStateException("This PDF has no readable pages.")
             }
-            if (doc.numberOfPages > SavedPdfStorage.MAX_PDF_PAGES) {
+            if (pageCount > SavedPdfStorage.MAX_PDF_PAGES) {
                 throw IllegalStateException(
-                    "PDF has ${doc.numberOfPages} pages (max ${SavedPdfStorage.MAX_PDF_PAGES}). Please choose a shorter contract."
+                    "PDF has $pageCount pages (max ${SavedPdfStorage.MAX_PDF_PAGES}). Please choose a shorter contract."
                 )
             }
-            val stripper = object : PDFTextStripper() {
-                private val pageWriter = StringWriter()
+            // Pre-allocate 1 slot per physical page so blank pages without content streams never shift page numbers.
+            val pages = MutableList(pageCount) { "" }
+            val boundedWriter = BoundedCharWriter(SavedPdfStorage.MAX_EXTRACTED_CHARS)
+            var extractedGlyphs = 0
 
+            val stripper = object : PDFTextStripper() {
                 override fun startPage(page: PDPage) {
                     checkActive()
-                    pageWriter.buffer.setLength(0)
-                    output = pageWriter
+                    boundedWriter.resetPage()
+                    output = boundedWriter
                     super.startPage(page)
+                }
+
+                override fun processTextPosition(text: TextPosition) {
+                    checkActive()
+                    extractedGlyphs += text.unicode?.length ?: 1
+                    if (extractedGlyphs > SavedPdfStorage.MAX_EXTRACTED_CHARS) {
+                        throw IllegalStateException("PDF text is too large to process safely on-device.")
+                    }
+                    super.processTextPosition(text)
                 }
 
                 override fun endPage(page: PDPage) {
                     super.endPage(page)
-                    val text = pageWriter.toString().trim()
-                    totalChars += text.length
-                    if (totalChars > SavedPdfStorage.MAX_EXTRACTED_CHARS) {
-                        throw IllegalStateException("PDF text is too large to process safely on-device.")
+                    val idx = currentPageNo - 1
+                    if (idx in pages.indices) {
+                        pages[idx] = boundedWriter.currentPageText()
                     }
-                    pages.add(text)
                 }
             }
             stripper.startPage = 1
-            stripper.endPage = doc.numberOfPages
-            stripper.writeText(doc, StringWriter())
+            stripper.endPage = pageCount
+            stripper.writeText(doc, boundedWriter)
+
+            if (pages.all { it.isBlank() }) {
+                throw IllegalStateException("This looks like a scanned PDF with no selectable text yet.")
+            }
+            return pages
         }
-        if (pages.all { it.isBlank() }) {
-            throw IllegalStateException("This looks like a scanned PDF with no selectable text yet.")
-        }
-        return pages
     }
 
     private fun resolveFileName(uri: Uri): String? {

@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.Writer
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
@@ -14,6 +15,34 @@ enum class DeleteOutcome {
     DELETED,
     ALREADY_MISSING,
     FAILED
+}
+
+/**
+ * Bounded [Writer] that caps characters written across an entire PDF extraction pass
+ * BEFORE buffering an unbounded page string in memory.
+ */
+class BoundedCharWriter(private val maxTotalChars: Int) : Writer() {
+    private val pageBuffer = StringBuilder()
+    var totalWritten: Int = 0
+        private set
+
+    fun resetPage() {
+        pageBuffer.setLength(0)
+    }
+
+    fun currentPageText(): String = pageBuffer.toString().trim()
+
+    override fun write(cbuf: CharArray, off: Int, len: Int) {
+        if (len <= 0) return
+        if (totalWritten + len > maxTotalChars) {
+            throw IllegalStateException("PDF text is too large to process safely on-device.")
+        }
+        pageBuffer.append(cbuf, off, len)
+        totalWritten += len
+    }
+
+    override fun flush() = Unit
+    override fun close() = Unit
 }
 
 /**
@@ -60,6 +89,7 @@ class SavedPdfStorage(private val savedPdfDir: File) {
     fun stagePdfStream(
         input: InputStream,
         maxBytes: Long = MAX_PDF_BYTES,
+        onStagingCreated: (File) -> Unit = {},
         checkActive: () -> Unit = {}
     ): File {
         val dir = ensureDir()
@@ -67,6 +97,7 @@ class SavedPdfStorage(private val savedPdfDir: File) {
         if (!stagingFile.createNewFile()) {
             throw IllegalStateException("Could not create staging file for PDF import.")
         }
+        onStagingCreated(stagingFile)
         try {
             val buf = ByteArray(8192)
             var total = 0L
