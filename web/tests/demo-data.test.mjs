@@ -37,4 +37,12 @@ const offers = sampleOffers("₹999/month. Membership requires a minimum commitm
 assert.deepEqual(offers.map((o) => o.id), ["gym", "streaming", "phone-emi"]);
 assert.ok(offers.every((o) => o.text.length > 40));
 
+// Next 12 months: a 6-month EMI at ₹2,499 is ₹14,994, not a full year. The sample EMI has 4 months left.
+const { nextTwelveMonthsPaise } = await import("../src/commitments.js");
+assert.equal(nextTwelveMonthsPaise([{ monthlyPaise: 249900, remainingMonths: 6 }]), 1499400);
+assert.equal(nextTwelveMonthsPaise([{ monthlyPaise: 249900 }]), 2998800); // ongoing: 12 months
+assert.equal(nextTwelveMonthsPaise(seeded.filter((c) => c.id === "phone-emi")), 999600);
+// A scan saved before the term was stored still gets 6 months: total ÷ monthly.
+assert.equal(nextTwelveMonthsPaise([{ category: "Scanned", monthlyPaise: 249900, totalPaise: 1499400 }]), 1499400);
+
 console.log("demo data tests passed");
