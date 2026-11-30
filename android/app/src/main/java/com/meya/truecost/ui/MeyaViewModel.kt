@@ -146,7 +146,7 @@ class MeyaViewModel(
     private var pdfLoadSeq: Long = 0L
     private var expenseParseSeq: Long = 0L
     private var orphansReconciled: Boolean = false
-    private val pdfStorageMutex = kotlinx.coroutines.sync.Mutex()
+    private val pdfStorageMutex get() = com.meya.truecost.data.SavedPdfStorage.processMutex
 
     /** Nullable until DataStore emits its first persisted snapshot, preventing NavHost startDestination flips. */
     val persisted: StateFlow<PersistedAppData?> = store.data.stateIn(
@@ -170,12 +170,10 @@ class MeyaViewModel(
                     orphansReconciled = true
                     viewModelScope.launch {
                         pdfStorageMutex.withLock {
-                            val latest = currentData
-                            val referenced = buildSet {
-                                latest.savedPdfs.forEach { add(it.localFilePath) }
-                                latest.commitments.mapNotNull { it.contractPdfPath }.forEach { add(it) }
+                            runCatching {
+                                val referenced = store.readLatestReferencedPdfPaths()
+                                scanner.reconcileOrphanedPdfs(referenced)
                             }
-                            runCatching { scanner.reconcileOrphanedPdfs(referenced) }
                         }
                     }
                 }
@@ -835,7 +833,7 @@ class MeyaViewModel(
             contractPdfName = validatedSavedPdfPath(matchingAudit?.localFilePath)?.let { matchingAudit?.fileName }
         )
         viewModelScope.launch {
-            store.updateCommitments { listOf(commitment) + it }
+            store.addCommitmentWithValidatedPdfLink(commitment)
             if (canRemind) scheduleForCommitment(commitment)
             _ui.update { it.copy(statusBanner = "Saved ${commitment.name} to Subscriptions.") }
         }
@@ -954,7 +952,7 @@ class MeyaViewModel(
             contractPdfName = validatedSavedPdfPath(result.localFilePath)?.let { result.fileName }
         )
         viewModelScope.launch {
-            store.updateCommitments { listOf(commitment) + it }
+            store.addCommitmentWithValidatedPdfLink(commitment)
             if (canRemind) scheduleForCommitment(commitment)
             _ui.update { it.copy(statusBanner = "Saved ${commitment.name} to Subscriptions.") }
         }

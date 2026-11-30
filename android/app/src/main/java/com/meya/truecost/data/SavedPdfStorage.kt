@@ -58,6 +58,9 @@ class SavedPdfStorage(private val savedPdfDir: File) {
         const val MAX_EXTRACTED_CHARS: Int = 500_000
         private const val STAGING_PREFIX = "staging_"
         private val PDF_MAGIC = byteArrayOf(0x25, 0x50, 0x44, 0x46, 0x2D) // %PDF-
+
+        /** Process-wide lock serializing PDF import, select, delete, and orphan reconciliation across ViewModels. */
+        val processMutex = kotlinx.coroutines.sync.Mutex()
     }
 
     private fun ensureDir(): File = savedPdfDir.apply { mkdirs() }
