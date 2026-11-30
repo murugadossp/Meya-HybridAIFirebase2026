@@ -82,6 +82,14 @@ document.querySelectorAll("[data-nav]").forEach((b) => b.addEventListener("click
 // ---- Scan -> reading -> confirm -------------------------------------------
 const mode = () => (cloudAllowed() ? "smart" : "private");
 
+// Badge on the scanning screen: where the scan runs. Pending shows the expected route; final shows the reported source.
+const BADGE_TEXT = { on_device: "● On-device", in_cloud: "☁ Cloud", unknown: "Source unknown" };
+function setScanBadge(source, pending = false) {
+  const key = BADGE_TEXT[source] ? source : "unknown";
+  $("scanBadge").className = `badge ${key}`;
+  $("scanBadge").textContent = pending ? `${BADGE_TEXT[key]} · running` : BADGE_TEXT[key];
+}
+
 function setStep(id) {
   document.querySelectorAll("#scanSteps li").forEach((li) => li.classList.toggle("done", false));
   const order = ["st-read", "st-terms", "st-tax", "st-check"];
@@ -111,6 +119,8 @@ $("run").addEventListener("click", async () => {
   state.cloud = null;
   const m = mode();
   $("scanMode").textContent = m === "smart" ? "Reading your offer." : "Running on this device. Nothing is sent.";
+  // Expected route: a screenshot in Smart mode goes to cloud when cloud is allowed; everything else starts on device.
+  setScanBadge(m === "smart" && imageFile && cloudAllowed() ? "in_cloud" : "on_device", true);
   document.querySelectorAll("#scanSteps li").forEach((li) => li.classList.remove("done"));
   show("scanning");
   setStep("st-read");
@@ -119,6 +129,7 @@ $("run").addEventListener("click", async () => {
     const { terms, source, ms } = await extractTerms(m, { text, imageFile: state.imageFile ?? undefined });
     setStep("st-check");
     Object.assign(state, { terms, source, ms });
+    setScanBadge(source);
     buildFields();
     show("confirm");
   } catch (e) {
@@ -156,6 +167,7 @@ $("fallbackContinue").addEventListener("click", async () => {
   try {
     const { terms, source, ms } = await extractTerms(m, { text: state.text, imageFile: state.imageFile ?? undefined });
     Object.assign(state, { terms, source, ms, edited: false });
+    setScanBadge(source);
     buildFields();
     show("confirm");
   } catch (e) {
