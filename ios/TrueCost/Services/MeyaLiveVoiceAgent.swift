@@ -13,8 +13,10 @@ final class MeyaLiveVoiceAgent {
         case failed(String)
     }
 
-    /// Tried in order. A model is skipped only if the connection fails.
-    static let liveModels = ["gemini-live-2.5-flash-native-audio", "gemini-live-2.5-flash-preview-native-audio", "gemini-2.0-flash-live-preview-04-09"]
+    /// Live models are served from a regional endpoint. The global endpoint doesn't offer these models.
+    static let liveRegion = "us-central1"
+    /// Tried in order, the same list as the Android app. A model is skipped only if the connection fails.
+    static let liveModels = ["gemini-live-2.5-flash-native-audio", "gemini-live-2.5-flash-preview-native-audio-09-2025", "gemini-live-2.5-flash-preview-native-audio"]
     /// Cost safety: every session stops after three minutes.
     static let sessionLimit: Duration = .seconds(180)
 
@@ -79,8 +81,14 @@ final class MeyaLiveVoiceAgent {
                 self?.end(reason: "Talk ended after 3 minutes to keep costs down.")
             }
         } catch {
+            var message = "Live talk couldn’t connect. Check your connection and try again."
+            #if DEBUG
+            print("Talk to Meya: start failed: \(error)")
+            // Debug builds show the real error on screen, so a failure can be read without the console.
+            message += "\n\nDebug: \(error)"
+            #endif
             teardown()
-            phase = .failed("Live talk couldn’t connect. Check your connection and try again.")
+            phase = .failed(message)
         }
     }
 
@@ -95,7 +103,7 @@ final class MeyaLiveVoiceAgent {
     }
 
     private func connect() async throws -> LiveSession {
-        let firebase = FirebaseAI.firebaseAI(backend: .agentPlatform(), useLimitedUseAppCheckTokens: true)
+        let firebase = FirebaseAI.firebaseAI(backend: .agentPlatform(location: Self.liveRegion), useLimitedUseAppCheckTokens: true)
         let speech = SpeechConfig(voiceName: voice.rawValue, languageCode: language.bcp47)
         var lastError: Error = GeminiSpeech.SpeechError.unavailable
         for name in Self.liveModels {
@@ -114,6 +122,9 @@ final class MeyaLiveVoiceAgent {
             do {
                 return try await liveModel.connect()
             } catch {
+                #if DEBUG
+                print("Talk to Meya: model \(name) failed to connect: \(error)")
+                #endif
                 lastError = error
             }
         }
