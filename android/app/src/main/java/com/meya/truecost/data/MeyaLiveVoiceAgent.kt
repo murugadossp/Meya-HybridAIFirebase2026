@@ -541,23 +541,29 @@ class MeyaLiveVoiceAgent(
         ),
         FunctionDeclaration(
             name = "calculate_offer_cost",
-            description = "Calculate exact integer-paise total commitment cost for a monthly offer in Kotlin.",
+            description = "Calculate exact integer-paise total commitment cost for a monthly offer in Kotlin and update the live offer card on screen.",
             parameters = mapOf(
+                "offer_name" to Schema.string("Optional short name of the offer or service, e.g. 'FitZone Gym'."),
                 "price_rupees" to Schema.double("Monthly price in rupees."),
                 "months" to Schema.integer("Minimum commitment length in months."),
                 "tax_percent" to Schema.double("Excluded GST/tax percentage, e.g. 18. Omit if unknown."),
                 "cancellation_fee" to Schema.double("Early cancellation fee in rupees, if stated."),
                 "cancel_after_months" to Schema.integer("Optional early-cancel month strictly less than months.")
             ),
-            optionalParameters = listOf("tax_percent", "cancellation_fee", "cancel_after_months")
+            optionalParameters = listOf("offer_name", "tax_percent", "cancellation_fee", "cancel_after_months")
         ),
         FunctionDeclaration(
             name = "analyze_spoken_offer",
-            description = "Locally extract and sanitize offer terms from a user's spoken offer description and compute exact integer-paise real cost in Kotlin without a second cloud call.",
+            description = "Locally extract and sanitize offer terms from a user's spoken offer description, compute exact integer-paise real cost in Kotlin, and update the live offer card on screen.",
             parameters = mapOf(
                 "offer_name" to Schema.string("Short name of the offer or service, e.g. 'FitZone Gym'."),
-                "offer_text" to Schema.string("Spoken offer details including price, billing period, minimum commitment, GST/tax, cancellation fee, and auto-renewal.")
-            )
+                "offer_text" to Schema.string("Spoken offer details including price, billing period, minimum commitment, GST/tax, cancellation fee, and auto-renewal."),
+                "price_rupees" to Schema.double("Optional numeric advertised price in rupees if spoken by the user."),
+                "months" to Schema.integer("Optional numeric commitment length in months if spoken by the user."),
+                "tax_percent" to Schema.double("Optional excluded GST/tax percentage if spoken by the user, e.g. 18."),
+                "cancellation_fee" to Schema.double("Optional early-cancellation fee in rupees if spoken by the user.")
+            ),
+            optionalParameters = listOf("price_rupees", "months", "tax_percent", "cancellation_fee")
         ),
         FunctionDeclaration(
             name = "confirm_save_subscription",
@@ -596,7 +602,7 @@ class MeyaLiveVoiceAgent(
                 "get_spending_summary" -> buildSpendingJson(call, data.expenses)
                 "get_active_subscriptions" -> buildSubscriptionsJson(data.commitments)
                 "get_recent_offer_scans" -> buildScansJson(data.scans)
-                "calculate_offer_cost" -> buildCalculatedOfferJson(call)
+                "calculate_offer_cost" -> buildCalculatedOfferJson(call, token)
                 "analyze_spoken_offer" -> buildAnalyzeSpokenOfferJson(call, token)
                 "confirm_save_subscription" -> buildConfirmSaveSubscriptionJson(call, token)
                 "log_spoken_expense" -> buildLogSpokenExpenseJson(call, token)
@@ -691,25 +697,47 @@ class MeyaLiveVoiceAgent(
         }
     }
 
-    private fun buildCalculatedOfferJson(call: FunctionCallPart): JsonObject {
+    private fun buildCalculatedOfferJson(call: FunctionCallPart, token: Long): JsonObject {
         val price = (call.args["price_rupees"] as? JsonPrimitive)?.doubleOrNull
         val months = (call.args["months"] as? JsonPrimitive)?.intOrNull
         val tax = (call.args["tax_percent"] as? JsonPrimitive)?.doubleOrNull
         val fee = (call.args["cancellation_fee"] as? JsonPrimitive)?.doubleOrNull
         val cancelAfterMonths = (call.args["cancel_after_months"] as? JsonPrimitive)?.intOrNull
+        val explicitName = (call.args["offer_name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         if (price == null || months == null || !price.isFinite() || price <= 0.0 || months <= 0) {
             return buildJsonObject { put("error", "Need positive price_rupees and months.") }
+        }
+        val validTax = tax?.takeIf { it.isFinite() && it >= 0.0 }
+        val validFee = fee?.takeIf { it.isFinite() && it >= 0.0 }
+        val rawText = buildString {
+            append("₹${Finance.plain(price)}/month for $months months")
+            validTax?.let { append(" plus ${Finance.plain(it)}% GST") }
+            validFee?.let { append(". Cancellation fee ₹${Finance.plain(it)}") }
         }
         val terms = OfferTerms(
             currency = Currency.INR,
             advertisedPrice = price,
             billingPeriod = BillingPeriod.MONTHLY,
             minimumCommitmentMonths = months,
-            taxExcludedPercent = tax?.takeIf { it.isFinite() && it >= 0.0 },
-            cancellationFee = fee?.takeIf { it.isFinite() && it >= 0.0 }
+            taxExcludedPercent = validTax,
+            cancellationFee = validFee
         )
         val cost = Finance.commitmentCost(terms)
+        val existing = _state.value.pendingLiveOffer
+        val offerName = explicitName.ifBlank { existing?.offerName?.takeIf { it.isNotBlank() } ?: "Spoken offer" }
+        val pending = PendingLiveOffer(
+            offerName = offerName,
+            rawText = existing?.rawText?.takeIf { it.isNotBlank() } ?: rawText,
+            terms = terms,
+            cost = cost,
+            category = existing?.category ?: "Subscriptions",
+            saved = false
+        )
+        if (sessionToken.get() == token) {
+            _state.update { it.copy(pendingLiveOffer = pending) }
+        }
         return buildJsonObject {
+            put("offer_name", offerName)
             put("real_cost_inr", cost.total?.let { Finance.formatINR(it) } ?: "unknown")
             put("tax_unknown", cost.taxUnknown || terms.taxExcludedPercent == null)
             put("breakdown", Finance.breakdownText(terms, cost))
@@ -720,6 +748,7 @@ class MeyaLiveVoiceAgent(
                     put("early_cancel_total_inr", Finance.formatINR(it))
                 }
             }
+            put("card_updated", true)
         }
     }
 
@@ -748,7 +777,20 @@ class MeyaLiveVoiceAgent(
                 }.getOrNull()
             }
         }
-        val terms = onDeviceOutcome?.terms ?: TermsSanitizer.sanitize(extractSpokenOfferLocally(cleanText), cleanText)
+        val extracted = onDeviceOutcome?.terms ?: TermsSanitizer.sanitize(extractSpokenOfferLocally(cleanText), cleanText)
+        // Merge any explicit structured numeric arguments passed by Gemini Live when spoken text omitted currency/symbols.
+        val argPrice = (call.args["price_rupees"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() && it > 0.0 }
+        val argMonths = (call.args["months"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
+        val argTax = (call.args["tax_percent"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() && it >= 0.0 }
+        val argFee = (call.args["cancellation_fee"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() && it >= 0.0 }
+        val terms = extracted.copy(
+            currency = extracted.currency ?: if (argPrice != null) Currency.INR else null,
+            advertisedPrice = extracted.advertisedPrice ?: argPrice,
+            billingPeriod = extracted.billingPeriod ?: if (argPrice != null) BillingPeriod.MONTHLY else null,
+            minimumCommitmentMonths = extracted.minimumCommitmentMonths ?: argMonths,
+            taxExcludedPercent = extracted.taxExcludedPercent ?: argTax,
+            cancellationFee = extracted.cancellationFee ?: argFee
+        )
         val cost = Finance.commitmentCost(terms)
 
         val pending = PendingLiveOffer(
@@ -919,6 +961,8 @@ class MeyaLiveVoiceAgent(
             Regex("₹|rs\\.?\\s?\\d|rupees?|inr", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> Currency.INR
             Regex("us\\$|usd", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> Currency.USD
             Regex("a\\$|aud", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> Currency.AUD
+            // Spoken Indian offers often omit "rupees" when mentioning GST (e.g. "1,999 per month plus 18% GST")
+            Regex("\\bgst\\b", RegexOption.IGNORE_CASE).containsMatchIn(cleanText) -> Currency.INR
             else -> null
         }
         if (currency != null) {
@@ -926,7 +970,7 @@ class MeyaLiveVoiceAgent(
                 "(?:₹|rs\\.?|inr|us\\$|usd|a\\$|aud)\\s?[\\d,]+(?:\\.\\d+)?(?:/\\w+|\\s+per\\s+\\w+)?|[\\d,]+(?:\\.\\d+)?\\s*rupees?",
                 RegexOption.IGNORE_CASE
             ).find(cleanText)?.value
-                ?: Regex("₹|rs\\.?\\s?\\d|rupees?|inr|us\\$|usd|a\\$|aud", RegexOption.IGNORE_CASE).find(cleanText)?.value
+                ?: Regex("₹|rs\\.?\\s?\\d|rupees?|inr|us\\$|usd|a\\$|aud|\\bgst\\b", RegexOption.IGNORE_CASE).find(cleanText)?.value
             curEvidence?.let { evidence.add(TermEvidence("currency", it)) }
         }
 
@@ -967,6 +1011,9 @@ class MeyaLiveVoiceAgent(
         ).find(priceSearchText) ?: Regex(
             "([\\d,]+(?:\\.\\d+)?)\\s*(?:rupees?|inr)\\s*(?:/\\s*(?:month|year|mo|yr)|(?:per|a)\\s+(?:month|year)|\\b(?:monthly|yearly|annually)\\b)",
             RegexOption.IGNORE_CASE
+        ).find(priceSearchText) ?: Regex(
+            "(?<!\\d)([\\d,]+(?:\\.\\d+)?)\\s*(?:/\\s*(?:month|year|mo|yr)|(?:per|a)\\s+(?:month|year)|\\b(?:monthly|yearly|annually)\\b)",
+            RegexOption.IGNORE_CASE
         ).find(priceSearchText)
         val labelledPriceMatch = Regex(
             "(?:price|cost|plan|membership|subscription|billed|billing|pay|total)\\s+(?:is\\s+|of\\s+|at\\s+)?(?:₹|rs\\.?\\s?|inr\\s?)?\\s*([\\d,]+(?:\\.\\d+)?)(?:\\s*rupees?)?",
@@ -999,7 +1046,7 @@ class MeyaLiveVoiceAgent(
         }
 
         val commitClauseRegex = Regex(
-            "[^.\\n]*?(?:(?:minimum\\s+commitment\\s+of\\s+|minimum\\s+term\\s+of\\s+|lock[- ]?in\\s+of\\s+)(?<!\\d)(\\d+)\\s+months?|(?<!\\d)(\\d+)[- ]months?\\s+(?:minimum|commitment|contract|term|lock[- ]?in))[^.\\n]*",
+            "[^.\\n]*?(?:(?:minimum\\s+commitment\\s+of\\s+|minimum\\s+term\\s+of\\s+|lock[- ]?in\\s+of\\s+|for\\s+(?:a\\s+)?)(?<!\\d)(\\d+)\\s+months?|(?<!\\d)(\\d+)[- ]months?\\s+(?:minimum|commitment|contract|term|lock[- ]?in|plan|membership))[^.\\n]*",
             RegexOption.IGNORE_CASE
         )
         val negatedCommitRegex = Regex("\\b(?:no|not|without|zero|none|waived|free\\s+of)\\b", RegexOption.IGNORE_CASE)
