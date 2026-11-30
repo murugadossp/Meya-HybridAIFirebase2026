@@ -12,6 +12,7 @@ struct LocalStore<Item: Codable> {
 
     /// `nil` when nothing has been saved yet, so first launch can seed an example.
     func load() -> [Item]? {
+        excludeFromBackup()
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder.store.decode([Item].self, from: data)
     }
@@ -23,6 +24,16 @@ struct LocalStore<Item: Codable> {
     func write(_ items: [Item]) throws {
         let data = try JSONEncoder.store.encode(items)
         try data.write(to: url, options: [.atomic, .completeFileProtection])
+        // An atomic write makes a new file, so the backup setting is applied again after each write.
+        excludeFromBackup()
+    }
+
+    /// Scans, offer text and expense notes stay out of iCloud Backup, so they never leave the phone that way.
+    private func excludeFromBackup() {
+        var file = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? file.setResourceValues(values)
     }
 }
 

@@ -13,6 +13,8 @@ struct ExpenseEditorView: View {
     @State private var suggested = false
     @State private var isReading = false
     @State private var failure: String?
+    /// The expense just saved, shown with a share action before the screen closes.
+    @State private var saved: Expense?
 
     var expense: Expense?
     var onSave: () -> Void = {}
@@ -23,11 +25,15 @@ struct ExpenseEditorView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(isEditing ? "Edit your saved expense." : "Type or speak naturally. Review the details before saving.")
-                    .font(.subheadline)
-                    .foregroundStyle(MeyaDesign.muted)
-                if !isEditing { capture }
-                if showFields || isEditing { details }
+                if let saved {
+                    savedPanel(saved)
+                } else {
+                    Text(isEditing ? "Edit your saved expense." : "Type or speak naturally. Review the details before saving.")
+                        .font(.subheadline)
+                        .foregroundStyle(MeyaDesign.muted)
+                    if !isEditing { capture }
+                    if showFields || isEditing { details }
+                }
             }
             .meyaPage()
         }
@@ -157,11 +163,39 @@ struct ExpenseEditorView: View {
                            note: String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500)))
         do {
             try model.saveExpense(item)
-            dismiss()
-            onSave()
+            if isEditing {
+                dismiss()
+                onSave()
+            } else {
+                // A new expense stays on screen so the user can share it before closing.
+                saved = item
+            }
         } catch {
             failure = "Your changes are still here. Try saving again."
         }
+    }
+
+    private func savedPanel(_ item: Expense) -> some View {
+        let message = ExpenseShareText.message(for: item)
+        return VStack(alignment: .leading, spacing: 14) {
+            Label("Expense saved", systemImage: "checkmark.circle.fill")
+                .font(.headline)
+                .foregroundStyle(.tcLime)
+            Text(message)
+                .font(.subheadline)
+            ShareLink(item: message) {
+                Label("Share expense", systemImage: "square.and.arrow.up")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityHint("Opens the share sheet, where you can pick WhatsApp or another app")
+            Button("Done") {
+                dismiss()
+                onSave()
+            }
+            .buttonStyle(.tcPrimary)
+        }
+        .meyaPanel()
     }
 
     private static func rupees(_ paise: Int) -> String {

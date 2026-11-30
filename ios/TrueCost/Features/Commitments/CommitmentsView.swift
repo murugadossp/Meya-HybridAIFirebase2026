@@ -40,7 +40,7 @@ struct CommitmentsView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             IconCircle(systemImage: "calendar.badge.clock")
                             Text("Nothing tracked yet").font(.headline)
-                            Text("Scan an offer and choose “Save as commitment” on the reveal to track payments and cancellation dates.")
+                            Text("Scan an offer and choose “Save as Subscription” on the reveal to track payments and cancellation dates.")
                                 .font(.subheadline).foregroundStyle(.tcGrey)
                         }
                         .tcCard()
@@ -50,9 +50,9 @@ struct CommitmentsView: View {
                         let upcoming = visible.filter { $0.schedule.nextPayment() != nil || $0.upcomingNotice != nil }
                         let completed = visible.filter { $0.schedule.nextPayment() == nil && $0.upcomingNotice == nil }
                         if !upcoming.isEmpty { section("Coming up", entries: upcoming) }
-                        if !completed.isEmpty { section("Previous commitments", entries: completed) }
+                        if !completed.isEmpty { section("Previous subscriptions", entries: completed) }
                         if visible.isEmpty {
-                            Text("No commitments in this category.").foregroundStyle(.tcGrey)
+                            Text("No subscriptions in this category.").foregroundStyle(.tcGrey)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }

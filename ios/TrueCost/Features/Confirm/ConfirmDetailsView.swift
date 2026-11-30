@@ -106,7 +106,7 @@ struct ConfirmDetailsView: View {
             }
         case .commitment:
             FindingCard {
-                header("How many months is the minimum commitment?", answered: session.terms.minimumCommitmentMonths != nil)
+                header("How many months is the minimum term?", answered: session.terms.minimumCommitmentMonths != nil)
                 Text("Never assumed. Without it the total stays unknown.")
                     .font(.inter(11, relativeTo: .caption2)).foregroundStyle(.tcGrey)
                 OfferTermMonthsField(suffix: "months", value: $session.terms.minimumCommitmentMonths)

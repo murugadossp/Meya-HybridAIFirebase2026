@@ -2,19 +2,44 @@ import AVFoundation
 import SwiftUI
 
 struct VoiceSettingsView: View {
+    @Environment(AppModel.self) private var model
     @AppStorage(SpeechVoiceCatalog.preferenceKey) private var voiceID = ""
+    @AppStorage(MeyaVoicePreferences.voiceKey) private var geminiVoice = MeyaVoice.aoede.rawValue
+    @AppStorage(MeyaVoicePreferences.languageKey) private var language = MeyaLanguage.english.rawValue
+    @AppStorage(MeyaVoicePreferences.allowCloudVoiceKey) private var allowCloudVoice = true
     @State private var voices: [AVSpeechSynthesisVoice] = []
     @State private var playback = ReadAloudPlayback()
 
     private var selectedID: String { voices.contains { $0.identifier == voiceID } ? voiceID : "" }
+    private var selectedLanguage: MeyaLanguage { MeyaLanguage(rawValue: language) ?? .english }
 
     var body: some View {
         let groups = Dictionary(grouping: voices, by: \.language)
         List {
             Section {
-                option("Automatic", detail: "Uses an available English voice for your iPhone", id: "")
+                Toggle("Use Gemini voice", isOn: $allowCloudVoice)
+                    .disabled(!model.cloudAllowed)
+                Picker("Gemini voice", selection: $geminiVoice) {
+                    ForEach(MeyaVoice.allCases) { Text($0.name).tag($0.rawValue) }
+                }
+                .disabled(!model.cloudAllowed || !allowCloudVoice)
+                Picker("Language", selection: $language) {
+                    ForEach(MeyaLanguage.allCases) { Text($0.nativeName).tag($0.rawValue) }
+                }
+            } header: {
+                Text("Meya voice")
             } footer: {
-                Text("This voice is used for Read aloud and when Gemini voice is unavailable.")
+                Text(model.cloudAllowed
+                     ? "Gemini voice reads summaries in a natural voice. Your one-time agreement covers later summaries. Private scans always stay on this phone."
+                     : "Turn on Allow cloud AI in Settings to use Gemini voice. Meya uses the iPhone voice otherwise.")
+            }
+
+            Section {
+                option("Automatic", detail: "Uses the best Indian English voice on your iPhone", id: "")
+            } header: {
+                Text("iPhone voice")
+            } footer: {
+                Text("This voice is used for Read aloud when Gemini voice is unavailable, and for \(selectedLanguage.nativeName) when its voice pack is downloaded.")
             }
 
             ForEach(groups.keys.sorted(), id: \.self) { language in
@@ -34,7 +59,7 @@ struct VoiceSettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(MeyaDesign.background.ignoresSafeArea())
-        .navigationTitle("Spoken voice")
+        .navigationTitle("Meya voice")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .safeAreaInset(edge: .bottom) {
@@ -42,7 +67,8 @@ struct VoiceSettingsView: View {
                 Button(playback.state == .idle ? "Preview voice" : "Stop preview",
                        systemImage: playback.state == .idle ? "speaker.wave.2" : "stop.fill") {
                     if playback.state == .idle {
-                        playback.playOnDevice("Hello, I’m Meya. Here’s your spending summary for this week.", voiceID: selectedID)
+                        playback.playOnDevice(SpeechScriptBuilder.forReveal(totalPaise: 37_550, months: nil, language: selectedLanguage),
+                                              language: selectedLanguage, voiceID: selectedID)
                     } else {
                         playback.stop()
                     }

@@ -51,23 +51,32 @@ struct MeyaSpeechButton: View {
     @State private var dictation = LocalDictation()
     @Binding var text: String
     var onDictationChange: (Bool) -> Void = { _ in }
+    /// When set, tapping the mic with nothing typed opens Talk to Meya instead of dictation.
+    var onTalkWhenEmpty: (() -> Void)?
+
+    private var talksInstead: Bool {
+        onTalkWhenEmpty != nil && !dictation.isListening && !dictation.isStarting
+            && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
         Button {
             if dictation.isListening || dictation.isStarting {
                 dictation.stop()
+            } else if talksInstead, let onTalkWhenEmpty {
+                onTalkWhenEmpty()
             } else {
                 Task { await dictation.start() }
             }
         } label: {
-            Image(systemName: dictation.isListening ? "stop.fill" : "mic")
+            Image(systemName: dictation.isListening ? "stop.fill" : talksInstead ? "waveform" : "mic")
                 .font(.body.weight(.semibold))
                 .frame(width: 44, height: 44)
                 .foregroundStyle(dictation.isListening ? Color.tcBlack : Color.tcLime)
                 .background(dictation.isListening ? Color.tcLime : MeyaDesign.raised, in: .circle)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(dictation.isListening || dictation.isStarting ? "Stop dictation" : "Dictate")
+        .accessibilityLabel(dictation.isListening || dictation.isStarting ? "Stop dictation" : talksInstead ? "Talk to Meya" : "Dictate")
         .onChange(of: dictation.transcript) { _, value in
             if !value.isEmpty { text = value }
         }

@@ -7,6 +7,7 @@ struct AuditResultsView: View {
     @Environment(AppModel.self) private var model
     @State private var showTrack = false
     @State private var saved = false
+    @State private var playback = ReadAloudPlayback()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -27,10 +28,14 @@ struct AuditResultsView: View {
                     }
                 }
 
+                ReadAloudControls(
+                    script: SpeechScriptBuilder.forAuditResults(findingCount: result.findings.count, language: MeyaVoicePreferences.language),
+                    isDictating: false, playback: playback, allowsCloud: result.source == .cloud)
+
                 if !result.conflicts.isEmpty { conflictCard }
 
                 if result.findings.isEmpty {
-                    Text("No prices, fees, renewal or commitment terms were found in this document.")
+                    Text("No prices, fees, renewal or contract terms were found in this document.")
                         .font(.inter(14, relativeTo: .subheadline)).foregroundStyle(.tcGrey).tcCard()
                 }
 
@@ -125,7 +130,7 @@ struct AuditResultsView: View {
         case .currency: "currency"
         case .advertisedPrice: "price"
         case .billingPeriod: "billing period"
-        case .minimumCommitmentMonths: "commitment length"
+        case .minimumCommitmentMonths: "plan length"
         case .introPrice: "intro price"
         case .introMonths: "intro period"
         case .taxExcludedPercent: "tax"

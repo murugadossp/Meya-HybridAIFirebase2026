@@ -56,6 +56,24 @@ final class AppModel {
         commitments = Self.commitmentStore.load() ?? []
     }
 
+    /// The Talk to Meya session while its sheet is open. Owned here, so views only observe it.
+    var liveTalk: MeyaLiveVoiceAgent?
+
+    /// Live Talk sends audio to Gemini, so it needs cloud AI and Gemini voice both on, and the app's Gemini config.
+    var liveTalkAllowed: Bool {
+        cloudAllowed && MeyaVoicePreferences.allowCloudVoice && CloudConfig.isConfigured
+    }
+
+    @MainActor func startLiveTalk() {
+        guard liveTalk == nil else { return }
+        liveTalk = MeyaLiveVoiceAgent(model: self)
+    }
+
+    @MainActor func endLiveTalk() {
+        liveTalk?.end()
+        liveTalk = nil
+    }
+
     func track(_ record: ScanRecord, name: String, startDate: Date, confirmedPayments: Int? = nil) {
         guard !isTracking(record) else { return }
         commitments.append(TrackedCommitment(name: name, record: record, startDate: Calendar.current.startOfDay(for: startDate),

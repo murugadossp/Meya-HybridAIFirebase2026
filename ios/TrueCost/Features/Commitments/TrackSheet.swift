@@ -29,14 +29,14 @@ struct TrackSheet: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("Save as commitment")
+            .navigationTitle("Save as Subscription")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                        onTrack(trimmed.isEmpty ? "Commitment" : String(trimmed.prefix(120)), date, paid)
+                        onTrack(trimmed.isEmpty ? "Subscription" : String(trimmed.prefix(120)), date, paid)
                     }
                     .fontWeight(.semibold)
                 }
