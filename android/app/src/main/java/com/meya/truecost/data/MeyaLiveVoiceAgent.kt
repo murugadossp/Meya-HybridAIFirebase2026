@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.google.firebase.Firebase
@@ -140,6 +141,8 @@ class MeyaLiveVoiceAgent(
         private const val AGENT_PLATFORM_LIVE_REGION = "us-central1"
 
         private val liveCandidates: List<LiveModelCandidate> = listOf(
+            // Keep Live Talk strictly on Vertex AI / Agent Platform (paid Blaze data-handling terms,
+            // never falling back to unpaid Gemini Developer API) using a supported regional endpoint.
             LiveModelCandidate(
                 label = "agentPlatform($AGENT_PLATFORM_LIVE_REGION)/gemini-live-2.5-flash-native-audio",
                 backend = GenerativeBackend.agentPlatform(location = AGENT_PLATFORM_LIVE_REGION),
@@ -154,16 +157,6 @@ class MeyaLiveVoiceAgent(
                 label = "agentPlatform($AGENT_PLATFORM_LIVE_REGION)/gemini-live-2.5-flash-preview-native-audio",
                 backend = GenerativeBackend.agentPlatform(location = AGENT_PLATFORM_LIVE_REGION),
                 modelName = "gemini-live-2.5-flash-preview-native-audio"
-            ),
-            LiveModelCandidate(
-                label = "googleAI/gemini-2.5-flash-native-audio-preview-12-2025",
-                backend = GenerativeBackend.googleAI(),
-                modelName = "gemini-2.5-flash-native-audio-preview-12-2025"
-            ),
-            LiveModelCandidate(
-                label = "googleAI/gemini-2.5-flash-native-audio-preview-09-2025",
-                backend = GenerativeBackend.googleAI(),
-                modelName = "gemini-2.5-flash-native-audio-preview-09-2025"
             )
         )
     }
@@ -233,10 +226,9 @@ class MeyaLiveVoiceAgent(
         sessionJob = scope.launch(Dispatchers.IO) {
             val config = liveGenerationConfig {
                 responseModality = ResponseModality.AUDIO
-                speechConfig = SpeechConfig(
-                    voice = Voice(voice.voiceName),
-                    languageCode = language.bcp47
-                )
+                // Live API models automatically follow the language requested in systemInstruction
+                // and do not support an explicit languageCode in SpeechConfig.
+                speechConfig = SpeechConfig(voice = Voice(voice.voiceName))
                 inputAudioTranscription = AudioTranscriptionConfig()
                 outputAudioTranscription = AudioTranscriptionConfig()
             }
@@ -329,13 +321,13 @@ class MeyaLiveVoiceAgent(
             }
             Log.i(TAG, "Connected Gemini Live session on $modelName (${voice.voiceName} · ${language.bcp47})")
 
-            // Auto-stop after 3 minutes, update visible countdown every second, or stop if server closes WebSocket.
+            // Auto-stop after 3 minutes using monotonic elapsedRealtime(), update countdown every second, or stop on server close.
             timeoutJob?.cancel()
             val localTimeoutJob = scope.launch(Dispatchers.IO) {
-                val startMs = System.currentTimeMillis()
+                val startMs = SystemClock.elapsedRealtime()
                 val deadlineMs = startMs + MAX_SESSION_MS
                 while (coroutineContext.isActive && sessionToken.get() == token) {
-                    val nowMs = System.currentTimeMillis()
+                    val nowMs = SystemClock.elapsedRealtime()
                     val remainingMs = (deadlineMs - nowMs).coerceAtLeast(0L)
                     val remainingSec = ((remainingMs + 999L) / 1_000L).toInt().coerceIn(0, totalSecs)
                     if (remainingMs <= 0L) {

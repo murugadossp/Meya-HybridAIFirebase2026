@@ -178,7 +178,12 @@ fun HomeScreen(
     val consentMicPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) onEnableCloudVoiceAndStartLive() else onMicPermissionDenied()
+        if (granted) {
+            onEnableCloudVoiceAndStartLive()
+        } else {
+            onDismissLiveVoiceError()
+            onMicPermissionDenied()
+        }
     }
     val launchLiveTalk = {
         if (!allowCloudAi || !allowLiveTalk) {
