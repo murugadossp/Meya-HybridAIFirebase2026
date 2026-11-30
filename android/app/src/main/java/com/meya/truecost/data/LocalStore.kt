@@ -168,4 +168,32 @@ class LocalStore(private val context: Context) {
             prefs[Keys.SAVED_PDFS_JSON] = json.encodeToString(transform(current))
         }
     }
+
+    /**
+     * Atomically removes a [SavedPdfRecord] and clears any [TrackedCommitment] references
+     * pointing to the deleted file in a single DataStore transaction.
+     */
+    suspend fun removeSavedPdfAndClearLinks(recordId: String, storedKeysToClear: Set<String>) {
+        context.meyaDataStore.edit { prefs ->
+            val currentPdfs = prefs[Keys.SAVED_PDFS_JSON]?.let {
+                runCatching { json.decodeFromString<List<SavedPdfRecord>>(it) }.getOrNull()
+            } ?: emptyList()
+            prefs[Keys.SAVED_PDFS_JSON] = json.encodeToString(currentPdfs.filterNot { it.id == recordId })
+
+            val currentCommitments = prefs[Keys.COMMITMENTS_JSON]?.let {
+                runCatching { json.decodeFromString<List<TrackedCommitment>>(it) }.getOrNull()
+            }
+            if (currentCommitments != null && storedKeysToClear.isNotEmpty()) {
+                val updated = currentCommitments.map { c ->
+                    val path = c.contractPdfPath
+                    val matches = path != null && (
+                        path in storedKeysToClear ||
+                            java.io.File(path).name in storedKeysToClear
+                        )
+                    if (matches) c.copy(contractPdfPath = null, contractPdfName = null) else c
+                }
+                prefs[Keys.COMMITMENTS_JSON] = json.encodeToString(updated)
+            }
+        }
+    }
 }

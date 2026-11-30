@@ -143,6 +143,7 @@ class MeyaViewModel(
     private var pendingLiveStartJob: Job? = null
     private var pdfLoadSeq: Long = 0L
     private var expenseParseSeq: Long = 0L
+    private var orphansReconciled: Boolean = false
 
     /** Nullable until DataStore emits its first persisted snapshot, preventing NavHost startDestination flips. */
     val persisted: StateFlow<PersistedAppData?> = store.data.stateIn(
@@ -162,6 +163,16 @@ class MeyaViewModel(
         viewModelScope.launch {
             persisted.collect { data ->
                 if (data == null) return@collect
+                if (!orphansReconciled) {
+                    orphansReconciled = true
+                    val referenced = buildSet {
+                        data.savedPdfs.forEach { add(it.localFilePath) }
+                        data.commitments.mapNotNull { it.contractPdfPath }.forEach { add(it) }
+                    }
+                    viewModelScope.launch {
+                        runCatching { scanner.reconcileOrphanedPdfs(referenced) }
+                    }
+                }
                 val savedId = savedStateHandle.get<String>(KEY_ACTIVE_SCAN_ID) ?: return@collect
                 if (_ui.value.activeScan.id != savedId) {
                     val rec = data.scans.firstOrNull { it.id == savedId }
@@ -813,7 +824,9 @@ class MeyaViewModel(
             hasRenewalNoticeConflict = matchingAudit?.hasRenewalNoticeConflict == true,
             renewalIntervalMonths = matchingAudit?.renewalIntervalMonths,
             contractFindings = persistedFindings,
-            isPrivate = scan.mode == ScanMode.PRIVATE
+            isPrivate = scan.mode == ScanMode.PRIVATE,
+            contractPdfPath = matchingAudit?.localFilePath,
+            contractPdfName = matchingAudit?.localFilePath?.let { matchingAudit.fileName }
         )
         viewModelScope.launch {
             store.updateCommitments { listOf(commitment) + it }
@@ -982,44 +995,59 @@ class MeyaViewModel(
         val offerId = _ui.value.linkedAuditOffer?.id
         _ui.update { it.copy(selectedPdf = null, selectedPdfOfferId = null, isSamplePdf = false, isPdfLoading = true) }
         pdfLoadJob = viewModelScope.launch {
-            runCatching { scanner.readPdf(uri) }
-                .onSuccess { doc ->
-                    if (seq != pdfLoadSeq) return@onSuccess
-                    val localPath = doc.localFilePath
-                    if (localPath != null) {
-                        val savedRecord = com.meya.truecost.domain.SavedPdfRecord(
-                            id = "pdf-${UUID.randomUUID().toString().take(8)}",
-                            fileName = doc.fileName,
-                            localFilePath = localPath,
-                            pageCount = doc.pageCount,
-                            fileSizeBytes = doc.fileSizeBytes
-                        )
-                        store.updateSavedPdfs { existing ->
-                            listOf(savedRecord) + existing.filterNot { it.localFilePath == localPath }
+            var promotedKey: String? = null
+            var persistedToStore = false
+            try {
+                val doc = scanner.readPdf(uri)
+                promotedKey = doc.localFilePath
+                if (seq != pdfLoadSeq) {
+                    promotedKey?.let { key ->
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            scanner.deleteSavedPdfFile(key)
                         }
                     }
-                    _ui.update {
-                        it.copy(
-                            selectedPdf = doc,
-                            selectedPdfOfferId = offerId,
-                            isSamplePdf = false,
-                            isPdfLoading = false,
-                            statusBanner = "Saved ${doc.fileName} (${doc.pageCount} pages)"
-                        )
+                    return@launch
+                }
+                if (promotedKey != null) {
+                    val savedRecord = com.meya.truecost.domain.SavedPdfRecord(
+                        id = "pdf-${UUID.randomUUID().toString().take(8)}",
+                        fileName = doc.fileName,
+                        localFilePath = promotedKey,
+                        pageCount = doc.pageCount,
+                        fileSizeBytes = doc.fileSizeBytes
+                    )
+                    store.updateSavedPdfs { existing ->
+                        listOf(savedRecord) + existing.filterNot { it.localFilePath == promotedKey }
+                    }
+                    persistedToStore = true
+                }
+                if (seq != pdfLoadSeq) return@launch
+                _ui.update {
+                    it.copy(
+                        selectedPdf = doc,
+                        selectedPdfOfferId = offerId,
+                        isSamplePdf = false,
+                        isPdfLoading = false,
+                        statusBanner = "Saved ${doc.fileName} (${doc.pageCount} ${if (doc.pageCount == 1) "page" else "pages"})"
+                    )
+                }
+            } catch (err: Throwable) {
+                if (!persistedToStore && promotedKey != null) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        scanner.deleteSavedPdfFile(promotedKey)
                     }
                 }
-                .onFailure { err ->
-                    if (err is CancellationException) throw err
-                    if (seq != pdfLoadSeq) return@onFailure
-                    _ui.update {
-                        it.copy(
-                            selectedPdf = null,
-                            selectedPdfOfferId = null,
-                            isPdfLoading = false,
-                            statusBanner = err.message ?: "Could not read PDF"
-                        )
-                    }
+                if (err is CancellationException) throw err
+                if (seq != pdfLoadSeq) return@launch
+                _ui.update {
+                    it.copy(
+                        selectedPdf = null,
+                        selectedPdfOfferId = null,
+                        isPdfLoading = false,
+                        statusBanner = err.message ?: "Could not read PDF"
+                    )
                 }
+            }
         }
     }
 
@@ -1064,12 +1092,38 @@ class MeyaViewModel(
     }
 
     fun deleteSavedPdf(record: com.meya.truecost.domain.SavedPdfRecord) {
+        // Cancel any in-flight PDF load/select immediately so it cannot republish the deleted file.
+        pdfLoadJob?.cancel()
+        pdfLoadSeq++
+        val keysToMatch = setOf(record.localFilePath, java.io.File(record.localFilePath).name)
         viewModelScope.launch {
-            scanner.deleteSavedPdfFile(record.localFilePath)
-            store.updateSavedPdfs { list -> list.filterNot { it.id == record.id } }
-            _ui.update { state ->
-                val clearedSelected = if (state.selectedPdf?.localFilePath == record.localFilePath) null else state.selectedPdf
-                state.copy(selectedPdf = clearedSelected, statusBanner = "Removed ${record.fileName}")
+            val outcome = scanner.deleteSavedPdfFile(record.localFilePath)
+            if (outcome == com.meya.truecost.data.DeleteOutcome.FAILED) {
+                _ui.update {
+                    it.copy(statusBanner = "Could not delete ${record.fileName} from storage. Please try again.")
+                }
+                return@launch
+            }
+            runCatching {
+                store.removeSavedPdfAndClearLinks(record.id, keysToMatch)
+            }.onSuccess {
+                _ui.update { state ->
+                    val selPath = state.selectedPdf?.localFilePath
+                    val selMatches = selPath != null && (selPath in keysToMatch || java.io.File(selPath).name in keysToMatch)
+                    val auditPath = state.auditResult?.localFilePath
+                    val auditMatches = auditPath != null && (auditPath in keysToMatch || java.io.File(auditPath).name in keysToMatch)
+                    state.copy(
+                        selectedPdf = if (selMatches) null else state.selectedPdf,
+                        isPdfLoading = false,
+                        auditResult = if (auditMatches) state.auditResult?.copy(localFilePath = null) else state.auditResult,
+                        statusBanner = "Removed ${record.fileName}"
+                    )
+                }
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                _ui.update {
+                    it.copy(statusBanner = "File removed, but failed to update saved list: ${err.message ?: "storage error"}")
+                }
             }
         }
     }

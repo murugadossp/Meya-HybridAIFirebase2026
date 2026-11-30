@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -77,6 +79,7 @@ import java.time.LocalDate
 /**
  * Screen 11 · Deep audit · Choose PDF (linked to offer or standalone).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuditChoosePdfScreen(
     selectedPdf: LoadedDocument?,
@@ -139,7 +142,7 @@ fun AuditChoosePdfScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
-                .clickable { pdfLauncher.launch(arrayOf("application/pdf", "application/octet-stream", "*/*")) }
+                .clickable { pdfLauncher.launch(arrayOf("application/pdf", "application/octet-stream")) }
         ) {
             Column(
                 modifier = Modifier.padding(26.dp),
@@ -210,13 +213,13 @@ fun AuditChoosePdfScreen(
                         IconButton(onClick = { onDeleteSavedPdf(pdf) }) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = "Delete saved PDF",
+                                contentDescription = "Delete ${pdf.fileName}",
                                 tint = MeyaColors.Grey
                             )
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
