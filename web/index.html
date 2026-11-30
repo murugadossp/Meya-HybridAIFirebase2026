@@ -39,6 +39,7 @@
   .mode-choice small{display:block;color:var(--grey);margin-top:4px}
   .view input[type=date]{max-width:100%;border:0;border-radius:12px;background:var(--char2);color:var(--white);font:inherit;padding:12px}
   .lbl{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--grey)}
+  .chip.on{background:var(--lime);color:var(--black);border-color:var(--lime);font-weight:700}
   .tile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
   .tile{display:block;width:100%;text-align:left;border:0;border-radius:22px;background:var(--char2);color:var(--white);padding:18px;font:inherit;cursor:pointer}
   .tile.lime{background:var(--lime);color:var(--black)}
@@ -460,6 +461,16 @@
       <div class="field" style="grid-template-columns:1fr auto;margin-top:16px">
         <div><b>On-device model</b><p class="muted" id="modelText" style="margin-top:4px">Checking whether this browser can run the model privately.</p></div>
         <span id="modelPill" class="pill">Checking</span>
+      </div>
+      <div class="field" style="grid-template-columns:1fr;margin-top:16px">
+        <b>Voice</b>
+        <p class="muted" style="margin-top:4px">Used for Listen and Talk to Meya (Live). Changes apply to the next session.</p>
+        <div class="chips" id="voicePicker"></div>
+      </div>
+      <div class="field" style="grid-template-columns:1fr;margin-top:16px">
+        <b>Language</b>
+        <p class="muted" style="margin-top:4px">Spoken language for Listen and Talk to Meya (Live).</p>
+        <div class="chips" id="langPicker"></div>
       </div>
       <div class="field" style="grid-template-columns:1fr;margin-top:16px">
         <b>Demo data</b>

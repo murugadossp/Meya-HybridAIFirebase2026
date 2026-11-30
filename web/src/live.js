@@ -5,10 +5,10 @@ import { cloudAllowed } from "./consent.js";
 import { getLiveAI } from "./ai.js";
 import { runTool } from "./live-tools.js";
 import { CATEGORIES } from "./expenses.js";
+import { getVoicePrefs, liveLanguageLine } from "./voices.js";
 
 export const LIVE_MODEL = "gemini-live-2.5-flash-native-audio";
 const MAX_SESSION_MS = 180_000; // same 3-minute cap as Android, to keep cloud audio predictable
-const VOICE = "Kore";
 
 const NONE = () => Schema.object({ properties: {}, optionalProperties: [] });
 const TOOLS = [{
@@ -71,11 +71,13 @@ export async function startLiveTalk({ expenses, commitments, onStatus, onToolUse
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't use the microphone.");
   await stopLiveTalk();
   onStatus("connecting");
+  // Voice and language come from Settings. Live takes the language in the instruction, not a language code.
+  const { voiceName, language } = getVoicePrefs();
   const model = getLiveGenerativeModel(getLiveAI(), {
     model: LIVE_MODEL,
-    generationConfig: { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } } },
+    generationConfig: { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } },
     tools: TOOLS,
-    systemInstruction: SYSTEM,
+    systemInstruction: `${SYSTEM} ${liveLanguageLine(language)}`,
   });
   session = await model.connect();
   controller = await startAudioConversation(session, {

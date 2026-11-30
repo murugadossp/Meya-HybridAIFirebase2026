@@ -5,6 +5,7 @@ import offerSchema from "../../shared/offer.schema.json";
 import PROMPT from "../../shared/extraction-prompt.txt?raw";
 import { firebaseConfig, recaptchaSiteKey, CLOUD_MODELS } from "../conf/firebase-config.js";
 import { cloudAllowed } from "./consent.js";
+import { getVoicePrefs, speechStyle } from "./voices.js";
 
 const app = initializeApp(firebaseConfig);
 
@@ -325,15 +326,20 @@ export async function extractExpense(text) {
 export const TTS_MODEL = "gemini-3.8-flash-tts";
 const TTS_MAX_CHARS = 1500; // our own cap; the docs don't state a text length limit
 
-export async function speakText(text, { voiceName = "Kore", languageCode = "en-US", style } = {}) {
+export async function speakText(text, opts = {}) {
   if (!cloudAllowed()) throw new Error("Cloud is off. Turn on cloud in Settings to listen.");
   const clean = String(text ?? "").trim().slice(0, TTS_MAX_CHARS);
   if (!clean) throw new Error("Nothing to read.");
+  // Voice and language come from Settings unless the caller passes its own.
+  const prefs = getVoicePrefs();
+  const voiceName = opts.voiceName ?? prefs.voiceName;
+  const language = opts.language ?? prefs.language;
+  const style = opts.style ?? speechStyle(voiceName, language);
   const model = getGenerativeModel(ai, {
     model: TTS_MODEL,
     generationConfig: {
       responseModalities: [ResponseModality.AUDIO],
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } }, languageCode },
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } }, languageCode: language.bcp47 },
     },
   });
   const part = { type: "text", text: clean };

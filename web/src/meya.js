@@ -4,6 +4,7 @@ import { CATEGORIES, addExpense, askMeya, clearExpenses, formatINR, getExpenses,
 import { TERMS_VERSION, cloudAllowed, revokeCloud } from "./consent.js";
 import { extractExpense, playWav, speakText } from "./ai.js";
 import { clearCommitments, getCommitments, restoreSampleCommitments } from "./commitments.js";
+import { LANGUAGES, VOICES, getVoicePrefs, setLanguage, setVoice } from "./voices.js";
 import { dayKey, dueReminders, unnotifiedToday } from "./reminders.js";
 import { initLive, renderLive } from "./live-view.js";
 
@@ -199,7 +200,15 @@ function renderSettings() {
   } catch {
     $("when").textContent = "not accepted";
   }
+  renderVoicePickers();
   checkModel();
+}
+
+// Voice and language, as on Android. Saved in this browser and used by Listen and Talk to Meya (Live).
+function renderVoicePickers() {
+  const { voiceName, language } = getVoicePrefs();
+  $("voicePicker").innerHTML = VOICES.map((v) => `<button class="chip${v.name === voiceName ? " on" : ""}" type="button" data-voice="${v.name}" aria-pressed="${v.name === voiceName}">${v.name} · ${esc(v.tagline)}</button>`).join("");
+  $("langPicker").innerHTML = LANGUAGES.map((l) => `<button class="chip${l.bcp47 === language.bcp47 ? " on" : ""}" type="button" data-lang="${l.bcp47}" aria-pressed="${l.bcp47 === language.bcp47}">${l.displayName} · ${esc(l.nativeLabel)}</button>`).join("");
 }
 
 async function checkModel() {
@@ -261,6 +270,19 @@ export function initMeya({ onConsentChange: changed }) {
     revokeCloud();
     onConsentChange();
     renderSettings();
+  });
+
+  $("voicePicker").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-voice]");
+    if (!b) return;
+    setVoice(b.dataset.voice);
+    renderVoicePickers();
+  });
+  $("langPicker").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-lang]");
+    if (!b) return;
+    setLanguage(b.dataset.lang);
+    renderVoicePickers();
   });
 
   // Demo data. Clearing takes two taps so a stray click can't wipe the data.
