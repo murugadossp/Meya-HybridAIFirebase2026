@@ -335,7 +335,7 @@ class MeyaLiveVoiceAgent(
                         return@launch
                     }
                     _state.update { cur ->
-                        if (cur.status == LiveVoiceStatus.ACTIVE && cur.remainingSeconds != remainingSec) {
+                        if (sessionToken.get() == token && cur.status == LiveVoiceStatus.ACTIVE && cur.remainingSeconds != remainingSec) {
                             cur.copy(remainingSeconds = remainingSec)
                         } else cur
                     }

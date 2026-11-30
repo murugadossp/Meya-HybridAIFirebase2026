@@ -170,6 +170,7 @@ fun HomeScreen(
     onMicPermissionDenied: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val latestLiveStatus by androidx.compose.runtime.rememberUpdatedState(liveVoiceState.status)
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -178,6 +179,8 @@ fun HomeScreen(
     val consentMicPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        // Ignore stale permission callback if the user canceled/backgrounded Live Talk while the dialog was open.
+        if (latestLiveStatus != LiveVoiceStatus.CONSENT_REQUIRED) return@rememberLauncherForActivityResult
         if (granted) {
             onEnableCloudVoiceAndStartLive()
         } else {
