@@ -25,7 +25,7 @@ const FIELD_LABELS = {
 const NAV_OF = {
   home: "home", truecostHome: "home", scan: "home", scanning: "home", confirm: "home", needs: "home", reveal: "home",
   evidence: "home", audit: "home", fallback: "home", deepAudit: "home", deepAuditResults: "home",
-  activity: "activity", addExpense: "activity", insights: "activity", askMeya: "home",
+  activity: "activity", addExpense: "activity", insights: "activity", askMeya: "home", live: "home",
   commitments: "subs", commitmentDetail: "subs",
   settings: "settings",
 };

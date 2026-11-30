@@ -144,6 +144,13 @@
       <button class="tile" data-go="insights" type="button"><div style="font-size:22px">▥</div><b>Insights</b><span>Spot a pattern</span></button>
     </div>
     <div class="card" style="margin-top:16px">
+      <div class="between"><b>Reminders</b><button class="btn ghost" id="notifyOn" type="button" style="width:auto;padding:8px 14px" hidden>Turn on notifications</button></div>
+      <div id="reminderList" style="margin-top:6px"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="between"><div><b>✦ Talk to Meya (Live)</b><p class="muted" style="margin-top:4px">Ask about your spending or subscriptions, or tell Meya an expense out loud.</p></div><button class="btn" data-go="live" type="button" style="width:auto">Open</button></div>
+    </div>
+    <div class="card" style="margin-top:16px">
       <b>✦ Ask Meya</b>
       <form id="homeAskForm" class="nav-row" style="margin-top:12px">
         <input id="homeAsk" aria-label="Ask Meya" placeholder="How much did I spend on groceries?" style="flex:1;min-width:200px;background:var(--black);color:var(--white);border:0;border-radius:999px;padding:14px 18px;font:inherit">
@@ -342,6 +349,25 @@
         <div class="nav-row"><button class="btn" id="reminderSave" type="button" style="width:auto">Save reminder</button></div>
         <p class="muted" id="reminderStatus" role="status" style="margin-top:10px"></p>
       </div>
+    </div>
+  </section>
+
+  <!-- Talk to Meya (Live) -->
+  <section class="view" data-view="live">
+    <div class="card">
+      <h2>Talk to Meya</h2>
+      <p class="muted" style="margin-top:8px" id="liveConsent"></p>
+      <p class="muted" style="margin-top:12px"><b id="liveStatus"></b></p>
+      <div class="nav-row"><button class="btn" id="liveStart" type="button" style="width:auto">Start talking</button><button class="btn ghost" id="liveStop" type="button" style="width:auto" disabled>End</button></div>
+      <p class="hint" id="liveMessage" role="status" style="margin-top:10px"></p>
+      <div id="livePending" class="card" style="margin-top:16px;background:var(--char2)" hidden>
+        <div class="lbl">Prepared expense · confirm to save</div>
+        <p id="livePendingText" style="margin-top:6px"></p>
+        <div class="nav-row"><button class="btn" id="liveSaveExpense" type="button" style="width:auto">Save expense</button><button class="btn ghost" id="liveDiscard" type="button" style="width:auto">Discard</button></div>
+      </div>
+      <div class="lbl" style="margin-top:18px">What Meya did</div>
+      <div id="liveLog"></div>
+      <div class="nav-row"><button class="btn ghost" data-go="home" type="button" style="width:auto">Back to Home</button></div>
     </div>
   </section>
 

@@ -3,6 +3,9 @@
 import { CATEGORIES, addExpense, askMeya, formatINR, getExpenses, parseExpenseText, periodSummary, thisWeek, isoDaysAgo } from "./expenses.js";
 import { TERMS_VERSION, cloudAllowed, revokeCloud } from "./consent.js";
 import { extractExpense, playWav, speakText } from "./ai.js";
+import { getCommitments } from "./commitments.js";
+import { dayKey, dueReminders, unnotifiedToday } from "./reminders.js";
+import { initLive, renderLive } from "./live-view.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -37,6 +40,24 @@ function renderHome(now = new Date()) {
     : `${p.deltaPct < 0 ? "↘" : "↗"} ${Math.abs(p.deltaPct).toFixed(1)}% ${p.deltaPct < 0 ? "lower" : "higher"} than the previous 4 weeks (sample)`;
   $("homeCount").textContent = `${p.count} expenses recorded`;
   $("homeSpark").innerHTML = trendSvg(p.weeks, 300, 70);
+  renderReminders(now);
+}
+
+// Due reminders on Home. Browser notifications only fire while this page is open (no push server here).
+function renderReminders(now = new Date()) {
+  const items = dueReminders(getCommitments(), now);
+  $("reminderList").innerHTML = items.length
+    ? items.map((i) => `<div class="minirow"><span><b>${esc(i.name)}</b><br><small class="muted">${esc(i.text)}</small></span></div>`).join("")
+    : '<p class="muted">No reminders due. Cancel-by dates within 14 days show here.</p>';
+  const canNotify = "Notification" in window;
+  $("notifyOn").hidden = !canNotify || Notification.permission === "granted";
+  if (canNotify && Notification.permission === "granted") {
+    const sent = JSON.parse(localStorage.getItem("meya.notified") || "[]");
+    const fresh = unnotifiedToday(items, sent, now);
+    const today = dayKey(now);
+    for (const i of fresh) new Notification("Meya reminder", { body: i.text });
+    localStorage.setItem("meya.notified", JSON.stringify([...sent, ...fresh.map((i) => `${today}|${i.id}`)].slice(-200)));
+  }
 }
 
 function renderActivity(now = new Date()) {
@@ -211,6 +232,11 @@ export function initMeya({ onConsentChange: changed }) {
       $("askListenStatus").innerHTML = `<span class="err">${esc(e.message)}</span>`;
     }
   });
+  $("notifyOn").addEventListener("click", async () => {
+    if ("Notification" in window) await Notification.requestPermission();
+    renderReminders();
+  });
+  initLive();
   $("expenseRead").addEventListener("click", readExpense);
   $("expenseSave").addEventListener("click", saveExpense);
 
@@ -228,4 +254,5 @@ export function renderMeya(name) {
   if (name === "askMeya") renderAsk();
   if (name === "addExpense") renderAddExpense();
   if (name === "settings") renderSettings();
+  if (name === "live") renderLive();
 }

@@ -20,6 +20,13 @@ initializeAppCheck(app, {
 // Agent Platform (Vertex AI) backend: billed through the Blaze plan, not prepaid Gemini API credits.
 const ai = getAI(app, { backend: new AgentPlatformBackend() });
 
+// Live API is served from a regional endpoint (Android uses us-central1 too).
+let liveAi = null;
+export function getLiveAI() {
+  liveAi ??= getAI(app, { backend: new AgentPlatformBackend("us-central1") });
+  return liveAi;
+}
+
 export const MODES = {
   private: InferenceMode.ONLY_ON_DEVICE, // Private Scan: never uses the cloud
   smart: InferenceMode.PREFER_ON_DEVICE, // Smart Scan: on-device, cloud fallback (needs consent)
