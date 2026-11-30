@@ -85,7 +85,8 @@ data class AuditResult(
     val renewalNoticeDays: Int? = null,
     val renewalNoticeFromRenewalDate: Boolean = false,
     val hasRenewalNoticeConflict: Boolean = false,
-    val renewalIntervalMonths: Int? = null
+    val renewalIntervalMonths: Int? = null,
+    val localFilePath: String? = null
 ) {
     val newCount: Int get() = findings.count { it.isNewInformation }
     val isIncomplete: Boolean get() = failedChunks > 0 || unauditedPages.isNotEmpty()

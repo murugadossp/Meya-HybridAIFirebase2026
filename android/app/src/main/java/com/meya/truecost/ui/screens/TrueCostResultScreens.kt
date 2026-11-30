@@ -111,7 +111,7 @@ fun TrueCostConfirmScreen(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -119,7 +119,8 @@ fun TrueCostConfirmScreen(
                 color = MeyaColors.White,
                 fontFamily = SpaceGroteskFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 22.sp
+                fontSize = 22.sp,
+                modifier = Modifier.weight(1f)
             )
             SourceBadge(BadgeKind.fromSource(session.source))
         }
@@ -298,7 +299,7 @@ fun TrueCostRevealScreen(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -306,7 +307,8 @@ fun TrueCostRevealScreen(
                 color = MeyaColors.White,
                 fontFamily = SpaceGroteskFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 22.sp
+                fontSize = 22.sp,
+                modifier = Modifier.weight(1f)
             )
             SourceBadge(BadgeKind.fromSource(session.source))
         }
@@ -555,7 +557,7 @@ fun TrueCostNeedsInputScreen(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -563,7 +565,8 @@ fun TrueCostNeedsInputScreen(
                 color = MeyaColors.White,
                 fontFamily = SpaceGroteskFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 22.sp
+                fontSize = 22.sp,
+                modifier = Modifier.weight(1f)
             )
             SourceBadge(BadgeKind.fromSource(session.source))
         }

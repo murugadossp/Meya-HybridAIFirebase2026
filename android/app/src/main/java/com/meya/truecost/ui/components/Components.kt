@@ -218,6 +218,8 @@ fun SourceBadge(kind: BadgeKind, modifier: Modifier = Modifier) {
             fontFamily = InterFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 12.sp,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
     }
@@ -241,6 +243,8 @@ fun StatusPill(
             fontFamily = InterFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 11.sp,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
         )
     }

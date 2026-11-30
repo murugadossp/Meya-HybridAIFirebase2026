@@ -52,6 +52,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.util.UUID
 
@@ -143,6 +145,8 @@ class MeyaViewModel(
     private var pendingLiveStartJob: Job? = null
     private var pdfLoadSeq: Long = 0L
     private var expenseParseSeq: Long = 0L
+    private var orphansReconciled: Boolean = false
+    private val pdfStorageMutex get() = com.meya.truecost.data.SavedPdfStorage.processMutex
 
     /** Nullable until DataStore emits its first persisted snapshot, preventing NavHost startDestination flips. */
     val persisted: StateFlow<PersistedAppData?> = store.data.stateIn(
@@ -162,6 +166,17 @@ class MeyaViewModel(
         viewModelScope.launch {
             persisted.collect { data ->
                 if (data == null) return@collect
+                if (!orphansReconciled) {
+                    orphansReconciled = true
+                    viewModelScope.launch {
+                        pdfStorageMutex.withLock {
+                            runCatching {
+                                val referenced = store.readLatestReferencedPdfPaths()
+                                scanner.reconcileOrphanedPdfs(referenced)
+                            }
+                        }
+                    }
+                }
                 val savedId = savedStateHandle.get<String>(KEY_ACTIVE_SCAN_ID) ?: return@collect
                 if (_ui.value.activeScan.id != savedId) {
                     val rec = data.scans.firstOrNull { it.id == savedId }
@@ -813,10 +828,12 @@ class MeyaViewModel(
             hasRenewalNoticeConflict = matchingAudit?.hasRenewalNoticeConflict == true,
             renewalIntervalMonths = matchingAudit?.renewalIntervalMonths,
             contractFindings = persistedFindings,
-            isPrivate = scan.mode == ScanMode.PRIVATE
+            isPrivate = scan.mode == ScanMode.PRIVATE,
+            contractPdfPath = validatedSavedPdfPath(matchingAudit?.localFilePath),
+            contractPdfName = validatedSavedPdfPath(matchingAudit?.localFilePath)?.let { matchingAudit?.fileName }
         )
         viewModelScope.launch {
-            store.updateCommitments { listOf(commitment) + it }
+            store.addCommitmentWithValidatedPdfLink(commitment)
             if (canRemind) scheduleForCommitment(commitment)
             _ui.update { it.copy(statusBanner = "Saved ${commitment.name} to Subscriptions.") }
         }
@@ -930,10 +947,12 @@ class MeyaViewModel(
             hasRenewalNoticeConflict = result.hasRenewalNoticeConflict,
             renewalIntervalMonths = result.renewalIntervalMonths,
             contractFindings = persistedFindings,
-            isPrivate = linked?.mode == ScanMode.PRIVATE
+            isPrivate = linked?.mode == ScanMode.PRIVATE,
+            contractPdfPath = validatedSavedPdfPath(result.localFilePath),
+            contractPdfName = validatedSavedPdfPath(result.localFilePath)?.let { result.fileName }
         )
         viewModelScope.launch {
-            store.updateCommitments { listOf(commitment) + it }
+            store.addCommitmentWithValidatedPdfLink(commitment)
             if (canRemind) scheduleForCommitment(commitment)
             _ui.update { it.copy(statusBanner = "Saved ${commitment.name} to Subscriptions.") }
         }
@@ -974,13 +993,69 @@ class MeyaViewModel(
         }
     }
 
+    private fun validatedSavedPdfPath(candidatePath: String?): String? {
+        if (candidatePath.isNullOrBlank()) return null
+        val candidateName = java.io.File(candidatePath).name
+        return currentData.savedPdfs.firstOrNull {
+            it.localFilePath == candidatePath || java.io.File(it.localFilePath).name == candidateName
+        }?.localFilePath
+    }
+
     fun loadPdfFromUri(uri: Uri) {
         pdfLoadJob?.cancel()
         val seq = ++pdfLoadSeq
         val offerId = _ui.value.linkedAuditOffer?.id
         _ui.update { it.copy(selectedPdf = null, selectedPdfOfferId = null, isSamplePdf = false, isPdfLoading = true) }
         pdfLoadJob = viewModelScope.launch {
-            runCatching { scanner.readPdf(uri) }
+            try {
+                val doc = pdfStorageMutex.withLock {
+                    if (seq != pdfLoadSeq) return@launch
+                    scanner.readAndPersistPdf(uri) { savedRecord ->
+                        store.updateSavedPdfs { existing ->
+                            listOf(savedRecord) + existing.filterNot { it.localFilePath == savedRecord.localFilePath }
+                        }
+                    }
+                }
+                if (seq != pdfLoadSeq) return@launch
+                _ui.update {
+                    it.copy(
+                        selectedPdf = doc,
+                        selectedPdfOfferId = offerId,
+                        isSamplePdf = false,
+                        isPdfLoading = false,
+                        statusBanner = "Saved ${doc.fileName} (${doc.pageCount} ${if (doc.pageCount == 1) "page" else "pages"})"
+                    )
+                }
+            } catch (err: Throwable) {
+                if (err is CancellationException) throw err
+                if (seq != pdfLoadSeq) return@launch
+                _ui.update {
+                    it.copy(
+                        selectedPdf = null,
+                        selectedPdfOfferId = null,
+                        isPdfLoading = false,
+                        statusBanner = err.message ?: "Could not read PDF"
+                    )
+                }
+            }
+        }
+    }
+
+    fun selectSavedPdf(record: com.meya.truecost.domain.SavedPdfRecord) {
+        pdfLoadJob?.cancel()
+        val seq = ++pdfLoadSeq
+        val offerId = _ui.value.linkedAuditOffer?.id
+        _ui.update { it.copy(isPdfLoading = true) }
+        pdfLoadJob = viewModelScope.launch {
+            runCatching {
+                pdfStorageMutex.withLock {
+                    if (seq != pdfLoadSeq) throw CancellationException("Superseded")
+                    if (currentData.savedPdfs.none { it.id == record.id }) {
+                        throw IllegalStateException("This saved PDF was removed.")
+                    }
+                    scanner.readSavedPdf(record.localFilePath, record.fileName)
+                }
+            }
                 .onSuccess { doc ->
                     if (seq != pdfLoadSeq) return@onSuccess
                     _ui.update {
@@ -989,7 +1064,7 @@ class MeyaViewModel(
                             selectedPdfOfferId = offerId,
                             isSamplePdf = false,
                             isPdfLoading = false,
-                            statusBanner = "Loaded ${doc.fileName} (${doc.pageCount} pages)"
+                            statusBanner = "Loaded saved PDF: ${doc.fileName}"
                         )
                     }
                 }
@@ -998,13 +1073,67 @@ class MeyaViewModel(
                     if (seq != pdfLoadSeq) return@onFailure
                     _ui.update {
                         it.copy(
-                            selectedPdf = null,
-                            selectedPdfOfferId = null,
                             isPdfLoading = false,
-                            statusBanner = err.message ?: "Could not read PDF"
+                            statusBanner = err.message ?: "Could not load saved PDF"
                         )
                     }
                 }
+        }
+    }
+
+    fun openSavedPdf(localFilePath: String) {
+        scanner.openSavedPdf(localFilePath).onFailure { err ->
+            _ui.update {
+                it.copy(statusBanner = err.message ?: "No PDF viewer app found to open this file.")
+            }
+        }
+    }
+
+    fun deleteSavedPdf(record: com.meya.truecost.domain.SavedPdfRecord) {
+        // Cancel any in-flight PDF load/select and clear UI references immediately so consent/audit cannot use it.
+        pdfLoadJob?.cancel()
+        pdfLoadSeq++
+        val keysToMatch = setOf(record.localFilePath, java.io.File(record.localFilePath).name)
+        _ui.update { state ->
+            val selPath = state.selectedPdf?.localFilePath
+            val selMatches = selPath != null && (selPath in keysToMatch || java.io.File(selPath).name in keysToMatch)
+            val consentPath = state.pendingConsent?.document?.localFilePath
+            val consentMatches = consentPath != null && (consentPath in keysToMatch || java.io.File(consentPath).name in keysToMatch)
+            val auditPath = state.auditResult?.localFilePath
+            val auditMatches = auditPath != null && (auditPath in keysToMatch || java.io.File(auditPath).name in keysToMatch)
+            state.copy(
+                selectedPdf = if (selMatches) null else state.selectedPdf,
+                isPdfLoading = false,
+                pendingConsent = if (consentMatches) null else state.pendingConsent,
+                auditResult = if (auditMatches) state.auditResult?.copy(localFilePath = null) else state.auditResult
+            )
+        }
+        viewModelScope.launch {
+            pdfStorageMutex.withLock {
+                // Step 1: Atomically remove metadata + commitment links first (so process death never leaves broken links).
+                val removedMeta = runCatching {
+                    store.removeSavedPdfAndClearLinks(record.id, keysToMatch)
+                }
+                if (removedMeta.isFailure) {
+                    val err = removedMeta.exceptionOrNull()
+                    if (err is CancellationException) throw err
+                    _ui.update {
+                        it.copy(statusBanner = "Could not update saved PDF list: ${err?.message ?: "storage error"}")
+                    }
+                    return@withLock
+                }
+                // Step 2: Unlink physical file on Dispatchers.IO (startup reconciliation cleans up if interrupted).
+                val outcome = scanner.deleteSavedPdfFile(record.localFilePath)
+                _ui.update {
+                    it.copy(
+                        statusBanner = if (outcome == com.meya.truecost.data.DeleteOutcome.FAILED) {
+                            "Removed ${record.fileName} from list; storage cleanup will retry on next launch."
+                        } else {
+                            "Removed ${record.fileName}"
+                        }
+                    )
+                }
+            }
         }
     }
 
@@ -1320,7 +1449,8 @@ class MeyaViewModel(
                     renewalNoticeDays = extractedNoticeDays,
                     renewalNoticeFromRenewalDate = noticeMeasuredFromRenewal,
                     hasRenewalNoticeConflict = distinctNoticeDays.size > 1,
-                    renewalIntervalMonths = extractedRenewalInterval
+                    renewalIntervalMonths = extractedRenewalInterval,
+                    localFilePath = doc.localFilePath
                 )
                 _ui.update { it.copy(readingPreview = null, auditResult = result) }
                 emitNav(route = Routes.AUDIT_RESULTS, popReading = true)

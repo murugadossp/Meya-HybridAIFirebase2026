@@ -276,7 +276,8 @@ fun SubscriptionDetailScreen(
     globalRemindersEnabled: Boolean = true,
     onBack: () -> Unit,
     onToggleReminder: (String) -> Unit,
-    onSeeOriginalTerms: (TrackedCommitment) -> Unit
+    onSeeOriginalTerms: (TrackedCommitment) -> Unit,
+    onOpenContractPdf: (String) -> Unit = {}
 ) {
     if (commitment == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -412,6 +413,15 @@ fun SubscriptionDetailScreen(
                     fontSize = 14.sp
                 )
             }
+        }
+
+        // Saved contract PDF access
+        val savedPdfPath = commitment.contractPdfPath
+        if (savedPdfPath != null) {
+            GhostOutlineButton(
+                text = "Open contract PDF (${commitment.contractPdfName ?: "Contract.pdf"})",
+                onClick = { onOpenContractPdf(savedPdfPath) }
+            )
         }
 
         // Contract extra findings
