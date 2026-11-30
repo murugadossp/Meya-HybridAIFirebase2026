@@ -117,10 +117,22 @@ data class ScanRecord(
 
 data class LoadedDocument(
     val fileName: String,
-    val pages: List<String>
+    val pages: List<String>,
+    val localFilePath: String? = null,
+    val fileSizeBytes: Long = 0L
 ) {
     val fullText: String get() = pages.joinToString("\n\n")
     val pageCount: Int get() = pages.size
     val wordCount: Int
         get() = fullText.trim().split(Regex("\\s+")).count { it.isNotBlank() }
 }
+
+@Serializable
+data class SavedPdfRecord(
+    val id: String,
+    val fileName: String,
+    val localFilePath: String,
+    val pageCount: Int,
+    val fileSizeBytes: Long = 0L,
+    val savedAtEpochMs: Long = System.currentTimeMillis()
+)

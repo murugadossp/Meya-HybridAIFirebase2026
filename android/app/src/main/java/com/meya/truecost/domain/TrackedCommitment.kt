@@ -30,7 +30,9 @@ data class TrackedCommitment(
     val hasRenewalNoticeConflict: Boolean = false,
     val renewalIntervalMonths: Int? = null,
     val contractFindings: List<ContractExtraFinding> = emptyList(),
-    val isPrivate: Boolean = false
+    val isPrivate: Boolean = false,
+    val contractPdfPath: String? = null,
+    val contractPdfName: String? = null
 ) {
     val startDate: LocalDate
         get() = runCatching { LocalDate.parse(startDateIso) }.getOrDefault(LocalDate.now())

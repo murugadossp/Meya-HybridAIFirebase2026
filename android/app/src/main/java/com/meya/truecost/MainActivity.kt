@@ -460,8 +460,12 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         selectedPdf = ui.selectedPdf,
                         isPdfLoading = ui.isPdfLoading,
                         linkedOffer = ui.linkedAuditOffer,
+                        savedPdfs = persisted.savedPdfs,
                         onBack = { navController.popBackStack() },
                         onPickPdf = vm::loadPdfFromUri,
+                        onSelectSavedPdf = vm::selectSavedPdf,
+                        onOpenSavedPdf = vm::openSavedPdf,
+                        onDeleteSavedPdf = vm::deleteSavedPdf,
                         onUseSamplePdf = vm::selectSamplePdf,
                         onContinue = {
                             vm.requestAuditConsent { route -> navController.navigate(route) }
@@ -506,6 +510,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         isSpeaking = isSpeaking,
                         speechSourceLabel = speechSourceLabel,
                         onToggleSpeakAudit = vm::toggleSpeakAuditResults,
+                        onOpenSavedPdf = vm::openSavedPdf,
                         onSaveCommitment = { name, date, cat ->
                             vm.stopSpeaking()
                             vm.saveAuditResultAsCommitment(name, date, cat)
@@ -541,6 +546,7 @@ fun MeyaApp(vm: MeyaViewModel = viewModel()) {
                         globalRemindersEnabled = persisted.remindersEnabled,
                         onBack = { navController.popBackStack() },
                         onToggleReminder = vm::toggleCommitmentReminder,
+                        onOpenContractPdf = vm::openSavedPdf,
                         onSeeOriginalTerms = { c ->
                             vm.openExistingScan(
                                 ScanRecord(

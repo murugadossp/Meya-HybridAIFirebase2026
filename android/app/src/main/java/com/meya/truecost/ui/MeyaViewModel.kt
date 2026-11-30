@@ -930,7 +930,9 @@ class MeyaViewModel(
             hasRenewalNoticeConflict = result.hasRenewalNoticeConflict,
             renewalIntervalMonths = result.renewalIntervalMonths,
             contractFindings = persistedFindings,
-            isPrivate = linked?.mode == ScanMode.PRIVATE
+            isPrivate = linked?.mode == ScanMode.PRIVATE,
+            contractPdfPath = result.localFilePath,
+            contractPdfName = result.localFilePath?.let { result.fileName }
         )
         viewModelScope.launch {
             store.updateCommitments { listOf(commitment) + it }
@@ -983,13 +985,26 @@ class MeyaViewModel(
             runCatching { scanner.readPdf(uri) }
                 .onSuccess { doc ->
                     if (seq != pdfLoadSeq) return@onSuccess
+                    val localPath = doc.localFilePath
+                    if (localPath != null) {
+                        val savedRecord = com.meya.truecost.domain.SavedPdfRecord(
+                            id = "pdf-${UUID.randomUUID().toString().take(8)}",
+                            fileName = doc.fileName,
+                            localFilePath = localPath,
+                            pageCount = doc.pageCount,
+                            fileSizeBytes = doc.fileSizeBytes
+                        )
+                        store.updateSavedPdfs { existing ->
+                            listOf(savedRecord) + existing.filterNot { it.localFilePath == localPath }
+                        }
+                    }
                     _ui.update {
                         it.copy(
                             selectedPdf = doc,
                             selectedPdfOfferId = offerId,
                             isSamplePdf = false,
                             isPdfLoading = false,
-                            statusBanner = "Loaded ${doc.fileName} (${doc.pageCount} pages)"
+                            statusBanner = "Saved ${doc.fileName} (${doc.pageCount} pages)"
                         )
                     }
                 }
@@ -1005,6 +1020,57 @@ class MeyaViewModel(
                         )
                     }
                 }
+        }
+    }
+
+    fun selectSavedPdf(record: com.meya.truecost.domain.SavedPdfRecord) {
+        pdfLoadJob?.cancel()
+        val seq = ++pdfLoadSeq
+        val offerId = _ui.value.linkedAuditOffer?.id
+        _ui.update { it.copy(isPdfLoading = true) }
+        pdfLoadJob = viewModelScope.launch {
+            runCatching { scanner.readSavedPdf(record.localFilePath, record.fileName) }
+                .onSuccess { doc ->
+                    if (seq != pdfLoadSeq) return@onSuccess
+                    _ui.update {
+                        it.copy(
+                            selectedPdf = doc,
+                            selectedPdfOfferId = offerId,
+                            isSamplePdf = false,
+                            isPdfLoading = false,
+                            statusBanner = "Loaded saved PDF: ${doc.fileName}"
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    if (err is CancellationException) throw err
+                    if (seq != pdfLoadSeq) return@onFailure
+                    _ui.update {
+                        it.copy(
+                            isPdfLoading = false,
+                            statusBanner = err.message ?: "Could not load saved PDF"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun openSavedPdf(localFilePath: String) {
+        scanner.openSavedPdf(localFilePath).onFailure { err ->
+            _ui.update {
+                it.copy(statusBanner = err.message ?: "No PDF viewer app found to open this file.")
+            }
+        }
+    }
+
+    fun deleteSavedPdf(record: com.meya.truecost.domain.SavedPdfRecord) {
+        viewModelScope.launch {
+            scanner.deleteSavedPdfFile(record.localFilePath)
+            store.updateSavedPdfs { list -> list.filterNot { it.id == record.id } }
+            _ui.update { state ->
+                val clearedSelected = if (state.selectedPdf?.localFilePath == record.localFilePath) null else state.selectedPdf
+                state.copy(selectedPdf = clearedSelected, statusBanner = "Removed ${record.fileName}")
+            }
         }
     }
 
@@ -1320,7 +1386,8 @@ class MeyaViewModel(
                     renewalNoticeDays = extractedNoticeDays,
                     renewalNoticeFromRenewalDate = noticeMeasuredFromRenewal,
                     hasRenewalNoticeConflict = distinctNoticeDays.size > 1,
-                    renewalIntervalMonths = extractedRenewalInterval
+                    renewalIntervalMonths = extractedRenewalInterval,
+                    localFilePath = doc.localFilePath
                 )
                 _ui.update { it.copy(readingPreview = null, auditResult = result) }
                 emitNav(route = Routes.AUDIT_RESULTS, popReading = true)

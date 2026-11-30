@@ -21,13 +21,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +53,7 @@ import com.meya.truecost.domain.AdComparison
 import com.meya.truecost.domain.AuditResult
 import com.meya.truecost.domain.Finance
 import com.meya.truecost.domain.LoadedDocument
+import com.meya.truecost.domain.SavedPdfRecord
 import com.meya.truecost.domain.ScanRecord
 import com.meya.truecost.ui.ConsentPurpose
 import com.meya.truecost.ui.PendingCloudConsent
@@ -76,8 +81,12 @@ fun AuditChoosePdfScreen(
     selectedPdf: LoadedDocument?,
     isPdfLoading: Boolean,
     linkedOffer: ScanRecord?,
+    savedPdfs: List<SavedPdfRecord> = emptyList(),
     onBack: () -> Unit,
     onPickPdf: (android.net.Uri) -> Unit,
+    onSelectSavedPdf: (SavedPdfRecord) -> Unit = {},
+    onOpenSavedPdf: (String) -> Unit = {},
+    onDeleteSavedPdf: (SavedPdfRecord) -> Unit = {},
     onUseSamplePdf: () -> Unit,
     onContinue: () -> Unit
 ) {
@@ -150,11 +159,80 @@ fun AuditChoosePdfScreen(
             }
         }
 
+        if (selectedPdf?.localFilePath != null && !isPdfLoading) {
+            GhostOutlineButton(
+                text = "Open saved PDF",
+                onClick = { onOpenSavedPdf(selectedPdf.localFilePath) }
+            )
+        }
+
         if (selectedPdf == null && !isPdfLoading) {
             GhostOutlineButton(
                 text = "Try FitZone sample contract PDF",
                 onClick = onUseSamplePdf
             )
+        }
+
+        if (savedPdfs.isNotEmpty()) {
+            Text(
+                text = "Saved contract PDFs (${savedPdfs.size})",
+                color = MeyaColors.White,
+                fontFamily = SpaceGroteskFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp
+            )
+            savedPdfs.forEach { pdf ->
+                val isSelected = selectedPdf?.localFilePath == pdf.localFilePath
+                val kb = ((pdf.fileSizeBytes + 1023L) / 1024L).coerceAtLeast(1L)
+                MeyaCard(radius = 20.dp, padding = 14.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        IconCircleBadge(icon = Icons.Rounded.Description)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = pdf.fileName,
+                                color = MeyaColors.White,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "${pdf.pageCount} pages · ${kb} KB" + if (isSelected) " · Selected" else "",
+                                color = if (isSelected) MeyaColors.Lime else MeyaColors.Grey,
+                                fontSize = 12.sp
+                            )
+                        }
+                        IconButton(onClick = { onDeleteSavedPdf(pdf) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Delete saved PDF",
+                                tint = MeyaColors.Grey
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TextButton(onClick = { onOpenSavedPdf(pdf.localFilePath) }) {
+                            Text("Open PDF", color = MeyaColors.White, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        }
+                        TextButton(onClick = { onSelectSavedPdf(pdf) }) {
+                            Text(
+                                text = if (isSelected) "Selected for audit" else "Use for audit",
+                                color = MeyaColors.Lime,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (linkedOffer != null) {
@@ -372,6 +450,7 @@ fun AuditResultsScreen(
     isSpeaking: Boolean,
     speechSourceLabel: String?,
     onToggleSpeakAudit: () -> Unit,
+    onOpenSavedPdf: (String) -> Unit = {},
     onSaveCommitment: (name: String, startDate: LocalDate, category: String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -555,6 +634,15 @@ fun AuditResultsScreen(
                     }
                 }
             }
+        }
+
+        val savedPdfPath = result?.localFilePath
+        if (savedPdfPath != null) {
+            Spacer(Modifier.height(4.dp))
+            GhostOutlineButton(
+                text = "Open saved PDF",
+                onClick = { onOpenSavedPdf(savedPdfPath) }
+            )
         }
 
         if (canSave) {
